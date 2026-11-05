@@ -168,11 +168,12 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 
 										  return new ValueTask<SendStatus>(SendStatus.Sent);
 									  });
-		var controller = CreateController(service.Object, InvokeId.FromString("invoke"), externalCommunication.Object, resume: true);
+		var invokeId = InvokeId.FromString("invoke");
+		var controller = CreateController(service.Object, invokeId, externalCommunication.Object, resume: true);
 
 		await controller.WaitForCompletion();
 
-		Assert.AreEqual(EventName.ErrorExecution, sentEvents.Single().Name);
+		Assert.AreEqual(EventName.GetDoneInvokeErrorName(invokeId), sentEvents.Single().Name);
 		service.VerifyNoOtherCalls();
 	}
 
@@ -320,7 +321,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		await scopeManager.InitializeAsync();
 		await Task.WhenAll(taskMonitor.ForgottenTasks);
 
-		Assert.AreEqual(EventName.ErrorExecution, sentEvents.Single().Name);
+		Assert.AreEqual(EventName.GetDoneInvokeErrorName(invokeData.InvokeId), sentEvents.Single().Name);
 		collection.Verify(value => value.Unregister(invokeData.InvokeId), Times.Once);
 		externalService.Verify(static service => service.GetResult(), Times.Never);
 	}
@@ -364,7 +365,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		await Task.WhenAll(resumedMonitor.ForgottenTasks);
 
 		Assert.HasCount(expected: 2, sentEvents);
-		Assert.IsTrue(sentEvents.All(outgoingEvent => outgoingEvent.Name == EventName.ErrorExecution));
+		CollectionAssert.AreEquivalent(new[] { EventName.GetDoneInvokeErrorName(firstInvoke.InvokeId), EventName.GetDoneInvokeErrorName(secondInvoke.InvokeId) },
+									   sentEvents.Select(outgoingEvent => outgoingEvent.Name).ToArray());
 		resumedCollection.Verify(value => value.Unregister(firstInvoke.InvokeId), Times.Once);
 		resumedCollection.Verify(value => value.Unregister(secondInvoke.InvokeId), Times.Once);
 		nonResumableService.Verify(static service => service.GetResult(), Times.Never);
@@ -406,7 +408,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		await resumedManager.InitializeAsync();
 		await Task.WhenAll(taskMonitor.ForgottenTasks);
 
-		Assert.AreEqual(EventName.ErrorExecution, sentEvents.Single().Name);
+		Assert.AreEqual(EventName.GetDoneInvokeErrorName(invokeData.InvokeId), sentEvents.Single().Name);
 		resumableService.Verify(static service => service.RestoreExecutionState(), Times.Once);
 		externalService.Verify(static service => service.GetResult(), Times.Never);
 		collection.Verify(value => value.Unregister(invokeData.InvokeId), Times.Once);

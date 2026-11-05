@@ -95,7 +95,7 @@ public class EventNameTest
 		var eventName = EventName.GetDoneInvokeName(invokeId);
 
 		// Assert
-		Assert.AreEqual(expected: "done.invoke.testInvoke", eventName.ToString());
+		Assert.AreEqual(expected: "done.invoke.testInvoke.ok", eventName.ToString());
 	}
 
 	[TestMethod]

@@ -19,7 +19,7 @@ using Xtate.TaskMonitor;
 
 namespace Xtate;
 
-internal static class TaskExtensions
+public static class TaskExtensions
 {
 	extension(Task task)
 	{

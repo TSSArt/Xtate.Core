@@ -127,7 +127,7 @@ public class ExternalServiceExecutionCoverageTest
 		await controller.WaitForCompletion();
 
 		Assert.HasCount(expected: 1, sentEvents);
-		Assert.AreEqual(EventName.ErrorExecution.ToString(), sentEvents[0].Name.ToString());
+		Assert.AreEqual(EventName.GetDoneInvokeErrorName(InvokeId.FromString("invoke")).ToString(), sentEvents[0].Name.ToString());
 		Assert.AreNotEqual(DataModelValue.Undefined, sentEvents[0].Data);
 	}
 
