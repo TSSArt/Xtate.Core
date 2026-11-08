@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.ComponentModel;
 using Xtate.StateMachineHost;
 
 namespace Xtate.ExternalServices;
@@ -22,7 +23,7 @@ namespace Xtate.ExternalServices;
 public abstract class ExternalServiceProviderBase<TService>(FullUri uri, FullUri? aliasUri = null) : IExternalServiceProvider, IExternalServiceActivator
 	where TService : IExternalService
 {
-	protected ExternalServiceProviderBase(string type, string? alias = null) : this(new FullUri(type), alias is not null ? new FullUri(alias) : null) { }
+	protected ExternalServiceProviderBase([Localizable(false)] string type, [Localizable(false)] string? alias = null) : this(new FullUri(type), alias is not null ? new FullUri(alias) : null) { }
 
 	public required Func<ValueTask<TService>> ServiceFactoryFunc { private get; [SetByIoC] init; }
 
