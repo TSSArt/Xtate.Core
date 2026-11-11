@@ -37,25 +37,26 @@ public class PersistedInterpreterModelGetterCoverageTest
 	{
 		using var storage = new TestTransactionalStorage();
 		var bucket = new Bucket(storage);
-		bucket.Add(Key.Version, 99);
-		bucket.Add("obsolete", "old value");
+		bucket.Add(Key.Version, value: 99);
+		bucket.Add(key: "obsolete", value: "old value");
 		var root = new StoredModelRoot();
 		var model = Mock.Of<IInterpreterModel>(value => value.Root == root);
 		var getter = new PersistedInterpreterModelGetter
-		{
-			StateMachineSessionId = Mock.Of<IStateMachineSessionId>(value => value.SessionId == SessionId.FromString("session")),
-			StateMachineLocation = null, StateMachineArguments = null, TransactionalStorage = storage,
-			InterpreterModelBuilder = null!, ErrorProcessor = null!
-		};
-		var save = typeof(PersistedInterpreterModelGetter).GetMethod("SaveInterpreterModel", BindingFlags.Instance | BindingFlags.NonPublic)!;
+					 {
+						 StateMachineSessionId = Mock.Of<IStateMachineSessionId>(value => value.SessionId == SessionId.FromString("session")),
+						 StateMachineLocation = null, StateMachineArguments = null, TransactionalStorage = storage,
+						 InterpreterModelBuilder = null!, ErrorProcessor = null!
+					 };
+		var save = typeof(PersistedInterpreterModelGetter).GetMethod(name: "SaveInterpreterModel", BindingFlags.Instance | BindingFlags.NonPublic)!;
 		await (ValueTask)save.Invoke(getter, [model])!;
-		Assert.AreEqual(1, bucket.GetInt32(Key.Version));
+		Assert.AreEqual(expected: 1, bucket.GetInt32(Key.Version));
 		Assert.IsNull(bucket.GetString("obsolete"));
 		Assert.AreEqual(SessionId.FromString("session"), bucket.GetSessionId(Key.SessionId));
 		Assert.IsTrue(bucket.TryGet(Key.StateMachineDefinition, out var definition));
 		using var restored = new InMemoryStorage(definition.Span);
-		Assert.AreEqual("new value", new Bucket(restored).GetString("fresh"));
+		Assert.AreEqual(expected: "new value", new Bucket(restored).GetString("fresh"));
 	}
+
 	[TestMethod]
 	public void UnsupportedPersistedVersionIsRejected()
 	{
@@ -102,17 +103,24 @@ public class PersistedInterpreterModelGetterCoverageTest
 		Assert.ThrowsExactly<PersistenceException>(getter.GetStateMachine);
 	}
 
-	private sealed class StoredModelRoot() : StateMachineNode(new DocumentIdNode(null), new StateMachineEntity
-	{
-		Initial = new InitialNode(new DocumentIdNode(null), new InitialEntity { Transition = new TransitionNode(new DocumentIdNode(null), new TransitionEntity()) }),
-		States = []
-	}), IStoreSupport
-	{
-		public void Store(Bucket bucket) => bucket.Add("fresh", "new value");
-	}
-
 	private static ResumedStateMachineGetter CreateGetter(IStorage storage, SessionId sessionId) =>
 		new(Mock.Of<IStateMachineSessionId>(value => value.SessionId == sessionId), storage, static memory => new InMemoryStorage(memory.Span));
+
+	private sealed class StoredModelRoot() : StateMachineNode(
+												 new DocumentIdNode(null), new StateMachineEntity
+																		   {
+																			   Initial = new InitialNode(
+																				   new DocumentIdNode(null),
+																				   new InitialEntity { Transition = new TransitionNode(new DocumentIdNode(null), new TransitionEntity()) }),
+																			   States = []
+																		   }), IStoreSupport
+	{
+	#region Interface IStoreSupport
+
+		public void Store(Bucket bucket) => bucket.Add(key: "fresh", value: "new value");
+
+	#endregion
+	}
 
 	private sealed class TestTransactionalStorage : ITransactionalStorage
 	{

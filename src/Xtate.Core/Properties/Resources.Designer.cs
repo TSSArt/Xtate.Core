@@ -1289,7 +1289,7 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to DataModelValue is not Boolean..
+        ///   Looks up a localized string similar to DataModelValue is not Boolean. Actual type: {0}..
         /// </summary>
         internal static string Exception_DataModelValueIsNotBoolean {
             get {
@@ -1298,7 +1298,7 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to DataModelValue is not DataModelList..
+        ///   Looks up a localized string similar to DataModelValue is not DataModelList. Actual type: {0}..
         /// </summary>
         internal static string Exception_DataModelValueIsNotDataModelList {
             get {
@@ -1307,7 +1307,7 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to DataModelValue is not DateTime..
+        ///   Looks up a localized string similar to DataModelValue is not DateTime. Actual type: {0}..
         /// </summary>
         internal static string Exception_DataModelValueIsNotDateTime {
             get {
@@ -1316,7 +1316,7 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to DataModelValue is not Number..
+        ///   Looks up a localized string similar to DataModelValue is not Number. Actual type: {0}..
         /// </summary>
         internal static string Exception_DataModelValueIsNotNumber {
             get {
@@ -1325,7 +1325,7 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to DataModelValue is not String..
+        ///   Looks up a localized string similar to DataModelValue is not String. Actual type: {0}..
         /// </summary>
         internal static string Exception_DataModelValueIsNotString {
             get {
@@ -1594,7 +1594,16 @@ namespace Xtate {
                 return ResourceManager.GetString("Exception_IndexValueMustBeNonNegativeInteger", resourceCulture);
             }
         }
-        
+
+        /// <summary>
+        ///   Looks up a localized string similar to Operation would exceed the maximum number of items in the list..
+        /// </summary>
+        internal static string Exception_ListSizeLimitExceeded {
+            get {
+                return ResourceManager.GetString("Exception_ListSizeLimitExceeded", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to XIncludeReader does not support in-document references..
         /// </summary>

@@ -22,13 +22,13 @@ using System.Threading;
 using Xtate.DataModel;
 using Xtate.DataModel.Services;
 using Xtate.DataTypes;
-using Xtate.Logging;
-using Xtate.Logging.Internal;
 using Xtate.Interpreter;
 using Xtate.Interpreter.Internal;
 using Xtate.Interpreter.Model;
 using Xtate.Interpreter.Services;
 using Xtate.IoC.Tools;
+using Xtate.Logging;
+using Xtate.Logging.Internal;
 using Xtate.StateMachine;
 
 namespace Xtate.Core.Test.UnitTests.Interpreter;
@@ -42,8 +42,8 @@ public class StateMachineInterpreterCoverageTest
 		var reader = new Mock<IEventReader>();
 		reader.Setup(value => value.WaitToEvent()).Returns(new ValueTask<bool>(false));
 		var interpreter = CreateInterpreter(reader.Object, CancellationToken.None);
-		var method = typeof(StateMachineInterpreter).GetMethod("WaitForExternalEvent", BindingFlags.Instance | BindingFlags.NonPublic)!;
-		var failure = await Assert.ThrowsExactlyAsync<StateMachineDestroyedException>(async () => await (ValueTask<IIncomingEvent>)method.Invoke(interpreter, null)!);
+		var method = typeof(StateMachineInterpreter).GetMethod(name: "WaitForExternalEvent", BindingFlags.Instance | BindingFlags.NonPublic)!;
+		var failure = await Assert.ThrowsExactlyAsync<StateMachineDestroyedException>(async () => await (ValueTask<IIncomingEvent>)method.Invoke(interpreter, parameters: null)!);
 		Assert.AreEqual(DestroyReason.QueueClosed, failure.Reason);
 		Assert.AreSame(StateMachineInterpreterState.Proceed, interpreter.NotifiedState);
 	}
@@ -52,7 +52,7 @@ public class StateMachineInterpreterCoverageTest
 	public void UnsupportedUnhandledErrorPolicyIsRejected()
 	{
 		var interpreter = CreateInterpreter(Mock.Of<IEventReader>(), CancellationToken.None, unhandled: (UnhandledErrorBehaviour)999);
-		var method = typeof(StateMachineInterpreter).GetMethod("ProcessUnhandledError", BindingFlags.Instance | BindingFlags.NonPublic)!;
+		var method = typeof(StateMachineInterpreter).GetMethod(name: "ProcessUnhandledError", BindingFlags.Instance | BindingFlags.NonPublic)!;
 		var failure = Assert.ThrowsExactly<TargetInvocationException>(() => method.Invoke(interpreter, [new IncomingEvent { Name = EventName.ErrorExecution }]));
 		Assert.IsInstanceOfType<InvalidOperationException>(failure.InnerException);
 	}
@@ -63,6 +63,7 @@ public class StateMachineInterpreterCoverageTest
 		var converter = new DataConverter(Mock.Of<ICaseSensitivity>());
 		Assert.ThrowsExactly<InvalidOperationException>(() => converter.FromEvent(new IncomingEvent { Name = (EventName)"invalid" }));
 	}
+
 	[TestMethod]
 	public async Task InterpreterExitRunsOnExitBeforeCancellingInvocationsAndClearsConfiguration()
 	{
@@ -79,13 +80,14 @@ public class StateMachineInterpreterCoverageTest
 		var controller = new Mock<IInvokeController>();
 		controller.Setup(value => value.Cancel(invokeId)).Callback(() => order.Add("cancel")).Returns(default(ValueTask));
 		var interpreter = CreateInterpreter(Mock.Of<IEventReader>(), CancellationToken.None, context, invokeController: controller.Object);
-		var method = typeof(StateMachineInterpreter).GetMethod("ExitInterpreter", BindingFlags.Instance | BindingFlags.NonPublic)!;
-		await (ValueTask)method.Invoke(interpreter, null)!;
+		var method = typeof(StateMachineInterpreter).GetMethod(name: "ExitInterpreter", BindingFlags.Instance | BindingFlags.NonPublic)!;
+		await (ValueTask)method.Invoke(interpreter, parameters: null)!;
 		CollectionAssert.AreEqual(new[] { "exit", "cancel" }, order);
-		Assert.HasCount(0, configuration);
-		Assert.HasCount(0, active);
+		Assert.HasCount(expected: 0, configuration);
+		Assert.HasCount(expected: 0, active);
 		Assert.IsNull(invoke.CurrentInvokeId);
 	}
+
 	[TestMethod]
 	public async Task DestroyTerminationCancellationAndEmptyFinalizePathsAreCovered()
 	{
@@ -128,18 +130,18 @@ public class StateMachineInterpreterCoverageTest
 		var runtime = new StateMachineRuntimeError(new ScopeObject());
 		var failure = new InvalidOperationException("failure");
 		Exception exception = kind switch
-		{
-			"platform" => runtime.PlatformError(failure),
-			"communication" => runtime.CommunicationError(failure, SendId.FromString("send")),
-			_ => failure
-		};
+							  {
+								  "platform"      => runtime.PlatformError(failure),
+								  "communication" => runtime.CommunicationError(failure, SendId.FromString("send")),
+								  _               => failure
+							  };
 		var interpreter = CreateInterpreter(Mock.Of<IEventReader>(), CancellationToken.None, context, logger.Object, runtime);
 		await ReportError(interpreter, exception);
-		Assert.HasCount(1, queue);
+		Assert.HasCount(expected: 1, queue);
 		var message = queue.Dequeue();
 		Assert.AreEqual(EventType.Platform, message.Type);
 		Assert.AreEqual("error." + kind, message.Name.ToString());
-		Assert.IsFalse(message.Data.IsUndefined());
+		Assert.IsFalse(message.Data.IsUndefined);
 		Assert.AreEqual(kind == "communication" ? "send" : null, message.SendId?.ToString());
 		Assert.AreEqual(logging ? 1 : 0, logger.Invocations.Count(invocation => invocation.Method.Name == "Write"));
 	}
@@ -152,35 +154,36 @@ public class StateMachineInterpreterCoverageTest
 		var logger = new Mock<ILogger<StateMachineInterpreter>>();
 		logger.Setup(value => value.IsEnabled(Level.Error)).Returns(true);
 		logger.Setup(value => value.Write(Level.Error, It.IsAny<int>(), It.IsAny<LoggingInterpolatedStringHandler>(), It.IsAny<Exception>()))
-			.Throws(new InvalidOperationException("logger failed"));
+			  .Throws(new InvalidOperationException("logger failed"));
 		var interpreter = CreateInterpreter(Mock.Of<IEventReader>(), CancellationToken.None, context, logger.Object);
 		await ReportError(interpreter, new InvalidOperationException("execution failed"));
-		Assert.HasCount(2, queue);
+		Assert.HasCount(expected: 2, queue);
 		Assert.AreEqual(EventName.ErrorExecution, queue.Dequeue().Name);
 		Assert.AreEqual(EventName.ErrorPlatform, queue.Dequeue().Name);
-		Assert.AreEqual(2, logger.Invocations.Count(invocation => invocation.Method.Name == "Write"));
+		Assert.AreEqual(expected: 2, logger.Invocations.Count(invocation => invocation.Method.Name == "Write"));
 	}
 
 	private static async Task ReportError(StateMachineInterpreter interpreter, Exception exception)
 	{
-		var method = typeof(StateMachineInterpreter).GetMethod("Error", BindingFlags.Instance | BindingFlags.NonPublic)!;
+		var method = typeof(StateMachineInterpreter).GetMethod(name: "Error", BindingFlags.Instance | BindingFlags.NonPublic)!;
 		await (ValueTask)method.Invoke(interpreter, [new object(), exception, true])!;
 	}
+
 	[TestMethod]
 	public async Task EventsFromInactiveInvocationsAreSkippedWhileActiveInvocationEventsAreReturned()
 	{
 		var invoke = new InvokeNode(new DocumentIdNode(null), new InvokeSource())
-		{
-			DataConverter = null!, CurrentInvokeId = InvokeId.FromString("active")
-		};
+					 {
+						 DataConverter = null!, CurrentInvokeId = InvokeId.FromString("active")
+					 };
 		var active = new OrderedSet<InvokeNode> { invoke };
 		var context = Mock.Of<IStateMachineContext>(value => value.ActiveInvokes == active);
 		var expected = new IncomingEvent { Name = EventName.FromString("accepted"), InvokeId = invoke.CurrentInvokeId };
 		var reader = new QueuedEventReader(new IncomingEvent { InvokeId = InvokeId.FromString("inactive") }, expected);
 		var interpreter = CreateInterpreter(reader, CancellationToken.None, context);
-		var method = typeof(StateMachineInterpreter).GetMethod("ReadExternalEventFiltered", BindingFlags.Instance | BindingFlags.NonPublic)!;
-		Assert.AreSame(expected, await (ValueTask<IIncomingEvent>)method.Invoke(interpreter, null)!);
-		Assert.AreEqual(2, reader.ReadCount);
+		var method = typeof(StateMachineInterpreter).GetMethod(name: "ReadExternalEventFiltered", BindingFlags.Instance | BindingFlags.NonPublic)!;
+		Assert.AreSame(expected, await (ValueTask<IIncomingEvent>)method.Invoke(interpreter, parameters: null)!);
+		Assert.AreEqual(expected: 2, reader.ReadCount);
 	}
 
 	[TestMethod]
@@ -189,19 +192,21 @@ public class StateMachineInterpreterCoverageTest
 	public async Task ForwardingDispatchesToInvokeOrQueuesExecutionErrorWhenDispatcherFails(bool fail)
 	{
 		var invoke = new InvokeNode(new DocumentIdNode(null), new InvokeSource())
-		{
-			DataConverter = null!, CurrentInvokeId = InvokeId.FromString("active")
-		};
+					 {
+						 DataConverter = null!, CurrentInvokeId = InvokeId.FromString("active")
+					 };
 		var queue = new EntityQueue<IIncomingEvent>();
 		var context = Mock.Of<IStateMachineContext>(value => value.InternalQueue == queue);
 		var dispatcher = new Mock<IInvokeController>();
 		var message = new IncomingEvent { Name = EventName.FromString("forward") };
+
 		if (fail)
 		{
 			dispatcher.Setup(value => value.Forward(invoke.CurrentInvokeId, message)).Throws(new InvalidOperationException("forward failed"));
 		}
+
 		var interpreter = CreateInterpreter(Mock.Of<IEventReader>(), CancellationToken.None, context, invokeController: dispatcher.Object);
-		var method = typeof(StateMachineInterpreter).GetMethod("ForwardEvent", BindingFlags.Instance | BindingFlags.NonPublic)!;
+		var method = typeof(StateMachineInterpreter).GetMethod(name: "ForwardEvent", BindingFlags.Instance | BindingFlags.NonPublic)!;
 		await (ValueTask)method.Invoke(interpreter, [invoke, message])!;
 		dispatcher.Verify(value => value.Forward(invoke.CurrentInvokeId, message), Times.Once);
 		Assert.AreEqual(fail ? 1 : 0, queue.Count);
@@ -218,9 +223,9 @@ public class StateMachineInterpreterCoverageTest
 		expression.As<IObjectEvaluator>().Setup(value => value.EvaluateObject()).Throws(new InvalidOperationException("evaluation failed"));
 		var data = new DataNode(new DocumentIdNode(null), new DataEntity { Id = "value", Expression = expression.Object });
 		var interpreter = CreateInterpreter(Mock.Of<IEventReader>(), CancellationToken.None, context);
-		var method = typeof(StateMachineInterpreter).GetMethod("InitializeData", BindingFlags.Instance | BindingFlags.NonPublic)!;
+		var method = typeof(StateMachineInterpreter).GetMethod(name: "InitializeData", BindingFlags.Instance | BindingFlags.NonPublic)!;
 		await (ValueTask)method.Invoke(interpreter, [data, null])!;
-		Assert.AreEqual("original", dataModel["value"].AsString());
+		Assert.AreEqual(expected: "original", dataModel["value"].AsString());
 		Assert.AreEqual(EventName.ErrorExecution, queue.Dequeue().Name);
 	}
 
@@ -230,13 +235,13 @@ public class StateMachineInterpreterCoverageTest
 		var queue = new EntityQueue<IIncomingEvent>();
 		var context = Mock.Of<IStateMachineContext>(value => value.InternalQueue == queue);
 		var doneData = new DoneDataNode(new DocumentIdNode(null), new DoneDataEntity())
-		{
-			DataConverterFactory = () => throw new InvalidOperationException("done data failed")
-		};
+					   {
+						   DataConverterFactory = () => throw new InvalidOperationException("done data failed")
+					   };
 		var interpreter = CreateInterpreter(Mock.Of<IEventReader>(), CancellationToken.None, context);
-		var method = typeof(StateMachineInterpreter).GetMethod("EvaluateDoneData", BindingFlags.Instance | BindingFlags.NonPublic, null, [typeof(DoneDataNode)], null)!;
+		var method = typeof(StateMachineInterpreter).GetMethod(name: "EvaluateDoneData", BindingFlags.Instance | BindingFlags.NonPublic, binder: null, [typeof(DoneDataNode)], modifiers: null)!;
 		var result = await (ValueTask<DataModelValue>)method.Invoke(interpreter, [doneData])!;
-		Assert.IsTrue(result.IsUndefined());
+		Assert.IsTrue(result.IsUndefined);
 		Assert.AreEqual(EventName.ErrorExecution, queue.Dequeue().Name);
 	}
 
@@ -252,8 +257,8 @@ public class StateMachineInterpreterCoverageTest
 		var root = new StateMachineNode(new DocumentIdNode(null), new StateMachineEntity { Initial = initial, Script = scriptNode, States = [] });
 		var model = Mock.Of<IInterpreterModel>(value => value.Root == root);
 		var interpreter = CreateInterpreter(Mock.Of<IEventReader>(), CancellationToken.None, context, model: model);
-		var method = typeof(StateMachineInterpreter).GetMethod("ExecuteGlobalScript", BindingFlags.Instance | BindingFlags.NonPublic)!;
-		await (ValueTask)method.Invoke(interpreter, null)!;
+		var method = typeof(StateMachineInterpreter).GetMethod(name: "ExecuteGlobalScript", BindingFlags.Instance | BindingFlags.NonPublic)!;
+		await (ValueTask)method.Invoke(interpreter, parameters: null)!;
 		Assert.AreEqual(EventName.ErrorExecution, queue.Dequeue().Name);
 		script.As<IExecEvaluator>().Verify(value => value.Execute(), Times.Once);
 	}
@@ -264,10 +269,10 @@ public class StateMachineInterpreterCoverageTest
 		var action = new Mock<IExecutableEntity>();
 		action.As<IExecEvaluator>().Setup(value => value.Execute()).Returns(default(ValueTask));
 		var finalize = new FinalizeNode(new FinalizeEntity { Action = [action.Object] });
-		var invoke = new InvokeNode(new DocumentIdNode(null), new InvokeSource(finalize: finalize, autoForward: true))
-		{
-			DataConverter = null!, CurrentInvokeId = InvokeId.FromString("active")
-		};
+		var invoke = new InvokeNode(new DocumentIdNode(null), new InvokeSource(finalize, autoForward: true))
+					 {
+						 DataConverter = null!, CurrentInvokeId = InvokeId.FromString("active")
+					 };
 		var state = new InvokingState(invoke);
 		var initial = new InitialNode(new DocumentIdNode(null), new InitialEntity { Transition = new TransitionNode(new DocumentIdNode(null), new TransitionEntity()) });
 		var root = new StateMachineNode(new DocumentIdNode(null), new StateMachineEntity { Initial = initial, States = [state] });
@@ -277,13 +282,14 @@ public class StateMachineInterpreterCoverageTest
 		var context = Mock.Of<IStateMachineContext>(value => value.Configuration == configuration && value.ActiveInvokes == active && value.DataModel == data);
 		var message = new IncomingEvent { Name = EventName.FromString("received"), Type = EventType.External, InvokeId = invoke.CurrentInvokeId };
 		var dispatcher = new Mock<IInvokeController>();
-		var interpreter = CreateInterpreter(new QueuedEventReader(message), CancellationToken.None, context, invokeController: dispatcher.Object, model: Mock.Of<IInterpreterModel>(value => value.Root == root));
-		var method = typeof(StateMachineInterpreter).GetMethod("ExternalEventTransitions", BindingFlags.Instance | BindingFlags.NonPublic)!;
-		var transitions = await (ValueTask<List<TransitionNode>>)method.Invoke(interpreter, null)!;
+		var interpreter = CreateInterpreter(
+			new QueuedEventReader(message), CancellationToken.None, context, invokeController: dispatcher.Object, model: Mock.Of<IInterpreterModel>(value => value.Root == root));
+		var method = typeof(StateMachineInterpreter).GetMethod(name: "ExternalEventTransitions", BindingFlags.Instance | BindingFlags.NonPublic)!;
+		var transitions = await (ValueTask<List<TransitionNode>>)method.Invoke(interpreter, parameters: null)!;
 		Assert.IsEmpty(transitions);
 		action.As<IExecEvaluator>().Verify(value => value.Execute(), Times.Once);
 		dispatcher.Verify(value => value.Forward(invoke.CurrentInvokeId, message), Times.Once);
-		Assert.IsFalse(data["_event"].IsUndefined());
+		Assert.IsFalse(data["_event"].IsUndefined);
 	}
 
 	[TestMethod]
@@ -292,7 +298,7 @@ public class StateMachineInterpreterCoverageTest
 		var interpreter = CreateInterpreter(Mock.Of<IEventReader>(), CancellationToken.None, unhandled: UnhandledErrorBehaviour.TerminateStateMachine);
 		var original = new InvalidOperationException("unhandled failure");
 		var message = new IncomingEvent { Name = EventName.ErrorExecution, Ancestor = original };
-		var method = typeof(StateMachineInterpreter).GetMethod("ProcessUnhandledError", BindingFlags.Instance | BindingFlags.NonPublic)!;
+		var method = typeof(StateMachineInterpreter).GetMethod(name: "ProcessUnhandledError", BindingFlags.Instance | BindingFlags.NonPublic)!;
 		var wrapped = Assert.ThrowsExactly<TargetInvocationException>(() => method.Invoke(interpreter, [message]));
 		var error = Assert.IsInstanceOfType<StateMachineUnhandledErrorException>(wrapped.InnerException);
 		Assert.AreSame(original, error.InnerException);
@@ -305,13 +311,13 @@ public class StateMachineInterpreterCoverageTest
 		var active = new OrderedSet<InvokeNode>();
 		var context = Mock.Of<IStateMachineContext>(value => value.InternalQueue == queue && value.ActiveInvokes == active);
 		var invoke = new InvokeNode(new DocumentIdNode(null), new InvokeSource(type: new FullUri("urn:service")))
-		{
-			DataConverter = () => new ValueTask<DataConverter>(new DataConverter(null))
-		};
+					 {
+						 DataConverter = () => new ValueTask<DataConverter>(new DataConverter(null))
+					 };
 		var dispatcher = new Mock<IInvokeController>();
 		dispatcher.Setup(value => value.Start(It.IsAny<InvokeData>())).Throws(new InvalidOperationException("start failed"));
 		var interpreter = CreateInterpreter(Mock.Of<IEventReader>(), CancellationToken.None, context, invokeController: dispatcher.Object);
-		var method = typeof(StateMachineInterpreter).GetMethod("StartInvoke", BindingFlags.Instance | BindingFlags.NonPublic)!;
+		var method = typeof(StateMachineInterpreter).GetMethod(name: "StartInvoke", BindingFlags.Instance | BindingFlags.NonPublic)!;
 		await (ValueTask)method.Invoke(interpreter, [InvokeId.FromString("started"), invoke])!;
 		dispatcher.Verify(value => value.Start(It.IsAny<InvokeData>()), Times.Once);
 		Assert.AreEqual(EventName.ErrorExecution, queue.Dequeue().Name);
@@ -326,7 +332,7 @@ public class StateMachineInterpreterCoverageTest
 		var dataNode = new DataNode(new DocumentIdNode(null), new DataEntity { Id = "local", Expression = expression.Object });
 		var dataModel = new DataModelNode(new DocumentIdNode(null), new DataModelEntity { Data = [dataNode] });
 		var action = new Mock<IExecutableEntity>();
-		action.As<IExecEvaluator>().Setup(value => value.Execute()).Callback(() => Assert.AreEqual("initialized", data["local"].AsString())).Returns(default(ValueTask));
+		action.As<IExecEvaluator>().Setup(value => value.Execute()).Callback(() => Assert.AreEqual(expected: "initialized", data["local"].AsString())).Returns(default(ValueTask));
 		var onEntry = new OnEntryNode(new DocumentIdNode(null), new OnEntryEntity { Action = [action.Object] });
 		var state = new StateNode(new DocumentIdNode(null), new StateEntity { Id = Identifier.FromString("state"), DataModel = dataModel, OnEntry = [onEntry] });
 		var transition = new TransitionNode(new DocumentIdNode(null), new TransitionEntity { Target = [state.Id] });
@@ -337,34 +343,20 @@ public class StateMachineInterpreterCoverageTest
 		var pending = new OrderedSet<StateEntityNode>();
 		var context = Mock.Of<IStateMachineContext>(value => value.DataModel == data && value.Configuration == configuration && value.StatesToInvoke == pending);
 		var interpreter = CreateInterpreter(Mock.Of<IEventReader>(), CancellationToken.None, context, model: Mock.Of<IInterpreterModel>(value => value.Root == root));
-		var method = typeof(StateMachineInterpreter).GetMethod("EnterStates", BindingFlags.Instance | BindingFlags.NonPublic)!;
+		var method = typeof(StateMachineInterpreter).GetMethod(name: "EnterStates", BindingFlags.Instance | BindingFlags.NonPublic)!;
 		await (ValueTask)method.Invoke(interpreter, [new List<TransitionNode> { transition }])!;
 		action.As<IExecEvaluator>().Verify(value => value.Execute(), Times.Once);
 		Assert.IsTrue(configuration.IsMember(state));
 	}
 
-	private sealed class InvokingState(InvokeNode invoke) : StateEntityNode(new DocumentIdNode(null))
-	{
-		public override bool IsAtomicState => true;
-		public override ImmutableArray<TransitionNode> Transitions => [];
-		public override ImmutableArray<InvokeNode> Invoke => [invoke];
-	}
-
-	private sealed class QueuedEventReader(params IIncomingEvent[] events) : IEventReader
-	{
-		private readonly Queue<IIncomingEvent> _events = new(events);
-		public int ReadCount { get; private set; }
-		public bool TryReadEvent([MaybeNullWhen(false)] out IIncomingEvent incomingEvent)
-		{
-			ReadCount++;
-			incomingEvent = _events.Count > 0 ? _events.Dequeue() : null!;
-			return incomingEvent is not null;
-		}
-		public ValueTask<bool> WaitToEvent() => new(_events.Count > 0);
-		public void Complete() { }
-	}
-
-	private static TestInterpreter CreateInterpreter(IEventReader eventReader, CancellationToken cancellationToken, IStateMachineContext? context = null, ILogger<StateMachineInterpreter>? logger = null, StateMachineRuntimeError? runtimeError = null, IInvokeController? invokeController = null, IInterpreterModel? model = null, UnhandledErrorBehaviour? unhandled = null) =>
+	private static TestInterpreter CreateInterpreter(IEventReader eventReader,
+													 CancellationToken cancellationToken,
+													 IStateMachineContext? context = null,
+													 ILogger<StateMachineInterpreter>? logger = null,
+													 StateMachineRuntimeError? runtimeError = null,
+													 IInvokeController? invokeController = null,
+													 IInterpreterModel? model = null,
+													 UnhandledErrorBehaviour? unhandled = null) =>
 		new()
 		{
 			StateMachineRuntimeError = runtimeError ?? new StateMachineRuntimeError(new ScopeObject()),
@@ -380,6 +372,38 @@ public class StateMachineInterpreterCoverageTest
 			InvokeController = invokeController!,
 			DisposeToken = new DisposeToken(cancellationToken)
 		};
+
+	private sealed class InvokingState(InvokeNode invoke) : StateEntityNode(new DocumentIdNode(null))
+	{
+		public override bool IsAtomicState => true;
+
+		public override ImmutableArray<TransitionNode> Transitions => [];
+
+		public override ImmutableArray<InvokeNode> Invoke => [invoke];
+	}
+
+	private sealed class QueuedEventReader(params IIncomingEvent[] events) : IEventReader
+	{
+		private readonly Queue<IIncomingEvent> _events = new(events);
+
+		public int ReadCount { get; private set; }
+
+	#region Interface IEventReader
+
+		public bool TryReadEvent([MaybeNullWhen(false)] out IIncomingEvent incomingEvent)
+		{
+			ReadCount++;
+			incomingEvent = _events.Count > 0 ? _events.Dequeue() : null!;
+
+			return incomingEvent is not null;
+		}
+
+		public ValueTask<bool> WaitToEvent() => new(_events.Count > 0);
+
+		public void Complete() { }
+
+	#endregion
+	}
 
 	[SuppressMessage(category: "ReSharper", checkId: "RedundantOverriddenMember")]
 	private sealed class TestInterpreter : StateMachineInterpreter

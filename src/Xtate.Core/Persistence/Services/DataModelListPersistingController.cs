@@ -58,7 +58,7 @@ internal sealed class DataModelListPersistingController : DataModelPersistingCon
 			case DataModelList.ChangeAction.RemoveAt:
 			case DataModelList.ChangeAction.Reset:
 			{
-				if (!entry.Value.IsUndefined() || entry.Metadata is not null)
+				if (!entry.Value.IsUndefined || entry.Metadata is not null)
 				{
 					_shrink = true;
 				}

@@ -202,7 +202,7 @@ public class DataModelXPathNavigator : XPathNavigator
 		var elementIndex = _pathLength - 1;
 
 		// The namespace node keeps the metadata of its declaring element, which may be an ancestor of its parent.
-		for (var index = elementIndex; index >= 0; index --)
+		for (var index = elementIndex; index >= 0; index--)
 		{
 			if (!ReferenceEquals(PathItem(index).Metadata, Current.Metadata))
 			{
@@ -236,7 +236,7 @@ public class DataModelXPathNavigator : XPathNavigator
 
 		var elementIndex = push ? ancestorIndex + 1 : _pathLength - 1;
 
-		for (var index = ancestorIndex; index >= 0; index --)
+		for (var index = ancestorIndex; index >= 0; index--)
 		{
 			if (!PathItem(index).GetFirstNamespace(out var namespaceNode))
 			{
@@ -268,7 +268,7 @@ public class DataModelXPathNavigator : XPathNavigator
 	// A prefix declared on an ancestor is hidden when an element between the declaring one (exclusive) and the context element (inclusive) redeclares it.
 	private bool IsNamespaceHidden(string prefix, int declaringIndex, int elementIndex)
 	{
-		for (var index = declaringIndex + 1; index <= elementIndex; index ++)
+		for (var index = declaringIndex + 1; index <= elementIndex; index++)
 		{
 			if (!PathItem(index).GetFirstNamespace(out var namespaceNode))
 			{
@@ -448,7 +448,7 @@ public class DataModelXPathNavigator : XPathNavigator
 		{
 			list = [];
 
-			if (!clear && !Current.DataModelValue.IsUndefined())
+			if (!clear && !Current.DataModelValue.IsUndefined)
 			{
 				list.Add(key: null, Current.DataModelValue, metadata: null);
 			}
@@ -472,7 +472,7 @@ public class DataModelXPathNavigator : XPathNavigator
 			}
 		}
 
-		if (!includeElement.Value.IsUndefined())
+		if (!includeElement.Value.IsUndefined)
 		{
 			yield return includeElement;
 		}

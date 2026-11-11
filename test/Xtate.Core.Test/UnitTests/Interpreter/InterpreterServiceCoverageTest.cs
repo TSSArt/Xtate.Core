@@ -36,7 +36,7 @@ public class InterpreterServiceCoverageTest
 		IStateMachineArguments arguments = new NoStateMachineArguments();
 
 		Assert.AreEqual(DataModelValueType.Undefined, arguments.Arguments.Type);
-		Assert.IsTrue(arguments.Arguments.IsUndefined());
+		Assert.IsTrue(arguments.Arguments.IsUndefined);
 	}
 
 	[TestMethod]

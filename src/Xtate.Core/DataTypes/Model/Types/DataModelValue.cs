@@ -15,10 +15,11 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Dynamic;
+using System.Globalization;
 using System.Reflection;
-using System.Runtime.Serialization;
 using Xtate.DataTypes.Extensions;
 using Xtate.DataTypes.Internal;
 
@@ -26,7 +27,7 @@ namespace Xtate.DataTypes;
 
 [DebuggerTypeProxy(typeof(DebugView))]
 [DebuggerDisplay(value: "{ToObject()} ({Type})")]
-public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISpanFormattable, IDynamicMetaObjectProvider, IConvertible, ISerializable
+public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISpanFormattable, IDynamicMetaObjectProvider, IConvertible
 {
 	private static readonly object NullValue = new Marker(DataModelValueType.Null);
 
@@ -55,6 +56,22 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 	public DataModelValue(long value) => _value = NumberValue.GetNumberValue(value, out _int64);
 
 	public DataModelValue(long? value) => _value = value.HasValue ? NumberValue.GetNumberValue(value.Value, out _int64) : NullValue;
+
+	public DataModelValue(byte value) => _value = NumberValue.GetNumberValue(value, out _int64);
+
+	public DataModelValue(byte? value) => _value = value.HasValue ? NumberValue.GetNumberValue(value.Value, out _int64) : NullValue;
+
+	public DataModelValue(ushort value) => _value = NumberValue.GetNumberValue(value, out _int64);
+
+	public DataModelValue(ushort? value) => _value = value.HasValue ? NumberValue.GetNumberValue(value.Value, out _int64) : NullValue;
+
+	public DataModelValue(uint value) => _value = NumberValue.GetNumberValue(value, out _int64);
+
+	public DataModelValue(uint? value) => _value = value.HasValue ? NumberValue.GetNumberValue(value.Value, out _int64) : NullValue;
+
+	public DataModelValue(ulong value) => _value = NumberValue.GetNumberValue(value, out _int64);
+
+	public DataModelValue(ulong? value) => _value = value.HasValue ? NumberValue.GetNumberValue(value.Value, out _int64) : NullValue;
 
 	public DataModelValue(double value) => _value = NumberValue.GetNumberValue(value, out _int64);
 
@@ -102,6 +119,20 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 
 	public static DataModelValue Undefined => default;
 
+	/// <summary>
+	///     Compares values by content: lists are equal when they have the same keys and structurally equal values in the same
+	///     order.
+	///     Metadata (XML namespaces and attributes, JSON object/array hints), access mode and case sensitivity are ignored.
+	/// </summary>
+	public static IEqualityComparer<DataModelValue> StructuralComparer { get; } = new DataModelValueStructuralComparer(compareMetadata: false);
+
+	/// <summary>
+	///     Same as <see cref="StructuralComparer" />, but list and entry metadata (XML namespaces and attributes, JSON
+	///     object/array hints)
+	///     must be structurally equal as well.
+	/// </summary>
+	public static IEqualityComparer<DataModelValue> StructuralWithMetadataComparer { get; } = new DataModelValueStructuralComparer(compareMetadata: true);
+
 	internal bool IsLazyValue => _value is ILazyValue;
 
 	public DataModelValueType Type =>
@@ -117,6 +148,39 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 			ILazyValue lazyValue                 => lazyValue.Value.Type,
 			_                                    => throw Infra.Unmatched(_value.GetType())
 		};
+
+	/// <summary>
+	///     Gets the first value with the key, or <see cref="Undefined" /> when the value is not a list or has no such key, so
+	///     reads can be chained: <c>root["a"]["b"][0]</c>.
+	/// </summary>
+	public DataModelValue this[[Localizable(false)] string key]
+	{
+		get => AsListOrDefault()?[key] ?? Undefined;
+
+		set => AsList()[key] = value;
+	}
+
+	public DataModelValue this[[Localizable(false)] string key, bool caseInsensitive]
+	{
+		get => AsListOrDefault()?[key, caseInsensitive] ?? Undefined;
+
+		set => AsList()[key, caseInsensitive] = value;
+	}
+
+	public DataModelValue this[int index]
+	{
+		get => AsListOrDefault()?[index] ?? Undefined;
+
+		set => AsList()[index] = value;
+	}
+
+	public bool IsUndefinedOrNull => _value is null || _value == NullValue || (_value is ILazyValue value && value.Value.IsUndefinedOrNull);
+
+	public bool IsUndefined => _value is null || (_value is ILazyValue lazyValue && lazyValue.Value.IsUndefined);
+
+	public bool IsNull => _value == NullValue || (_value is ILazyValue lazyValue && lazyValue.Value.IsNull);
+
+	public bool HasValue => !IsUndefinedOrNull;
 
 #region Interface IConvertible
 
@@ -321,7 +385,7 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 		{
 			null                                 => string.Empty,
 			{ } value when value == NullValue    => string.Empty,
-			{ } value when value == BooleanValue => (_int64 != 0).ToString(),
+			{ } value when value == BooleanValue => _int64 != 0 ? @"true" : @"false",
 			string str                           => str,
 			NumberValue value                    => value.GetDataModelNumber(_int64).ToString(format, formatProvider),
 			DateTimeValue value                  => value.GetDataModelDateTime(_int64).ToString(format, formatProvider),
@@ -350,20 +414,6 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 
 #endregion
 
-#region Interface ISerializable
-
-	void ISerializable.GetObjectData(SerializationInfo info, StreamingContext context)
-	{
-		var value = this;
-
-		ResolveLazy(ref value);
-
-		info.AddValue(name: @"L", value._int64);
-		info.AddValue(name: @"V", value._value);
-	}
-
-#endregion
-
 #region Interface ISpanFormattable
 
 	public bool TryFormat(Span<char> destination,
@@ -377,7 +427,7 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 			DataModelValueType.String    => AsString().TryCopyTo(destination, out charsWritten),
 			DataModelValueType.Number    => AsNumber().TryFormat(destination, out charsWritten, format, formatProvider),
 			DataModelValueType.DateTime  => AsDateTime().TryFormat(destination, out charsWritten, format, formatProvider),
-			DataModelValueType.Boolean   => AsBoolean().TryFormat(destination, out charsWritten),
+			DataModelValueType.Boolean   => (AsBoolean() ? @"true" : @"false").TryCopyTo(destination, out charsWritten),
 			DataModelValueType.List      => AsList().TryFormat(destination, out charsWritten, format, formatProvider),
 			_                            => throw Infra.Unmatched(Type)
 		};
@@ -395,6 +445,22 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 	public static implicit operator DataModelValue(long value) => new(value);
 
 	public static implicit operator DataModelValue(long? value) => new(value);
+
+	public static implicit operator DataModelValue(byte value) => new(value);
+
+	public static implicit operator DataModelValue(byte? value) => new(value);
+
+	public static implicit operator DataModelValue(ushort value) => new(value);
+
+	public static implicit operator DataModelValue(ushort? value) => new(value);
+
+	public static implicit operator DataModelValue(uint value) => new(value);
+
+	public static implicit operator DataModelValue(uint? value) => new(value);
+
+	public static implicit operator DataModelValue(ulong value) => new(value);
+
+	public static implicit operator DataModelValue(ulong? value) => new(value);
 
 	public static implicit operator DataModelValue(double value) => new(value);
 
@@ -436,9 +502,41 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 
 	public static explicit operator long?(DataModelValue value) => value.AsNullableNumber()?.ToInt64();
 
+	public static explicit operator sbyte(DataModelValue value) => Convert.ToSByte(value.AsNumber().ToInt32());
+
+	public static explicit operator sbyte?(DataModelValue value) => value.AsNullableNumber() is { } number ? Convert.ToSByte(number.ToInt32()) : null;
+
+	public static explicit operator byte(DataModelValue value) => Convert.ToByte(value.AsNumber().ToInt32());
+
+	public static explicit operator byte?(DataModelValue value) => value.AsNullableNumber() is { } number ? Convert.ToByte(number.ToInt32()) : null;
+
+	public static explicit operator short(DataModelValue value) => Convert.ToInt16(value.AsNumber().ToInt32());
+
+	public static explicit operator short?(DataModelValue value) => value.AsNullableNumber() is { } number ? Convert.ToInt16(number.ToInt32()) : null;
+
+	public static explicit operator ushort(DataModelValue value) => Convert.ToUInt16(value.AsNumber().ToInt32());
+
+	public static explicit operator ushort?(DataModelValue value) => value.AsNullableNumber() is { } number ? Convert.ToUInt16(number.ToInt32()) : null;
+
+	public static explicit operator uint(DataModelValue value) => value.AsNumber().ToUInt32();
+
+	public static explicit operator uint?(DataModelValue value) => value.AsNullableNumber()?.ToUInt32();
+
+	public static explicit operator ulong(DataModelValue value) => value.AsNumber().ToUInt64();
+
+	public static explicit operator ulong?(DataModelValue value) => value.AsNullableNumber()?.ToUInt64();
+
+	public static explicit operator float(DataModelValue value) => value.AsNumber().ToSingle();
+
+	public static explicit operator float?(DataModelValue value) => value.AsNullableNumber()?.ToSingle();
+
 	public static explicit operator double(DataModelValue value) => value.AsNumber().ToDouble();
 
 	public static explicit operator double?(DataModelValue value) => value.AsNullableNumber()?.ToDouble();
+
+	public static explicit operator decimal(DataModelValue value) => value.AsNumber().ToDecimal();
+
+	public static explicit operator decimal?(DataModelValue value) => value.AsNullableNumber()?.ToDecimal();
 
 	public static explicit operator DataModelNumber(DataModelValue value) => value.AsNumber();
 
@@ -472,6 +570,22 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 
 	public static DataModelValue FromInt64(long? value) => value;
 
+	public static DataModelValue FromByte(byte value) => value;
+
+	public static DataModelValue FromByte(byte? value) => value;
+
+	public static DataModelValue FromUInt16(ushort value) => value;
+
+	public static DataModelValue FromUInt16(ushort? value) => value;
+
+	public static DataModelValue FromUInt32(uint value) => value;
+
+	public static DataModelValue FromUInt32(uint? value) => value;
+
+	public static DataModelValue FromUInt64(ulong value) => value;
+
+	public static DataModelValue FromUInt64(ulong? value) => value;
+
 	public static DataModelValue FromDouble(double value) => value;
 
 	public static DataModelValue FromDouble(double? value) => value;
@@ -500,25 +614,22 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 
 	public static DataModelValue FromBoolean(bool? value) => value;
 
-	public bool IsUndefinedOrNull() => _value is null || _value == NullValue || (_value is ILazyValue value && value.Value.IsUndefinedOrNull());
-
-	public bool IsUndefined() => _value is null || (_value is ILazyValue lazyValue && lazyValue.Value.IsUndefined());
-
 	public DataModelList AsList() =>
 		_value switch
 		{
 			DataModelList list   => list,
 			ILazyValue lazyValue => lazyValue.Value.AsList(),
-			_                    => throw new ArgumentException(Resources.Exception_DataModelValueIsNotDataModelList)
+			_                    => throw TypeMismatch(Resources.Exception_DataModelValueIsNotDataModelList)
 		};
 
 	public DataModelList? AsNullableList() =>
 		_value switch
 		{
+			null                              => null,
 			DataModelList list                => list,
 			{ } value when value == NullValue => null,
 			ILazyValue lazyValue              => lazyValue.Value.AsNullableList(),
-			_                                 => throw new ArgumentException(Resources.Exception_DataModelValueIsNotDataModelList)
+			_                                 => throw TypeMismatch(Resources.Exception_DataModelValueIsNotDataModelList)
 		};
 
 	public DataModelList? AsListOrDefault() =>
@@ -539,21 +650,124 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 			_                    => DataModelList.Empty
 		};
 
+	public DataModelList AsOptionalList() =>
+		_value switch
+		{
+			null                              => DataModelList.Empty,
+			DataModelList list                => list,
+			{ } value when value == NullValue => DataModelList.Empty,
+			ILazyValue lazyValue              => lazyValue.Value.AsOptionalList(),
+			_                                 => throw TypeMismatch(Resources.Exception_DataModelValueIsNotDataModelList)
+		};
+
+	public DataModelList AsObject() =>
+		_value switch
+		{
+			DataModelList { IsObjectMetaType: true } list => list,
+			ILazyValue lazyValue                          => lazyValue.Value.AsObject(),
+			_                                             => throw TypeMismatch(Resources.Exception_DataModelValueIsNotDataModelList)
+		};
+
+	public DataModelList? AsNullableObject() =>
+		_value switch
+		{
+			null                                          => null,
+			DataModelList { IsObjectMetaType: true } list => list,
+			{ } value when value == NullValue             => null,
+			ILazyValue lazyValue                          => lazyValue.Value.AsNullableObject(),
+			_                                             => throw TypeMismatch(Resources.Exception_DataModelValueIsNotDataModelList)
+		};
+
+	public DataModelList? AsObjectOrDefault() =>
+		_value switch
+		{
+			null                                          => null,
+			DataModelList { IsObjectMetaType: true } list => list,
+			ILazyValue lazyValue                          => lazyValue.Value.AsObjectOrDefault(),
+			_                                             => null
+		};
+
+	public DataModelList AsObjectOrEmpty() =>
+		_value switch
+		{
+			null                                          => DataModelList.EmptyObjectMetaType,
+			DataModelList { IsObjectMetaType: true } list => list,
+			ILazyValue lazyValue                          => lazyValue.Value.AsObjectOrEmpty(),
+			_                                             => DataModelList.EmptyObjectMetaType
+		};
+
+	public DataModelList AsOptionalObject() =>
+		_value switch
+		{
+			null                                          => DataModelList.EmptyObjectMetaType,
+			DataModelList { IsObjectMetaType: true } list => list,
+			{ } value when value == NullValue             => DataModelList.EmptyObjectMetaType,
+			ILazyValue lazyValue                          => lazyValue.Value.AsOptionalObject(),
+			_                                             => throw TypeMismatch(Resources.Exception_DataModelValueIsNotDataModelList)
+		};
+
+	public DataModelList AsArray() =>
+		_value switch
+		{
+			DataModelList { IsArrayMetaType: true } list => list,
+			ILazyValue lazyValue                         => lazyValue.Value.AsArray(),
+			_                                            => throw TypeMismatch(Resources.Exception_DataModelValueIsNotDataModelList)
+		};
+
+	public DataModelList? AsNullableArray() =>
+		_value switch
+		{
+			null                                         => null,
+			DataModelList { IsArrayMetaType: true } list => list,
+			{ } value when value == NullValue            => null,
+			ILazyValue lazyValue                         => lazyValue.Value.AsNullableArray(),
+			_                                            => throw TypeMismatch(Resources.Exception_DataModelValueIsNotDataModelList)
+		};
+
+	public DataModelList? AsArrayOrDefault() =>
+		_value switch
+		{
+			null                                         => null,
+			DataModelList { IsArrayMetaType: true } list => list,
+			ILazyValue lazyValue                         => lazyValue.Value.AsArrayOrDefault(),
+			_                                            => null
+		};
+
+	public DataModelList AsArrayOrEmpty() =>
+		_value switch
+		{
+			null                                         => DataModelList.EmptyArrayMetaType,
+			DataModelList { IsArrayMetaType: true } list => list,
+			ILazyValue lazyValue                         => lazyValue.Value.AsArrayOrEmpty(),
+			_                                            => DataModelList.EmptyArrayMetaType
+		};
+
+	public DataModelList AsOptionalArray() =>
+		_value switch
+		{
+			null                                         => DataModelList.EmptyArrayMetaType,
+			DataModelList { IsArrayMetaType: true } list => list,
+			{ } value when value == NullValue            => DataModelList.EmptyArrayMetaType,
+			ILazyValue lazyValue                         => lazyValue.Value.AsOptionalArray(),
+			_                                            => throw TypeMismatch(Resources.Exception_DataModelValueIsNotDataModelList)
+		};
+
 	public string AsString() =>
 		_value switch
 		{
 			string str           => str,
 			ILazyValue lazyValue => lazyValue.Value.AsString(),
-			_                    => throw new ArgumentException(Resources.Exception_DataModelValueIsNotString)
+			_                    => throw TypeMismatch(Resources.Exception_DataModelValueIsNotString)
 		};
 
 	public string? AsNullableString() =>
 		_value switch
 		{
+			null                              => null,
 			string str                        => str,
 			{ } value when value == NullValue => null,
 			ILazyValue lazyValue              => lazyValue.Value.AsNullableString(),
-			_                                 => throw new ArgumentException(Resources.Exception_DataModelValueIsNotString)
+			_                                 => throw TypeMismatch(Resources.Exception_DataModelValueIsNotString)
 		};
 
 	public string? AsStringOrDefault() =>
@@ -570,16 +784,17 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 		{
 			NumberValue value  => value.GetDataModelNumber(_int64),
 			ILazyValue lazyVal => lazyVal.Value.AsNumber(),
-			_                  => throw new ArgumentException(Resources.Exception_DataModelValueIsNotNumber)
+			_                  => throw TypeMismatch(Resources.Exception_DataModelValueIsNotNumber)
 		};
 
 	public DataModelNumber? AsNullableNumber() =>
 		_value switch
 		{
+			null                              => null,
 			NumberValue value                 => value.GetDataModelNumber(_int64),
 			{ } value when value == NullValue => null,
 			ILazyValue lazyVal                => lazyVal.Value.AsNullableNumber(),
-			_                                 => throw new ArgumentException(Resources.Exception_DataModelValueIsNotNumber)
+			_                                 => throw TypeMismatch(Resources.Exception_DataModelValueIsNotNumber)
 		};
 
 	public DataModelNumber? AsNumberOrDefault() =>
@@ -596,16 +811,16 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 			? _int64 != 0
 			: _value is ILazyValue lazyValue
 				? lazyValue.Value.AsBoolean()
-				: throw new ArgumentException(Resources.Exception_DataModelValueIsNotBoolean);
+				: throw TypeMismatch(Resources.Exception_DataModelValueIsNotBoolean);
 
 	public bool? AsNullableBoolean() =>
 		_value == BooleanValue
 			? _int64 != 0
-			: _value == NullValue
+			: _value is null || _value == NullValue
 				? null
 				: _value is ILazyValue lazyValue
 					? lazyValue.Value.AsNullableBoolean()
-					: throw new ArgumentException(Resources.Exception_DataModelValueIsNotBoolean);
+					: throw TypeMismatch(Resources.Exception_DataModelValueIsNotBoolean);
 
 	public bool? AsBooleanOrDefault() =>
 		_value == BooleanValue
@@ -619,16 +834,17 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 		{
 			DateTimeValue value => value.GetDataModelDateTime(_int64),
 			ILazyValue lazyVal  => lazyVal.Value.AsDateTime(),
-			_                   => throw new ArgumentException(Resources.Exception_DataModelValueIsNotDateTime)
+			_                   => throw TypeMismatch(Resources.Exception_DataModelValueIsNotDateTime)
 		};
 
 	public DataModelDateTime? AsNullableDateTime() =>
 		_value switch
 		{
+			null                              => null,
 			DateTimeValue value               => value.GetDataModelDateTime(_int64),
 			{ } value when value == NullValue => null,
 			ILazyValue lazyVal                => lazyVal.Value.AsNullableDateTime(),
-			_                                 => throw new ArgumentException(Resources.Exception_DataModelValueIsNotDateTime)
+			_                                 => throw TypeMismatch(Resources.Exception_DataModelValueIsNotDateTime)
 		};
 
 	public DataModelDateTime? AsDateTimeOrDefault() =>
@@ -696,6 +912,8 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 			value = lazyValue.Value;
 		}
 	}
+
+	private InvalidCastException TypeMismatch(string format) => new(Res.Format(format, Type));
 
 	private static bool IsNaN(DataModelValue value) => value.AsNumberOrDefault()?.IsNaN() ?? false;
 
@@ -779,7 +997,7 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 				   TypeCode.Byte     => (byte)value,
 				   TypeCode.UInt16   => (ushort)value,
 				   TypeCode.UInt32   => (uint)value,
-				   TypeCode.UInt64   => (decimal)(ulong)value,
+				   TypeCode.UInt64   => (ulong)value,
 				   TypeCode.Single   => (float)value,
 				   TypeCode.Double   => (double)value,
 				   TypeCode.Decimal  => (decimal)value,
@@ -799,8 +1017,6 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 			ILazyValue lazyValue                                            => new DataModelValue(lazyValue),
 			DataModelList list                                              => new DataModelValue(list),
 			IObject value                                                   => new DataModelValue(new ObjectContainer(value)),
-			IDictionary<string, object> dictionary                          => CreateDataModelObject(dictionary, ref map),
-			IDictionary<string, string> dictionary                          => CreateDataModelObject(dictionary, ref map),
 			IEnumerable array                                               => CreateDataModelList(array, ref map),
 			not null when TryFromAnonymousType(obj, ref map, out var value) => value,
 			_                                                               => throw new ArgumentException(Resources.Exception_UnsupportedObjectType, nameof(obj))
@@ -810,7 +1026,8 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 	{
 		var type = obj.GetType();
 
-		if ((!type.Name.StartsWith(@"VB$") && !type.Name.StartsWith(@"<>")) || !type.Name.Contains(@"AnonymousType") ||
+		if ((!type.Name.StartsWith(value: @"VB$", StringComparison.Ordinal) && !type.Name.StartsWith(value: @"<>", StringComparison.Ordinal)) ||
+			!type.Name.Contains(value: @"AnonymousType", StringComparison.Ordinal) ||
 			type.GetCustomAttributes(typeof(CompilerGeneratedAttribute), inherit: false).Length == 0)
 		{
 			result = Undefined;
@@ -818,7 +1035,7 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 			return false;
 		}
 
-		map ??= [];
+		map ??= new Dictionary<object, DataModelList>(ReferenceComparer.Instance);
 
 		if (map.TryGetValue(obj, out var value))
 		{
@@ -827,7 +1044,7 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 			return true;
 		}
 
-		var caseInsensitive = type.Name.StartsWith(@"VB$");
+		var caseInsensitive = type.Name.StartsWith(value: @"VB$", StringComparison.Ordinal);
 		var list = new DataModelList(caseInsensitive);
 
 		map[obj] = list;
@@ -842,51 +1059,9 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 		return true;
 	}
 
-	private static DataModelValue CreateDataModelObject(IDictionary<string, object> dictionary, ref Dictionary<object, DataModelList>? map)
-	{
-		map ??= [];
-
-		if (map.TryGetValue(dictionary, out var value))
-		{
-			return new DataModelValue(value);
-		}
-
-		var list = new DataModelList();
-
-		map[dictionary] = list;
-
-		foreach (var (key, obj) in dictionary)
-		{
-			list.Add(key, FromObjectWithMap(obj, ref map), metadata: null);
-		}
-
-		return new DataModelValue(list);
-	}
-
-	private static DataModelValue CreateDataModelObject(IDictionary<string, string> dictionary, ref Dictionary<object, DataModelList>? map)
-	{
-		map ??= [];
-
-		if (map.TryGetValue(dictionary, out var value))
-		{
-			return new DataModelValue(value);
-		}
-
-		var list = new DataModelList();
-
-		map[dictionary] = list;
-
-		foreach (var (key, str) in dictionary)
-		{
-			list.Add(key, new DataModelValue(str), metadata: null);
-		}
-
-		return new DataModelValue(list);
-	}
-
 	private static DataModelValue CreateDataModelList(IEnumerable enumerable, ref Dictionary<object, DataModelList>? map)
 	{
-		map ??= [];
+		map ??= new Dictionary<object, DataModelList>(ReferenceComparer.Instance);
 
 		if (map.TryGetValue(enumerable, out var value))
 		{
@@ -897,15 +1072,74 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 
 		map[enumerable] = list;
 
-		foreach (var item in enumerable)
+		var enumerator = enumerable.GetEnumerator();
+
+		try
 		{
-			list.Add(FromObjectWithMap(item, ref map));
+			if (enumerator is IDictionaryEnumerator dictionaryEnumerator)
+			{
+				while (dictionaryEnumerator.MoveNext())
+				{
+					AddKeyValue(list, dictionaryEnumerator.Key, dictionaryEnumerator.Value, ref map);
+				}
+			}
+			else
+			{
+				while (enumerator.MoveNext())
+				{
+					if (IsKeyValuePair(enumerator.Current, out var key, out var val))
+					{
+						AddKeyValue(list, key, val, ref map);
+					}
+					else
+					{
+						list.Add(FromObjectWithMap(enumerator.Current, ref map));
+					}
+				}
+			}
+		}
+		finally
+		{
+			if (enumerator is IDisposable disposable)
+			{
+				disposable.Dispose();
+			}
 		}
 
 		return new DataModelValue(list);
 	}
 
-	public override string ToString() => ToString(format: null, formatProvider: null);
+	private static void AddKeyValue(DataModelList list,
+									object? key,
+									object? value,
+									ref Dictionary<object, DataModelList>? map)
+	{
+		var stringKey = key switch
+						{
+							null       => null,
+							string str => str,
+							_          => Convert.ToString(key, CultureInfo.InvariantCulture)
+						};
+
+		list.Add(stringKey, FromObjectWithMap(value, ref map), metadata: null);
+	}
+
+	private static bool IsKeyValuePair(object? item, out object? key, out object? value)
+	{
+		if (item is not null && KeyValuePairReader.TryGet(item.GetType()) is { } reader)
+		{
+			reader.Read(item, out key, out value);
+
+			return true;
+		}
+
+		key = null;
+		value = null;
+
+		return false;
+	}
+
+	public override string ToString() => ToString(format: null, CultureInfo.CurrentCulture);
 
 	private interface IValueEqualityComparer
 	{
@@ -923,6 +1157,45 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 	#region Interface ILazyValue
 
 		public DataModelValue Value => _value ??= FromObject(obj.ToObject());
+
+	#endregion
+	}
+
+	private abstract class KeyValuePairReader
+	{
+		private static readonly ConcurrentDictionary<Type, KeyValuePairReader?> Readers = new();
+
+		public static KeyValuePairReader? TryGet(Type type) =>
+			type.IsValueType && type.IsGenericType
+				? Readers.GetOrAdd(
+					type, static t => t.GetGenericTypeDefinition() == typeof(KeyValuePair<,>)
+							  ? (KeyValuePairReader)Activator.CreateInstance(typeof(KeyValuePairReader<,>).MakeGenericType(t.GetGenericArguments()))!
+							  : null)
+				: null;
+
+		public abstract void Read(object item, out object? key, out object? value);
+	}
+
+	private sealed class KeyValuePairReader<TKey, TValue> : KeyValuePairReader
+	{
+		public override void Read(object item, out object? key, out object? value)
+		{
+			var pair = (KeyValuePair<TKey, TValue>)item;
+
+			key = pair.Key;
+			value = pair.Value;
+		}
+	}
+
+	private sealed class ReferenceComparer : IEqualityComparer<object>
+	{
+		public static readonly ReferenceComparer Instance = new();
+
+	#region Interface IEqualityComparer<object>
+
+		bool IEqualityComparer<object>.Equals(object? x, object? y) => ReferenceEquals(x, y);
+
+		int IEqualityComparer<object>.GetHashCode(object obj) => RuntimeHelpers.GetHashCode(obj);
 
 	#endregion
 	}
@@ -979,6 +1252,11 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 
 			return Int64;
 		}
+
+		public static NumberValue GetNumberValue(ulong value, out long int64) =>
+			value <= long.MaxValue
+				? GetNumberValue((long)value, out int64)
+				: GetNumberValue((decimal)value, out int64);
 
 		public static NumberValue GetNumberValue(double value, out long int64)
 		{

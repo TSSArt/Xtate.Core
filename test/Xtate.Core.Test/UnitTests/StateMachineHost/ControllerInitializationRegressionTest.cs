@@ -9,11 +9,11 @@
 // 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
 // 
 // You should have received a copy of the GNU Affero General Public License
-// along with this program. If not, see <https://www.gnu.org/licenses/>.
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Threading;
 using Xtate.Core.Test.UnitTests.Common;
@@ -40,6 +40,7 @@ public class ControllerInitializationRegressionTest
 		cancellation.Cancel();
 		Exception failure = cancelled ? new OperationCanceledException(cancellation.Token) : new InvalidOperationException("startup failed");
 		var source = new TrackingValueTaskSource<DataModelValue>();
+
 		if (!delayed)
 		{
 			source.SetException(failure);
@@ -49,10 +50,12 @@ public class ControllerInitializationRegressionTest
 		var logger = new Mock<ILogger<MonitoredTask>>();
 		var reported = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
 		logger.Setup(item => item.Write(It.IsAny<Level>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<Exception>()))
-			  .Callback<Level, int, string?, Exception>((_, _, _, exception) => reported.TrySetResult(exception))
+			  .Callback<Level, int, string?, Exception>((_, _, _,
+														 exception) => reported.TrySetResult(exception))
 			  .Returns(ValueTask.CompletedTask);
 		var controller = CreateController(source.GenericValueTask, status, logger.Object);
 		var startup = controller.InitializeAsync().AsTask();
+
 		if (delayed)
 		{
 			Assert.IsFalse(startup.IsCompleted);
@@ -76,6 +79,7 @@ public class ControllerInitializationRegressionTest
 		{
 			using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 			var reportedException = await reported.Task.WaitAsync(timeout.Token);
+
 			if (cancelled)
 			{
 				Assert.AreEqual(cancellation.Token, ((OperationCanceledException)reportedException).CancellationToken);
@@ -85,7 +89,9 @@ public class ControllerInitializationRegressionTest
 				Assert.AreSame(failure, reportedException);
 			}
 		}
-		Assert.AreEqual(1, source.Consumptions);
+
+		Assert.AreEqual(expected: 1, source.Consumptions);
+
 		// Completed execution propagates directly; pending execution is reported by the monitor.
 		logger.Verify(item => item.Write(It.IsAny<Level>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<Exception>()), delayed ? Times.Once() : Times.Never());
 	}
@@ -103,8 +109,8 @@ public class ControllerInitializationRegressionTest
 		var result = controller.GetResult().AsTask();
 		Assert.IsFalse(result.IsCompleted);
 		source.SetResult(new DataModelValue("completed"));
-		Assert.AreEqual("completed", (await result).AsString());
-		Assert.AreEqual(1, source.Consumptions);
+		Assert.AreEqual(expected: "completed", (await result).AsString());
+		Assert.AreEqual(expected: 1, source.Consumptions);
 	}
 
 	[TestMethod]
@@ -113,7 +119,7 @@ public class ControllerInitializationRegressionTest
 		var controller = CreateController(new ValueTask<DataModelValue>(new DataModelValue("completed")), new StateMachineStatus(), Mock.Of<ILogger<MonitoredTask>>());
 		Assert.ThrowsExactly<InvalidOperationException>(() => controller.GetResult());
 		await controller.InitializeAsync();
-		Assert.AreEqual("completed", (await controller.GetResult()).AsString());
+		Assert.AreEqual(expected: "completed", (await controller.GetResult()).AsString());
 	}
 
 	private static TestController CreateController(ValueTask<DataModelValue> execution, StateMachineStatus status, ILogger<MonitoredTask> logger)
@@ -122,12 +128,12 @@ public class ControllerInitializationRegressionTest
 		interpreter.Setup(static item => item.Run()).Returns(execution);
 
 		return new TestController
-		{
-			StateMachineStatus = status,
-			StateMachineInterpreter = interpreter.Object,
-			EventDispatcher = Mock.Of<IEventDispatcher>(),
-			TaskMonitor = new MonitoredTask { Logger = logger }
-		};
+			   {
+				   StateMachineStatus = status,
+				   StateMachineInterpreter = interpreter.Object,
+				   EventDispatcher = Mock.Of<IEventDispatcher>(),
+				   TaskMonitor = new MonitoredTask { Logger = logger }
+			   };
 	}
 
 	private sealed class TestController : StateMachineControllerBase;

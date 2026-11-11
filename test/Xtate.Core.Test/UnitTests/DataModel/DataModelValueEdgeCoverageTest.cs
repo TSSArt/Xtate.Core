@@ -42,9 +42,9 @@ public class DataModelValueEdgeCoverageTest
 
 		Assert.IsNull(DataModelValue.Undefined.AsDateTimeOrDefault());
 		Assert.IsNull(new DataModelValue("not a date").AsDateTimeOrDefault());
-		Assert.ThrowsExactly<ArgumentException>(() => new DataModelValue("not a number").AsNullableNumber());
-		Assert.ThrowsExactly<ArgumentException>(() => new DataModelValue("not a date").AsDateTime());
-		Assert.ThrowsExactly<ArgumentException>(() => new DataModelValue("not a date").AsNullableDateTime());
+		Assert.ThrowsExactly<InvalidCastException>(() => new DataModelValue("not a number").AsNullableNumber());
+		Assert.ThrowsExactly<InvalidCastException>(() => new DataModelValue("not a date").AsDateTime());
+		Assert.ThrowsExactly<InvalidCastException>(() => new DataModelValue("not a date").AsNullableDateTime());
 
 		var custom = new CustomObject("payload");
 		var wrapped = DataModelValue.FromObject(custom);

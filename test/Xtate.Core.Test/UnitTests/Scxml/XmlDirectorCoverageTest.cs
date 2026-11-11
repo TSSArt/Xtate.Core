@@ -29,17 +29,18 @@ public class XmlDirectorCoverageTest
 	[TestMethod]
 	public async Task UnexpectedTextWhereOnlyElementsAreAllowedIsRejected()
 	{
-		var director = CreateDirector("<root required='yes'>unexpected text</root>", true);
+		var director = CreateDirector(xml: "<root required='yes'>unexpected text</root>", useAsync: true);
 		await Assert.ThrowsExactlyAsync<XmlException>(async () => await director.PopulateModel());
 	}
 
 	[TestMethod]
 	public async Task AttributeCallbackClosingTheReaderReportsItsFailure()
 	{
-		var director = CreateDirector("<root value='one'><child/></root>", true);
+		var director = CreateDirector(xml: "<root value='one'><child/></root>", useAsync: true);
 		await Assert.ThrowsExactlyAsync<XmlException>(async () => await director.PopulateFailure("attribute-close"));
 		CollectionAssert.Contains(director.Errors, Resources.ErrorMessage_FailureAttributeProcessing);
 	}
+
 	[TestMethod]
 	public async Task PopulateAppliesPoliciesAndReportsStructuralErrors()
 	{
@@ -101,21 +102,21 @@ public class XmlDirectorCoverageTest
 	[DataRow("element")]
 	public async Task PolicyCallbackFailuresAreReported(string kind)
 	{
-		var director = CreateDirector("<root value='one'><child/></root>", true);
+		var director = CreateDirector(xml: "<root value='one'><child/></root>", useAsync: true);
 		await director.PopulateFailure(kind);
 		var expected = kind switch
-		{
-			"raw" => Resources.ErrorMessage_FailureContentProcessing,
-			"attribute" => Resources.ErrorMessage_FailureAttributeProcessing,
-			_ => Resources.ErrorMessage_FailureElementProcessing
-		};
+					   {
+						   "raw"       => Resources.ErrorMessage_FailureContentProcessing,
+						   "attribute" => Resources.ErrorMessage_FailureAttributeProcessing,
+						   _           => Resources.ErrorMessage_FailureElementProcessing
+					   };
 		CollectionAssert.Contains(director.Errors, expected);
 	}
 
 	[TestMethod]
 	public async Task PopulationAtEndOfInputReturnsTheUnchangedModel()
 	{
-		var director = CreateDirector("<root/>", true);
+		var director = CreateDirector(xml: "<root/>", useAsync: true);
 		await director.PopulateRaw();
 		var result = await director.PopulateModel();
 		Assert.IsNull(result.Required);
@@ -126,14 +127,12 @@ public class XmlDirectorCoverageTest
 	[DataRow("duplicate")]
 	[DataRow("raw-after-single")]
 	[DataRow("single-after-raw")]
-	public void IncompatibleRawContentAndElementPoliciesAreRejected(string kind) =>
-		Assert.ThrowsExactly<ArgumentException>(() => CoverageDirector.BuildInvalidPolicy(kind));
+	public void IncompatibleRawContentAndElementPoliciesAreRejected(string kind) => Assert.ThrowsExactly<ArgumentException>(() => CoverageDirector.BuildInvalidPolicy(kind));
 
 	[TestMethod]
 	[DataRow("raw-after-element")]
 	[DataRow("element-after-raw")]
-	public void IncompatibleOptionalElementAndRawContentPoliciesAreRejected(string kind) =>
-		Assert.ThrowsExactly<ArgumentException>(() => CoverageDirector.BuildInvalidPolicy(kind));
+	public void IncompatibleOptionalElementAndRawContentPoliciesAreRejected(string kind) => Assert.ThrowsExactly<ArgumentException>(() => CoverageDirector.BuildInvalidPolicy(kind));
 
 	private static CoverageDirector CreateDirector(string xml, bool useAsync)
 	{
@@ -198,43 +197,49 @@ public class XmlDirectorCoverageTest
 		public ValueTask<Model> PopulateFailure(string kind)
 		{
 			var policy = BuildPolicy<Model>(builder =>
-			{
-				if (kind == "raw")
-				{
-					builder.RawContent((_, _) => throw new InvalidOperationException("raw content failed"));
-				}
-				else if (kind == "attribute" || kind == "attribute-close")
-				{
-					builder.OptionalAttribute("value", (director, _) =>
-					{
-						if (kind == "attribute-close") director._reader.Close();
-						throw new InvalidOperationException("attribute failed");
-					});
-				}
-				else
-				{
-					builder.OptionalElement("child", (director, _) =>
-					{
-						director._reader.Close();
-						throw new InvalidOperationException("child failed");
-					});
-				}
-			});
+											{
+												if (kind == "raw")
+												{
+													builder.RawContent((_, _) => throw new InvalidOperationException("raw content failed"));
+												}
+												else if (kind == "attribute" || kind == "attribute-close")
+												{
+													builder.OptionalAttribute(
+														name: "value", (director, _) =>
+																	   {
+																		   if (kind == "attribute-close") director._reader.Close();
+
+																		   throw new InvalidOperationException("attribute failed");
+																	   });
+												}
+												else
+												{
+													builder.OptionalElement(
+														name: "child", (director, _) =>
+																	   {
+																		   director._reader.Close();
+
+																		   throw new InvalidOperationException("child failed");
+																	   });
+												}
+											});
 			policy.FillNameTable(_reader.NameTable!);
+
 			return Populate(new Model(), policy);
 		}
 
-		public static void BuildInvalidPolicy(string kind) => BuildPolicy<Model>(builder =>
-		{
-			switch (kind)
-			{
-				case "duplicate": builder.RawContent((_, _) => { }).RawContent((_, _) => { }); break;
-				case "raw-after-element": builder.OptionalElement("child", VisitElement).RawContent((_, _) => { }); break;
-				case "element-after-raw": builder.RawContent((_, _) => { }).OptionalElement("child", VisitElement); break;
-				case "raw-after-single": builder.SingleElement("child", VisitElement).RawContent((_, _) => { }); break;
-				case "single-after-raw": builder.RawContent((_, _) => { }).SingleElement("child", VisitElement); break;
-			}
-		});
+		public static void BuildInvalidPolicy(string kind) =>
+			BuildPolicy<Model>(builder =>
+							   {
+								   switch (kind)
+								   {
+									   case "duplicate":         builder.RawContent((_, _) => { }).RawContent((_, _) => { }); break;
+									   case "raw-after-element": builder.OptionalElement(name: "child", VisitElement).RawContent((_, _) => { }); break;
+									   case "element-after-raw": builder.RawContent((_, _) => { }).OptionalElement(name: "child", VisitElement); break;
+									   case "raw-after-single":  builder.SingleElement(name: "child", VisitElement).RawContent((_, _) => { }); break;
+									   case "single-after-raw":  builder.RawContent((_, _) => { }).SingleElement(name: "child", VisitElement); break;
+								   }
+							   });
 
 		public ValueTask SkipCurrent() => Skip();
 

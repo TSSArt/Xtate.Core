@@ -26,6 +26,17 @@ namespace Xtate.Core.Test.UnitTests.DataModel;
 [TestClass]
 public class XPathObjectCoverageTest
 {
+	public static IEnumerable<object[]> TypedTextValues =>
+	[
+		[new DataModelValue(true), "true"],
+		[new DataModelValue(42), "42"],
+		[new DataModelValue(2147483648L), "2147483648"],
+		[new DataModelValue(1.25d), "1.25"],
+		[new DataModelValue(1.25m), "1.25"],
+		[new DataModelValue(new DateTime(year: 2026, month: 1, day: 2, hour: 3, minute: 4, second: 5, DateTimeKind.Utc)), "2026-01-02T03:04:05Z"],
+		[new DataModelValue(new DateTimeOffset(year: 2026, month: 1, day: 2, hour: 3, minute: 4, second: 5, TimeSpan.FromHours(2))), "2026-01-02T03:04:05+02:00"]
+	];
+
 	[TestMethod]
 	public void MixedElementAndAttributeSelectionCannotBeConvertedToADataModelList()
 	{
@@ -33,16 +44,17 @@ public class XPathObjectCoverageTest
 		var value = new XPathObject(new DataModelXPathNavigator(data).Select("root | root/@attribute"));
 		Assert.ThrowsExactly<InvalidOperationException>(value.ToObject);
 	}
+
 	[TestMethod]
 	public async Task AsyncXmlConversionPreservesMixedChildrenAndTrailingText()
 	{
 		using var stream = new MemoryStream(Encoding.UTF8.GetBytes("<root><child>one</child>two<empty/>three</root>"));
 		var result = (await XmlConverter.FromXmlStreamAsync(stream)).AsList()["root"].AsList();
-		Assert.AreEqual(4, result.Count);
-		Assert.AreEqual("one", result["child"].AsString());
-		Assert.AreEqual("two", result[1].AsString());
+		Assert.AreEqual(expected: 4, result.Count);
+		Assert.AreEqual(expected: "one", result["child"].AsString());
+		Assert.AreEqual(expected: "two", result[1].AsString());
 		Assert.AreEqual(string.Empty, result["empty"].AsString());
-		Assert.AreEqual("three", result[3].AsString());
+		Assert.AreEqual(expected: "three", result[3].AsString());
 	}
 
 	[TestMethod]
@@ -51,18 +63,8 @@ public class XPathObjectCoverageTest
 		using var stream = new MemoryStream();
 		Assert.AreEqual(DataModelValue.Null, await XmlConverter.FromXmlStreamAsync(stream));
 	}
-	public static IEnumerable<object[]> TypedTextValues =>
-	[
-		[new DataModelValue(true), "true"],
-		[new DataModelValue(42), "42"],
-		[new DataModelValue(2147483648L), "2147483648"],
-		[new DataModelValue(1.25d), "1.25"],
-		[new DataModelValue(1.25m), "1.25"],
-		[new DataModelValue(new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc)), "2026-01-02T03:04:05Z"],
-		[new DataModelValue(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(2))), "2026-01-02T03:04:05+02:00"]
-	];
 
-	[TestMethod]
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
 	[DynamicData(nameof(TypedTextValues))]
 	public void TypedTextNodeSerializesUsingXmlLexicalForm(DataModelValue value, string expected)
 	{
@@ -76,25 +78,26 @@ public class XPathObjectCoverageTest
 	{
 		var data = XmlConverter.FromXml("<root><child>one</child>two</root>");
 		var result = (DataModelList)new XPathObject(new DataModelXPathNavigator(data).Select("root/node()")).ToObject()!;
-		Assert.AreEqual(2, result.Count);
-		Assert.AreEqual("one", result["child"].AsString());
-		Assert.AreEqual("two", result[1].AsString());
+		Assert.AreEqual(expected: 2, result.Count);
+		Assert.AreEqual(expected: "one", result["child"].AsString());
+		Assert.AreEqual(expected: "two", result[1].AsString());
 	}
 
 	[TestMethod]
 	public void MixedDataModelNodeSelectionPreservesElementAndTextEntries()
 	{
 		var children = new DataModelList
-		{
-			{ "child", "one" },
-			{ null, "two", null }
-		};
+					   {
+						   { "child", "one" },
+						   { null, "two", null }
+					   };
 		var data = new DataModelList { ["root"] = children };
 		var result = (DataModelList)new XPathObject(new DataModelXPathNavigator(data).Select("root/node()")).ToObject()!;
-		Assert.AreEqual(2, result.Count);
-		Assert.AreEqual("one", result["child"].AsString());
-		Assert.AreEqual("two", result[1].AsString());
+		Assert.AreEqual(expected: 2, result.Count);
+		Assert.AreEqual(expected: "one", result["child"].AsString());
+		Assert.AreEqual(expected: "two", result[1].AsString());
 	}
+
 	[TestMethod]
 	public void AttributeSelectionCannotBeConvertedToAnElementOrTextObject()
 	{
@@ -102,6 +105,7 @@ public class XPathObjectCoverageTest
 		var value = new XPathObject(new DataModelXPathNavigator(data).Select("root/@attribute"));
 		Assert.ThrowsExactly<InvalidOperationException>(value.ToObject);
 	}
+
 	[TestMethod]
 	public void ScalarObjectsExposeTypeObjectAndXPathConversions()
 	{

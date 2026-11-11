@@ -21,6 +21,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Threading;
+using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC.Options;
@@ -48,14 +49,14 @@ public class IoProcessorAndHostCoverageTest
 		using var cancellation = new CancellationTokenSource();
 		var monitor = new CapturingTaskMonitor();
 		var host = new TestIoProcessorHost
-		{
-			DisposeTokenBase = new DisposeToken(cancellation.Token), TaskMonitorBase = monitor
-		};
+				   {
+					   DisposeTokenBase = new DisposeToken(cancellation.Token), TaskMonitorBase = monitor
+				   };
 		await ((IIoProcessorHost)host).Start();
 		var firstToken = host.CurrentToken;
 		cancellation.Cancel();
 		await ((IIoProcessorHost)host).Start();
-		Assert.AreEqual(2, host.BackgroundCount);
+		Assert.AreEqual(expected: 2, host.BackgroundCount);
 		Assert.AreNotEqual(firstToken, host.CurrentToken);
 		Assert.IsTrue(host.CurrentToken.IsCancellationRequested);
 		await ((IIoProcessorHost)host).Stop();
@@ -68,20 +69,23 @@ public class IoProcessorAndHostCoverageTest
 		var dispatcher = new Mock<IExternalEventDispatcher<NamedPipeIoProcessorHost>>();
 		var monitor = new CapturingTaskMonitor();
 		var host = new NamedPipeIoProcessorHost
-		{
-			NamedPipeController = controller, ExternalEventDispatcher = dispatcher.Object,
-			DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor,
-			LoggerBase = Mock.Of<ILogger<ResilientIoProcessorHostBase>>()
-		};
+				   {
+					   NamedPipeController = controller, ExternalEventDispatcher = dispatcher.Object,
+					   DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor,
+					   LoggerBase = Mock.Of<ILogger<ResilientIoProcessorHostBase>>()
+				   };
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 		var target = SessionId.FromString("receiver");
 		await ((IIoProcessorHost)host).Start();
+
 		try
 		{
-			await controller.SendEvent(null, null, target, new IncomingEvent { Name = (EventName)"received", Data = "payload" }, timeout.Token);
-			dispatcher.Verify(value => value.Dispatch(target,
-				It.Is<Xtate.DataModel.IIncomingEvent>(message => message.Name.ToString() == "received" && message.Data.AsString() == "payload"),
-				It.IsAny<CancellationToken>()), Times.Once);
+			await controller.SendEvent(host: null, name: null, target, new IncomingEvent { Name = (EventName)"received", Data = "payload" }, timeout.Token);
+			dispatcher.Verify(
+				value => value.Dispatch(
+					target,
+					It.Is<IIncomingEvent>(message => message.Name.ToString() == "received" && message.Data.AsString() == "payload"),
+					It.IsAny<CancellationToken>()), Times.Once);
 		}
 		finally
 		{
@@ -96,22 +100,22 @@ public class IoProcessorAndHostCoverageTest
 		var monitor = new CapturingTaskMonitor();
 		var logger = new Mock<ILogger<ResilientIoProcessorHostBase>>();
 		var host = new TestResilientHost(int.MaxValue)
-		{
-			DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor, LoggerBase = logger.Object
-		};
+				   {
+					   DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor, LoggerBase = logger.Object
+				   };
 		logger.Setup(value => value.Write(Level.Error, 1, It.IsAny<string>(), It.IsAny<Exception>()))
-			.Returns(() => ((IIoProcessorHost)host).Stop());
+			  .Returns(() => ((IIoProcessorHost)host).Stop());
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 		await ((IIoProcessorHost)host).Start();
 		await monitor.LastTask!.WaitAsync(timeout.Token);
-		Assert.AreEqual(1, host.AttemptCount);
+		Assert.AreEqual(expected: 1, host.AttemptCount);
 		logger.Verify(value => value.Write(Level.Error, 1, It.IsAny<string>(), It.IsAny<Exception>()), Times.Once);
 	}
 
 	[TestMethod]
 	public async Task HttpHostProcessesARequestAndStopsItsListenerAfterShutdown()
 	{
-		var reservation = new TcpListener(IPAddress.Loopback, 0);
+		var reservation = new TcpListener(IPAddress.Loopback, port: 0);
 		reservation.Start();
 		var port = ((IPEndPoint)reservation.LocalEndpoint).Port;
 		reservation.Stop();
@@ -121,32 +125,21 @@ public class IoProcessorAndHostCoverageTest
 		var dispatcher = new Mock<IExternalEventDispatcher<HttpIoProcessor>>();
 		var monitor = new CapturingTaskMonitor();
 		using var host = new LoopbackHttpHost(optionSource)
-		{
-			HttpController = new HttpController(optionSource) { ExternalEventDispatcher = dispatcher.Object, HttpClientFactory = () => new HttpClient() },
-			DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor,
-			LoggerBase = Mock.Of<ILogger<ResilientIoProcessorHostBase>>()
-		};
-		dispatcher.Setup(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<Xtate.DataModel.IIncomingEvent>(), It.IsAny<CancellationToken>()))
-			.Returns(() => ((IIoProcessorHost)host).Stop());
+						 {
+							 HttpController = new HttpController(optionSource) { ExternalEventDispatcher = dispatcher.Object, HttpClientFactory = () => new HttpClient() },
+							 DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor,
+							 LoggerBase = Mock.Of<ILogger<ResilientIoProcessorHostBase>>()
+						 };
+		dispatcher.Setup(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()))
+				  .Returns(() => ((IIoProcessorHost)host).Stop());
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 		await ((IIoProcessorHost)host).Start();
 		await host.Started.Task.WaitAsync(timeout.Token);
-		using var response = await SharedHttpClient.PostAsync(address + "session/receiver", null, timeout.Token);
+		using var response = await SharedHttpClient.PostAsync(address + "session/receiver", content: null, timeout.Token);
 		Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
 		await monitor.LastTask!.WaitAsync(timeout.Token);
 		Assert.IsFalse(host.IsListening);
-		dispatcher.Verify(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<Xtate.DataModel.IIncomingEvent>(), It.IsAny<CancellationToken>()), Times.Once);
-	}
-
-	private sealed class LoopbackHttpHost(IOptions<HttpIoProcessorOptions> options) : HttpIoProcessorHost(options)
-	{
-		public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-		public bool IsListening => Listener.IsListening;
-		protected override void StartListener()
-		{
-			base.StartListener();
-			Started.SetResult();
-		}
+		dispatcher.Verify(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[TestMethod]
@@ -593,6 +586,19 @@ public class IoProcessorAndHostCoverageTest
 		routerEvent.SetupGet(static e => e.InvokeId).Returns(invokeId);
 
 		return routerEvent.Object;
+	}
+
+	private sealed class LoopbackHttpHost(IOptions<HttpIoProcessorOptions> options) : HttpIoProcessorHost(options)
+	{
+		public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		public bool IsListening => Listener.IsListening;
+
+		protected override void StartListener()
+		{
+			base.StartListener();
+			Started.SetResult();
+		}
 	}
 
 	[SuppressMessage(category: "ReSharper", checkId: "RedundantOverriddenMember")]

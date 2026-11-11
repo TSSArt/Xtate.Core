@@ -27,10 +27,10 @@ public class ExtCollectionCoverageTest
 	public void RemovingTheOnlyValueRemovesTheGroupAndDecrementsTheCount()
 	{
 		var collection = new ExtCollection<string, string>();
-		collection.Add("key", "value");
-		Assert.IsTrue(collection.Remove("key", "value"));
-		Assert.AreEqual(0, collection.Count);
-		Assert.IsFalse(collection.TryRemoveGroup("key", out _));
+		collection.Add(value1: "key", value2: "value");
+		Assert.IsTrue(collection.Remove(value1: "key", value2: "value"));
+		Assert.AreEqual(expected: 0, collection.Count);
+		Assert.IsFalse(collection.TryRemoveGroup(value: "key", out _));
 	}
 
 	[TestMethod]
@@ -38,45 +38,56 @@ public class ExtCollectionCoverageTest
 	{
 		var dictionary = new ExtDictionary<string, int>();
 		var calls = 0;
-		var actual = dictionary.GetOrAdd("key", (_, _) =>
-		{
-			calls++;
-			dictionary["key"] = 42;
-			return 7;
-		}, 0);
-		Assert.AreEqual(42, actual);
-		Assert.AreEqual(1, calls);
-		Assert.AreEqual(0, dictionary.UpdateOrRemove("missing", (_, _, _) => throw new InvalidOperationException(), (_, _, _) => throw new InvalidOperationException(), 0));
+		var actual = dictionary.GetOrAdd(
+			key: "key", (_, _) =>
+						{
+							calls++;
+							dictionary["key"] = 42;
+
+							return 7;
+						}, factoryArgument: 0);
+		Assert.AreEqual(expected: 42, actual);
+		Assert.AreEqual(expected: 1, calls);
+		Assert.AreEqual(
+			expected: 0, dictionary.UpdateOrRemove(key: "missing", (_, _, _) => throw new InvalidOperationException(), (_, _, _) => throw new InvalidOperationException(), factoryArgument: 0));
 	}
+
 	[TestMethod]
 	public void RemovingAnAbsentValueFromAMultiValueKeyDoesNotChangeTheCount()
 	{
 		var collection = new ExtCollection<string, string>();
-		collection.Add("key", "first");
-		collection.Add("key", "second");
-		Assert.IsFalse(collection.Remove("key", "missing"));
-		Assert.AreEqual(2, collection.Count);
-		Assert.IsTrue(collection.TryRemoveGroup("key", out var values));
+		collection.Add(value1: "key", value2: "first");
+		collection.Add(value1: "key", value2: "second");
+		Assert.IsFalse(collection.Remove(value1: "key", value2: "missing"));
+		Assert.AreEqual(expected: 2, collection.Count);
+		Assert.IsTrue(collection.TryRemoveGroup(value: "key", out var values));
 		CollectionAssert.AreEqual(new[] { "first", "second" }, values.ToArray());
 	}
+
 	[TestMethod]
 	public void ExtDictionaryRetriesUpdateAndDeleteWhenFactoriesObserveACompetingChange()
 	{
 		var dictionary = new ExtDictionary<string, int> { ["key"] = 1 };
 		var updates = 0;
-		Assert.AreEqual(11, dictionary.UpdateOrRemove("key", (_, _, _) => false, (_, value, _) =>
-		{
-			if (++updates == 1) dictionary["key"] = 10;
-			return value + 1;
-		}, 0));
-		Assert.AreEqual(2, updates);
+		Assert.AreEqual(
+			expected: 11, dictionary.UpdateOrRemove(
+				key: "key", (_, _, _) => false, (_, value, _) =>
+												{
+													if (++updates == 1) dictionary["key"] = 10;
+
+													return value + 1;
+												}, factoryArgument: 0));
+		Assert.AreEqual(expected: 2, updates);
 		var deletes = 0;
-		Assert.AreEqual(0, dictionary.UpdateOrRemove("key", (_, _, _) =>
-		{
-			if (++deletes == 1) dictionary["key"] = 20;
-			return true;
-		}, (_, value, _) => value, 0));
-		Assert.AreEqual(2, deletes);
+		Assert.AreEqual(
+			expected: 0, dictionary.UpdateOrRemove(
+				key: "key", (_, _, _) =>
+							{
+								if (++deletes == 1) dictionary["key"] = 20;
+
+								return true;
+							}, (_, value, _) => value, factoryArgument: 0));
+		Assert.AreEqual(expected: 2, deletes);
 		Assert.IsTrue(dictionary.IsEmpty);
 	}
 
@@ -99,10 +110,10 @@ public class ExtCollectionCoverageTest
 	{
 		var collection = new ExtCollection<int, string>();
 		Assert.IsEmpty(collection);
-		Assert.IsFalse(collection.Remove(1, "missing"));
-		collection.Add(2, "other");
-		Assert.IsFalse(collection.Remove(1, "missing"));
-		Assert.AreEqual(1, collection.Count);
+		Assert.IsFalse(collection.Remove(value1: 1, value2: "missing"));
+		collection.Add(value1: 2, value2: "other");
+		Assert.IsFalse(collection.Remove(value1: 1, value2: "missing"));
+		Assert.AreEqual(expected: 1, collection.Count);
 	}
 
 	[TestMethod]

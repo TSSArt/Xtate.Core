@@ -15,7 +15,6 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-
 using System.IO;
 using System.Xml;
 using Xtate.Ancestor.Extensions;
@@ -40,18 +39,19 @@ public class ScxmlInvalidExpressionCoverageTest
 		using var reader = XmlReader.Create(text, new XmlReaderSettings { Async = true });
 		var model = await deserializer.Deserialize(reader);
 		var send = (ISend)((IState)model.States[0]).OnEntry[0].Action[0];
-		Assert.HasCount(1, send.NameList);
-		Assert.AreEqual("value", send.NameList[0].Expression);
+		Assert.HasCount(expected: 1, send.NameList);
+		Assert.AreEqual(expected: "value", send.NameList[0].Expression);
 	}
+
 	[TestMethod]
 	public async Task EqualSizedNamespaceScopesKeepTheirDistinctBindings()
 	{
 		const string xml = """
-			<scxml xmlns="http://www.w3.org/2005/07/scxml" xmlns:p="urn:outer" version="1.0">
-			  <datamodel><data id="outer" expr="p:node"/></datamodel>
-			  <state id="state" xmlns:p="urn:inner"><datamodel><data id="inner" expr="p:node"/></datamodel></state>
-			</scxml>
-			""";
+						   <scxml xmlns="http://www.w3.org/2005/07/scxml" xmlns:p="urn:outer" version="1.0">
+						     <datamodel><data id="outer" expr="p:node"/></datamodel>
+						     <state id="state" xmlns:p="urn:inner"><datamodel><data id="inner" expr="p:node"/></datamodel></state>
+						   </scxml>
+						   """;
 		await using var container = Container.Create<ScxmlModule>();
 		var deserializer = await container.GetRequiredService<IScxmlDeserializer>();
 		using var text = new StringReader(xml);
@@ -60,20 +60,21 @@ public class ScxmlInvalidExpressionCoverageTest
 		var outer = model.DataModel!.Data[0].Expression!.UseAncestor.As<IXmlNamespacesInfo>().Namespaces;
 		var inner = ((IState)model.States[0]).DataModel!.Data[0].Expression!.UseAncestor.As<IXmlNamespacesInfo>().Namespaces;
 		Assert.AreEqual(outer.Length, inner.Length);
-		Assert.AreEqual("urn:outer", outer.Single(value => value.Prefix == "p").Namespace);
-		Assert.AreEqual("urn:inner", inner.Single(value => value.Prefix == "p").Namespace);
+		Assert.AreEqual(expected: "urn:outer", outer.Single(value => value.Prefix == "p").Namespace);
+		Assert.AreEqual(expected: "urn:inner", inner.Single(value => value.Prefix == "p").Namespace);
 	}
+
 	[TestMethod]
 	public async Task ExpressionNamespaceAncestorsTrackShadowingWithoutChangingEarlierScopes()
 	{
 		const string xml = """
-			<scxml xmlns="http://www.w3.org/2005/07/scxml" xmlns:p="urn:outer" version="1.0" datamodel="xpath">
-			  <datamodel><data id="first" expr="p:node"/><data id="second" expr="p:node"/></datamodel>
-			  <state id="state" xmlns:p="urn:inner" xmlns:q="urn:extra">
-			    <onentry><log expr="p:node"/><log expr="q:node"/></onentry>
-			  </state>
-			</scxml>
-			""";
+						   <scxml xmlns="http://www.w3.org/2005/07/scxml" xmlns:p="urn:outer" version="1.0" datamodel="xpath">
+						     <datamodel><data id="first" expr="p:node"/><data id="second" expr="p:node"/></datamodel>
+						     <state id="state" xmlns:p="urn:inner" xmlns:q="urn:extra">
+						       <onentry><log expr="p:node"/><log expr="q:node"/></onentry>
+						     </state>
+						   </scxml>
+						   """;
 		await using var container = Container.Create<ScxmlModule>();
 		var deserializer = await container.GetRequiredService<IScxmlDeserializer>();
 		using var text = new StringReader(xml);
@@ -82,10 +83,10 @@ public class ScxmlInvalidExpressionCoverageTest
 		var outer = model.DataModel!.Data[0].Expression!.UseAncestor.As<IXmlNamespacesInfo>().Namespaces;
 		var second = model.DataModel.Data[1].Expression!.UseAncestor.As<IXmlNamespacesInfo>().Namespaces;
 		var inner = ((ILog)((IState)model.States[0]).OnEntry[0].Action[0]).Expression!.UseAncestor.As<IXmlNamespacesInfo>().Namespaces;
-		Assert.AreEqual("urn:outer", outer.Single(value => value.Prefix == "p").Namespace);
-		Assert.AreEqual("urn:outer", second.Single(value => value.Prefix == "p").Namespace);
-		Assert.AreEqual("urn:inner", inner.Single(value => value.Prefix == "p").Namespace);
-		Assert.AreEqual("urn:extra", inner.Single(value => value.Prefix == "q").Namespace);
+		Assert.AreEqual(expected: "urn:outer", outer.Single(value => value.Prefix == "p").Namespace);
+		Assert.AreEqual(expected: "urn:outer", second.Single(value => value.Prefix == "p").Namespace);
+		Assert.AreEqual(expected: "urn:inner", inner.Single(value => value.Prefix == "p").Namespace);
+		Assert.AreEqual(expected: "urn:extra", inner.Single(value => value.Prefix == "q").Namespace);
 	}
 
 	[TestMethod]

@@ -46,7 +46,7 @@ public class InterpreterUtilityCoverageTest
 		var fallback = new OutgoingEventVerboseEntityParser { DataModelHandler = static () => null };
 		var fallbackValues = ((IEntityParserHandler)fallback)
 							 .EnumerateProperties(Mock.Of<IOutgoingEvent>(static value => value.Data == new DataModelValue(false)))!.ToArray();
-		Assert.AreEqual(expected: "False", fallbackValues[1].Value);
+		Assert.AreEqual(expected: "false", fallbackValues[1].Value);
 	}
 
 	[TestMethod]

@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -18,7 +18,6 @@
 using System.Collections;
 using System.Globalization;
 using System.Reflection;
-using Xtate.DataModel.Services;
 using Xtate.DataTypes;
 
 namespace Xtate.Core.Test.UnitTests.DataModel;
@@ -30,32 +29,35 @@ public class DataModelListCoverageTest
 	public void KeyedListSpanFormattingPreservesNamesValuesAndCapacityFailures()
 	{
 		var list = new DataModelList { ["first"] = "one", ["second"] = 2 };
-		const string expected = "(first=one,second=2)";
+		const string expected = "{first=one,second=2}";
 		var destination = new char[expected.Length];
-		Assert.IsTrue(list.TryFormat(destination, out var written, default, CultureInfo.InvariantCulture));
-		Assert.AreEqual(expected, new string(destination, 0, written));
+		Assert.IsTrue(list.TryFormat(destination, out var written, format: default, CultureInfo.InvariantCulture));
+		Assert.AreEqual(expected, new string(destination, startIndex: 0, written));
+
 		for (var length = 0; length < expected.Length; length++)
 		{
-			Assert.IsFalse(list.TryFormat(new char[length], out written, default, CultureInfo.InvariantCulture));
+			Assert.IsFalse(list.TryFormat(new char[length], out written, format: default, CultureInfo.InvariantCulture));
 			Assert.IsTrue(written >= 0 && written <= length);
 		}
 	}
+
 	[TestMethod]
 	public void UnkeyedListFormattingWritesEveryDelimiterAndValue()
 	{
 		var list = new DataModelList { "first", 2 };
 		Span<char> buffer = stackalloc char[32];
-		Assert.IsTrue(list.TryFormat(buffer, out var written, default, CultureInfo.InvariantCulture));
-		Assert.AreEqual("[first,2]", buffer[..written].ToString());
-		Assert.AreEqual("[first,2]", list.ToString(null, CultureInfo.InvariantCulture));
+		Assert.IsTrue(list.TryFormat(buffer, out var written, format: default, CultureInfo.InvariantCulture));
+		Assert.AreEqual(expected: "[first,2]", buffer[..written].ToString());
+		Assert.AreEqual(expected: "[first,2]", list.ToString(format: null, CultureInfo.InvariantCulture));
 	}
+
 	[TestMethod]
 	public void UnkeyedStorageHasNoNamedEntriesAndRemovingItsOnlyKeyRestoresArrayShape()
 	{
 		var unkeyed = new DataModelList { "one", "two" };
-		Assert.IsEmpty(unkeyed.ListValues("missing", true));
-		Assert.IsEmpty(unkeyed.ListEntries("missing", false));
-		unkeyed.Add("named", "value");
+		Assert.IsEmpty(unkeyed.ListValues(key: "missing", caseInsensitive: true));
+		Assert.IsEmpty(unkeyed.ListEntries(key: "missing", caseInsensitive: false));
+		unkeyed.Add(key: "named", value: "value");
 		Assert.IsTrue(unkeyed.HasKeys);
 		Assert.IsTrue(unkeyed.RemoveFirst("named"));
 		Assert.IsFalse(unkeyed.HasKeys);
@@ -74,12 +76,22 @@ public class DataModelListCoverageTest
 	{
 		var list = new DataModelList();
 		var metadata = new DataModelList { "metadata" };
-		list.AddInternal(null, "locked", DataModelAccess.ReadOnly, metadata);
-		for (var index = 0; index < 32; index++) list.Add(index);
-		Assert.AreEqual(33, list.Count);
-		Assert.AreEqual("locked", list[0].AsString());
+		list.AddInternal(key: null, value: "locked", DataModelAccess.ReadOnly, metadata);
+
+		for (var index = 0; index < 32; index++)
+		{
+			list.Add(index);
+		}
+
+		Assert.AreEqual(expected: 33, list.Count);
+		Assert.AreEqual(expected: "locked", list[0].AsString());
 		Assert.AreSame(metadata, list.GetMetadata(0));
-		for (var index = 0; index < 32; index++) Assert.AreEqual(index, list[index + 1].AsNumber().ToInt32());
+
+		for (var index = 0; index < 32; index++)
+		{
+			Assert.AreEqual(index, list[index + 1].AsNumber().ToInt32());
+		}
+
 		Assert.ThrowsExactly<InvalidOperationException>(() => list[0] = "changed");
 	}
 
@@ -104,12 +116,12 @@ public class DataModelListCoverageTest
 	public void RemovingWritableKeyBeforeLockedEntryPreservesLockedEntryIndex(bool all)
 	{
 		var list = new DataModelList { ["remove"] = "value" };
-		list.AddInternal("locked", "preserved", DataModelAccess.ReadOnly);
+		list.AddInternal(key: "locked", value: "preserved", DataModelAccess.ReadOnly);
 		Assert.IsTrue(all ? list.RemoveAll("remove") : list.RemoveFirst("remove"));
-		Assert.AreEqual(2, list.Count);
-		Assert.IsTrue(list[0].IsUndefined());
+		Assert.AreEqual(expected: 2, list.Count);
+		Assert.IsTrue(list[0].IsUndefined);
 		Assert.IsFalse(list.ContainsKey("remove"));
-		Assert.AreEqual("preserved", list[1].AsString());
+		Assert.AreEqual(expected: "preserved", list[1].AsString());
 		Assert.ThrowsExactly<InvalidOperationException>(() => list[1] = "changed");
 	}
 
@@ -118,7 +130,7 @@ public class DataModelListCoverageTest
 	{
 		var list = new DataModelList { "one", "two", "three" };
 		var metadata = new DataModelList { "metadata" };
-		Assert.IsTrue(list.InsertInternal(1, "named", "inserted", DataModelAccess.ReadOnly, metadata));
+		Assert.IsTrue(list.InsertInternal(index: 1, key: "named", value: "inserted", DataModelAccess.ReadOnly, metadata));
 		CollectionAssert.AreEqual(new[] { "one", "inserted", "two", "three" }, list.Select(value => value.AsString()).ToArray());
 		Assert.AreSame(metadata, list.GetMetadata("named"));
 		Assert.ThrowsExactly<InvalidOperationException>(() => list["named"] = "changed");
@@ -138,7 +150,7 @@ public class DataModelListCoverageTest
 		CollectionAssert.AreEqual(new[] { "alpha", "beta" }, list.Keys.ToArray());
 		CollectionAssert.AreEqual(new[] { "one", "2", "null", "undefined", "undefined" }, list.Values.Select(FormatValue).ToArray());
 		CollectionAssert.AreEqual(new[] { "alpha=one", "beta=2" }, list.KeyValuePairs.Select(pair => $"{pair.Key}={FormatValue(pair.Value)}").ToArray());
-		AssertSequence(["0:alpha:one", "1:beta:2", "2::null", "3::undefined", "0::undefined"], [.. list.Entries.Select(FormatEntry)]);
+		AssertSequence(["0:alpha:one", "1:beta:2", "2::null", "3::undefined", "4::undefined"], [.. list.Entries.Select(FormatEntry)]);
 
 		Assert.IsTrue(list.TryGet(index: 4, out var sparseEntry));
 		Assert.AreEqual(DataModelValueType.Undefined, sparseEntry.Value.Type);
@@ -161,7 +173,7 @@ public class DataModelListCoverageTest
 		CollectionAssert.AreEqual(new[] { "item=lower", "ITEM=upper" }, list.ListKeyValues(key: "item", caseInsensitive: true).Select(value => $"{value.Key}={value.Value.AsString()}").ToArray());
 		CollectionAssert.AreEqual(new[] { "0:item:lower" }, list.ListEntries(key: "item", caseInsensitive: false).Select(entry => $"{entry.Index}:{entry.Key}:{entry.Value.AsString()}").ToArray());
 		CollectionAssert.AreEqual(
-			new[] { "0:item:lower", "1:item:upper" }, list.ListEntries(key: "item", caseInsensitive: true).Select(entry => $"{entry.Index}:{entry.Key}:{entry.Value.AsString()}").ToArray());
+			new[] { "0:item:lower", "1:ITEM:upper" }, list.ListEntries(key: "item", caseInsensitive: true).Select(entry => $"{entry.Index}:{entry.Key}:{entry.Value.AsString()}").ToArray());
 	}
 
 	[TestMethod]
@@ -458,21 +470,25 @@ public class DataModelListCoverageTest
 		var metadata = new DataModelList { ["kind"] = "missing index" };
 		var missingMetadata = new DataModelList();
 		missingMetadata.SetMetadata(index: 3, metadata);
-		Assert.AreSame(metadata, missingMetadata.GetMetadata(index: 0));
+		Assert.AreEqual(expected: 4, missingMetadata.Count);
+		Assert.IsNull(missingMetadata.GetMetadata(index: 0));
+		Assert.AreSame(metadata, missingMetadata.GetMetadata(index: 3));
 
 		var constant = list.AsConstant();
 		Assert.ThrowsExactly<InvalidOperationException>(() => constant.Access = DataModelAccess.Writable);
 
-		Assert.AreEqual(expected: "{}", DataModelConverter.CreateAsArray().ToString());
-		Assert.IsFalse(DataModelConverter.CreateAsArray().TryFormat([], out var charsWritten, format: default, CultureInfo.InvariantCulture));
+		Assert.AreEqual(expected: "[]", DataModelList.EmptyArrayMetaType.ToString());
+		Assert.IsFalse(DataModelList.EmptyArrayMetaType.TryFormat([], out var charsWritten, format: default, CultureInfo.InvariantCulture));
 		Assert.AreEqual(expected: 0, charsWritten);
-		var oneValueArray = DataModelConverter.CreateAsArray();
+		var oneValueArray = new DataModelList();
+		oneValueArray.SetMetaTypeAsArray();
 		oneValueArray.Add("x");
 		Assert.IsFalse(oneValueArray.TryFormat(new char[1], out charsWritten, format: default, CultureInfo.InvariantCulture));
 		Assert.AreEqual(expected: 1, charsWritten);
 		Assert.IsFalse(oneValueArray.TryFormat(new char[2], out charsWritten, format: default, CultureInfo.InvariantCulture));
 		Assert.AreEqual(expected: 2, charsWritten);
-		var twoValueArray = DataModelConverter.CreateAsArray();
+		var twoValueArray = new DataModelList();
+		twoValueArray.SetMetaTypeAsArray();
 		twoValueArray.Add("x");
 		twoValueArray.Add("y");
 		Assert.IsFalse(twoValueArray.TryFormat(new char[2], out charsWritten, format: default, CultureInfo.InvariantCulture));

@@ -33,7 +33,7 @@ public class DefaultInlineContentEvaluator(IInlineContent inlineContent) : Inlin
 
 	public override async ValueTask<IObject> EvaluateObject()
 	{
-		if (_contentValue.IsUndefined() || _parseException is not null)
+		if (_contentValue.IsUndefined || _parseException is not null)
 		{
 			try
 			{

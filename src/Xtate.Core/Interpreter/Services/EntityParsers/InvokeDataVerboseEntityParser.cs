@@ -36,14 +36,14 @@ public class InvokeDataVerboseEntityParser() : EntityParserBase<InvokeData>(Leve
 			yield return new LoggingParameter(name: @"RawContent", rawContent);
 		}
 
-		if (!invokeData.Content.IsUndefined())
+		if (!invokeData.Content.IsUndefined)
 		{
 			yield return new LoggingParameter(name: @"Content", invokeData.Content.ToObject()!);
 
 			yield return new LoggingParameter(name: @"ContentText", ConvertToText(invokeData.Content));
 		}
 
-		if (!invokeData.Parameters.IsUndefined())
+		if (!invokeData.Parameters.IsUndefined)
 		{
 			yield return new LoggingParameter(name: @"Parameters", invokeData.Parameters.ToObject()!);
 

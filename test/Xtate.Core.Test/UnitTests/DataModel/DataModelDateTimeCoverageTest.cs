@@ -27,12 +27,13 @@ public class DataModelDateTimeCoverageTest
 	[TestMethod]
 	public void ConvenienceRoundTripFormattingAndParsingRetainUtcKind()
 	{
-		var date = new DateTime(2026, 11, 1, 12, 30, 45, DateTimeKind.Utc);
+		var date = new DateTime(year: 2026, month: 11, day: 1, hour: 12, minute: 30, second: 45, DateTimeKind.Utc);
 		var value = DataModelDateTime.FromDateTime(date);
 		var text = value.ToString("o");
-		Assert.AreEqual("2026-11-01T12:30:45.0000000Z", text);
+		Assert.AreEqual(expected: "2026-11-01T12:30:45.0000000Z", text);
 		Assert.AreEqual(value, DataModelDateTime.Parse(text));
 	}
+
 	[TestMethod]
 	public void ExplicitConvertibleNumericMembersThrowInvalidCastException()
 	{

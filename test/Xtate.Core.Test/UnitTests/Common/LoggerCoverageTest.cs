@@ -34,13 +34,13 @@ public class LoggerCoverageTest
 		var provider = new CapturingNonGenericProvider(Level.Info);
 		var logger = CreateLogger(Mock.Of<ILogProvider<TestSource>>(), provider);
 		const int number = 42;
-		await logger.Write(Level.Info, 71, $"Number={number:D3}");
+		await logger.Write(Level.Info, eventId: 71, $"Number={number:D3}");
 		var entry = provider.Entries.Single();
-		Assert.AreEqual("Number=042", entry.Message);
+		Assert.AreEqual(expected: "Number=042", entry.Message);
 		Assert.AreEqual(typeof(TestSource), entry.Source);
 		Assert.AreEqual(nameof(number), entry.Parameters.Single().Name);
-		Assert.AreEqual(42, entry.Parameters.Single().Value);
-		Assert.AreEqual("D3", entry.Parameters.Single().Format);
+		Assert.AreEqual(expected: 42, entry.Parameters.Single().Value);
+		Assert.AreEqual(expected: "D3", entry.Parameters.Single().Format);
 	}
 
 	[TestMethod]

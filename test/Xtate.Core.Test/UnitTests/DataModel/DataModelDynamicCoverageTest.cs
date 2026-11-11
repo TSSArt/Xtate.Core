@@ -98,7 +98,7 @@ public class DataModelDynamicCoverageTest
 		var metadata = new DataModelList { ["kind"] = "field" };
 		dyn.SetMetadata("name", metadata);
 
-		Assert.AreEqual("value", dyn.name);
+		Assert.AreEqual("value", dyn.Name);
 		Assert.AreEqual(42, dyn[1]);
 		Assert.AreEqual(4, dyn.GetLength());
 		Assert.AreSame(metadata, dyn.GetMetadata("NAME"));

@@ -207,7 +207,7 @@ public static class BucketExtensions
 
 		public void AddDataModelValue<TKey>(TKey key, in DataModelValue item) where TKey : notnull
 		{
-			if (!item.IsUndefined())
+			if (!item.IsUndefined)
 			{
 				var valRefBucket = bucket.Nested(key);
 				using var tracker = new DataModelReferenceTracker(valRefBucket.Nested(Key.DataReferences));

@@ -19,7 +19,6 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Mime;
 using System.Text;
-using Xtate.DataModel.Services;
 using Xtate.DataTypes;
 using Xtate.IoProcessors.Http.Internal;
 using Xtate.ResourceLoaders.Extensions;
@@ -60,7 +59,7 @@ public class HttpClientFormUrlEncodedHandler : HttpClientMimeTypeHandler
 
 		var list = value.AsListOrEmpty();
 
-		var pairs = DataModelConverter.IsObject(list)
+		var pairs = list.IsObject
 			? from pair in list.KeyValues select (Name: pair.Key, Value: pair.Value.AsStringOrDefault())
 			: from item in list let pair = item.AsListOrEmpty() select (Name: pair["name"].AsStringOrDefault(), Value: pair["value"].AsStringOrDefault());
 

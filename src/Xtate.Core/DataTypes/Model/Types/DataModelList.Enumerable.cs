@@ -361,7 +361,7 @@ public partial class DataModelList
 					}
 					else
 					{
-						_current = default;
+						_current = new Entry(_args.Index);
 					}
 
 					return true;
@@ -668,7 +668,7 @@ public partial class DataModelList
 				if (_args.Key is not null)
 				{
 					var result = _list.MoveNextKey(ref _args, _caseInsensitive, _hash);
-					_current = result ? new Entry(_args.Index, _args.Key, _args.Value, _args.Meta.Access, _args.Meta.Metadata) : default;
+					_current = result ? new Entry(_args.Index, _args.HashKey.Key, _args.Value, _args.Meta.Access, _args.Meta.Metadata) : default;
 
 					return result;
 				}
@@ -681,7 +681,7 @@ public partial class DataModelList
 					}
 					else
 					{
-						_current = default;
+						_current = new Entry(_args.Index);
 					}
 
 					return true;

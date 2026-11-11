@@ -376,16 +376,16 @@
     <value>Unsupported object type.</value>
   </data>
   <data name="Exception_DataModelValueIsNotDateTime" xml:space="preserve">
-    <value>DataModelValue is not DateTime.</value>
+    <value>DataModelValue is not DateTime. Actual type: {0}.</value>
   </data>
   <data name="Exception_DataModelValueIsNotBoolean" xml:space="preserve">
-    <value>DataModelValue is not Boolean.</value>
+    <value>DataModelValue is not Boolean. Actual type: {0}.</value>
   </data>
   <data name="Exception_DataModelValueIsNotNumber" xml:space="preserve">
-    <value>DataModelValue is not Number.</value>
+    <value>DataModelValue is not Number. Actual type: {0}.</value>
   </data>
   <data name="Exception_DataModelValueIsNotString" xml:space="preserve">
-    <value>DataModelValue is not String.</value>
+    <value>DataModelValue is not String. Actual type: {0}.</value>
   </data>
   <data name="Exception_ObjectCanNotBeModified" xml:space="preserve">
     <value>Object can not be modified.</value>
@@ -685,6 +685,9 @@
   <data name="Exception_IndexValueMustBeNonNegativeInteger" xml:space="preserve">
     <value>Index value must be non-negative integer.</value>
   </data>
+  <data name="Exception_ListSizeLimitExceeded" xml:space="preserve">
+    <value>Operation would exceed the maximum number of items in the list.</value>
+  </data>
   <data name="Exception_UnknownXPathFunction" xml:space="preserve">
     <value>Unknown XPath function. Namespace:'{0}', Name:'{1}'.</value>
   </data>
@@ -695,7 +698,7 @@
     <value>Value must be non negative integer.</value>
   </data>
   <data name="Exception_DataModelValueIsNotDataModelList" xml:space="preserve">
-    <value>DataModelValue is not DataModelList.</value>
+    <value>DataModelValue is not DataModelList. Actual type: {0}.</value>
   </data>
   <data name="Exception_UnexpectedTypeAttributeValue" xml:space="preserve">
     <value>Unexpected type attribute value: {0}.</value>

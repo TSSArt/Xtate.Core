@@ -19,7 +19,6 @@ using System.Collections.Specialized;
 using System.Net.Http;
 using System.Net.Mime;
 using System.Text;
-using Xtate.DataModel.Services;
 using Xtate.DataTypes;
 
 namespace Xtate.ExternalServices.HttpClient.Services;
@@ -38,7 +37,7 @@ public class HttpClientService : ExternalServiceBase
 	{
 		var headers = value.AsListOrEmpty();
 
-		var pairs = DataModelConverter.IsObject(headers)
+		var pairs = headers.IsObject
 			? from pair in headers.KeyValues select (Name: pair.Key, Value: pair.Value.AsStringOrDefault())
 			: from item in headers select (Name: item.AsListOrEmpty()["name"].AsStringOrDefault(), Value: item.AsListOrEmpty()["value"].AsStringOrDefault());
 

@@ -17,10 +17,10 @@
 
 using Xtate.DataModel;
 using Xtate.DataModel.Services;
-using Xtate.StateMachine;
-using Xtate.NameTable;
 using Xtate.DataModel.XPath.Services;
 using Xtate.DataTypes;
+using Xtate.NameTable;
+using Xtate.StateMachine;
 using Xtate.StateMachine.Validator;
 
 namespace Xtate.Core.Test.UnitTests.DataModel;
@@ -38,14 +38,18 @@ public class XPathDataModelHandlerCoverageTest
 		var errors = new Mock<IErrorProcessorService<XPathDataModelHandler>>();
 		IDataModelHandler handler = CreateHandler(errors.Object, null!, null!);
 		IExecutableEntity assign = new AssignEntity
-		{
-			Type = type, Attribute = attribute,
-			Location = new LocationExpression { Expression = "target" },
-			Expression = new ValueExpression { Expression = "'new'" }
-		};
+								   {
+									   Type = type, Attribute = attribute,
+									   Location = new LocationExpression { Expression = "target" },
+									   Expression = new ValueExpression { Expression = "'new'" }
+								   };
 		handler.Process(ref assign);
 		Assert.IsInstanceOfType<DefaultAssignEvaluator>(assign);
-		if (valid) errors.VerifyNoOtherCalls();
+
+		if (valid)
+		{
+			errors.VerifyNoOtherCalls();
+		}
 		else
 		{
 			var expected = type == "unknown" ? Resources.Exception_UnexpectedTypeAttributeValue : Resources.ErrorMessage_AttrAttributeShouldNotBeEmpty;
@@ -71,8 +75,8 @@ public class XPathDataModelHandlerCoverageTest
 		IInlineContent inline = new InlineContent { Value = "<root>inline</root>" };
 		handler.Process(ref body);
 		handler.Process(ref inline);
-		Assert.AreEqual("body", (await ((IObjectEvaluator)body).EvaluateObject()).ToObject() is DataModelList bodyList ? bodyList["root"].AsString() : null);
-		Assert.AreEqual("inline", (await ((IObjectEvaluator)inline).EvaluateObject()).ToObject() is DataModelList inlineList ? inlineList["root"].AsString() : null);
+		Assert.AreEqual(expected: "body", (await ((IObjectEvaluator)body).EvaluateObject()).ToObject() is DataModelList bodyList ? bodyList["root"].AsString() : null);
+		Assert.AreEqual(expected: "inline", (await ((IObjectEvaluator)inline).EvaluateObject()).ToObject() is DataModelList inlineList ? inlineList["root"].AsString() : null);
 	}
 
 	[TestMethod]
@@ -115,7 +119,7 @@ public class XPathDataModelHandlerCoverageTest
 		var errors = new Mock<IErrorProcessorService<XPathDataModelHandler>>();
 		var exception = new ArgumentException("invalid namespace configuration");
 		var handler = CreateHandler(errors.Object, null!, null!, (_, _) => throw exception);
-		Process(handler, kind, "valid");
+		Process(handler, kind, expression: "valid");
 		errors.Verify(value => value.AddError(It.IsAny<object>(), Resources.Exception_ErrorOnParsingXPathExpression, exception), Times.Once);
 	}
 
@@ -140,16 +144,19 @@ public class XPathDataModelHandlerCoverageTest
 		switch (kind)
 		{
 			case "value":
-				IValueExpression value = Mock.Of<IValueExpression>(item => item.Expression == expression);
+				var value = Mock.Of<IValueExpression>(item => item.Expression == expression);
 				handler.Process(ref value);
+
 				return value;
 			case "condition":
-				IConditionExpression condition = Mock.Of<IConditionExpression>(item => item.Expression == expression);
+				var condition = Mock.Of<IConditionExpression>(item => item.Expression == expression);
 				handler.Process(ref condition);
+
 				return condition;
 			default:
-				ILocationExpression location = Mock.Of<ILocationExpression>(item => item.Expression == expression);
+				var location = Mock.Of<ILocationExpression>(item => item.Expression == expression);
 				handler.Process(ref location);
+
 				return location;
 		}
 	}
@@ -158,24 +165,29 @@ public class XPathDataModelHandlerCoverageTest
 	{
 		var names = Mock.Of<INameTableProvider>(value => value.GetNameTable() == new System.Xml.NameTable());
 		var context = new XPathExpressionContext(names, namespaces)
-		{
-			FunctionProviders = [], XPathVarDescriptorFactory = null!, XPathEngineFactory = null!
-		};
+					  {
+						  FunctionProviders = [], XPathVarDescriptorFactory = null!, XPathEngineFactory = null!
+					  };
+
 		return new XPathCompiledExpression(expression, namespaces, _ => context);
 	}
+
 	private static TestXPathDataModelHandler CreateHandler(IErrorProcessorService<XPathDataModelHandler> errorProcessor,
 														   XPathForEachEvaluator forEachEvaluator,
-														   XPathExternalDataExpressionEvaluator externalDataEvaluator, Func<string, IXmlNamespacesInfo?, XPathCompiledExpression>? compile = null) =>
+														   XPathExternalDataExpressionEvaluator externalDataEvaluator,
+														   Func<string, IXmlNamespacesInfo?, XPathCompiledExpression>? compile = null) =>
 		new()
 		{
 			XPathErrorProcessorService = errorProcessor,
 			XPathForEachEvaluatorFactory = _ => forEachEvaluator,
 			XPathExternalDataExpressionEvaluatorFactory = _ => externalDataEvaluator,
-			XPathContentBodyEvaluatorFactory = value => new(value) { XPathXmlParserContextFactory = new() { NameTableProvider = null }, Logger = null! },
-			XPathInlineContentEvaluatorFactory = value => new(value) { XPathXmlParserContextFactory = new() { NameTableProvider = null }, Logger = null! },
-			XPathValueExpressionEvaluatorFactory = (value, compiled) => new(value, compiled) { EngineFactory = null! },
-			XPathConditionExpressionEvaluatorFactory = (value, compiled) => new(value, compiled) { EngineFactory = null! },
-			XPathLocationExpressionEvaluatorFactory = (value, compiled) => new(value, compiled) { EngineFactory = null! },
+			XPathContentBodyEvaluatorFactory = value => new XPathContentBodyEvaluator(value)
+														{ XPathXmlParserContextFactory = new XPathXmlParserContextFactory { NameTableProvider = null }, Logger = null! },
+			XPathInlineContentEvaluatorFactory = value => new XPathInlineContentEvaluator(value)
+														  { XPathXmlParserContextFactory = new XPathXmlParserContextFactory { NameTableProvider = null }, Logger = null! },
+			XPathValueExpressionEvaluatorFactory = (value, compiled) => new XPathValueExpressionEvaluator(value, compiled) { EngineFactory = null! },
+			XPathConditionExpressionEvaluatorFactory = (value, compiled) => new XPathConditionExpressionEvaluator(value, compiled) { EngineFactory = null! },
+			XPathLocationExpressionEvaluatorFactory = (value, compiled) => new XPathLocationExpressionEvaluator(value, compiled) { EngineFactory = null! },
 			XPathCompiledExpressionFactory = compile ?? Compile,
 			DefaultLogEvaluatorFactory = _ => null!,
 			DefaultSendEvaluatorFactory = _ => null!,
@@ -183,7 +195,7 @@ public class XPathDataModelHandlerCoverageTest
 			DefaultIfEvaluatorFactory = _ => null!,
 			DefaultRaiseEvaluatorFactory = _ => null!,
 			DefaultForEachEvaluatorFactory = _ => null!,
-			DefaultAssignEvaluatorFactory = value => new(value),
+			DefaultAssignEvaluatorFactory = value => new DefaultAssignEvaluator(value),
 			DefaultScriptEvaluatorFactory = _ => null!,
 			DefaultCustomActionEvaluatorFactory = _ => null!,
 			DefaultContentBodyEvaluatorFactory = _ => null!,

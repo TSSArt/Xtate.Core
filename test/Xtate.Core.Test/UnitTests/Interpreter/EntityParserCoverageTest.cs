@@ -32,12 +32,13 @@ public class EntityParserCoverageTest
 	public void ExceptionParserRetainsTheOriginalExceptionForLogging()
 	{
 		IEntityParserHandler parser = new ExceptionEntityParser();
-		var exception = new InvalidOperationException("failure", new ArgumentException("cause"));
+		var exception = new InvalidOperationException(message: "failure", new ArgumentException("cause"));
 		var properties = Parse(parser, exception);
-		Assert.HasCount(1, properties);
+		Assert.HasCount(expected: 1, properties);
 		Assert.AreSame(exception, properties["Exception"].Value);
 		Assert.IsNull(parser.EnumerateProperties("unrelated"));
 	}
+
 	[TestMethod]
 	public void IncomingEventCopiesIncomingEventProperties()
 	{

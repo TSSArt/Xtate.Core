@@ -9,30 +9,36 @@
 // 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
 // 
 // You should have received a copy of the GNU Affero General Public License
-// along with this program. If not, see <https://www.gnu.org/licenses/>.
-
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Globalization;
 using System.Reflection;
+using System.Text.RegularExpressions;
 
 namespace Xtate.Core.Test.UnitTests.Common;
 
 [TestClass]
 public class ResourceCatalogCoverageTest
 {
+	public static IEnumerable<object[]> ResourceNames =>
+		typeof(Resources).GetProperties(BindingFlags.Static | BindingFlags.NonPublic)
+						 .Where(property => property.PropertyType == typeof(string))
+						 .Select(property => new object[] { property.Name });
+
 	[TestMethod]
 	[DoNotParallelize]
 	public void ExplicitResourceCultureFallsBackToInvariantCatalog()
 	{
 		var original = Resources.Culture;
+
 		try
 		{
 			Resources.Culture = CultureInfo.GetCultureInfo("pl-PL");
-			Assert.AreEqual("pl-PL", Resources.Culture.Name);
+			Assert.AreEqual(expected: "pl-PL", Resources.Culture.Name);
 			Assert.AreEqual(Resources.ResourceManager.GetString(nameof(Resources.Exception_UnsupportedObjectType), CultureInfo.InvariantCulture), Resources.Exception_UnsupportedObjectType);
 		}
 		finally
@@ -40,11 +46,6 @@ public class ResourceCatalogCoverageTest
 			Resources.Culture = original;
 		}
 	}
-
-	public static IEnumerable<object[]> ResourceNames =>
-		typeof(Resources).GetProperties(BindingFlags.Static | BindingFlags.NonPublic)
-			.Where(property => property.PropertyType == typeof(string))
-			.Select(property => new object[] { property.Name });
 
 	[TestMethod]
 	[DynamicData(nameof(ResourceNames))]
@@ -55,8 +56,9 @@ public class ResourceCatalogCoverageTest
 
 		Assert.IsFalse(string.IsNullOrWhiteSpace(text), name);
 		Assert.AreEqual(Resources.ResourceManager.GetString(name, CultureInfo.CurrentUICulture), text, name);
-		var arguments = Enumerable.Range(0, 32).Select(index => (object)$"argument{index}").ToArray();
-		if (System.Text.RegularExpressions.Regex.IsMatch(text!, @"\{\d+"))
+		var arguments = Enumerable.Range(start: 0, count: 32).Select(index => (object)$"argument{index}").ToArray();
+
+		if (Regex.IsMatch(text!, pattern: @"\{\d+"))
 		{
 			Assert.IsFalse(string.IsNullOrWhiteSpace(string.Format(CultureInfo.InvariantCulture, text!, arguments)), name);
 		}

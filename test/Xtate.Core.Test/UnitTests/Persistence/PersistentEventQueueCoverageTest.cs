@@ -34,7 +34,7 @@ public class PersistentEventQueueCoverageTest
 		var storage = new TrackingStorage();
 		var queue = new PersistentEventQueue(storage);
 		queue.Dispose();
-		Assert.AreEqual(1, storage.DisposeCount);
+		Assert.AreEqual(expected: 1, storage.DisposeCount);
 	}
 
 	[TestMethod]
@@ -99,23 +99,49 @@ public class PersistentEventQueueCoverageTest
 	private sealed class TrackingStorage : ITransactionalStorage
 	{
 		private readonly InMemoryStorage _storage = new(false);
+
 		public int DisposeCount { get; private set; }
-		public ReadOnlyMemory<byte> Get(ReadOnlySpan<byte> key) => _storage.Get(key);
-		public void Set(ReadOnlySpan<byte> key, ReadOnlySpan<byte> value) => _storage.Set(key, value);
-		public void Remove(ReadOnlySpan<byte> key) => _storage.Remove(key);
-		public void RemoveAll(ReadOnlySpan<byte> prefix) => _storage.RemoveAll(prefix);
-		public ValueTask CheckPoint(int level) => default;
-		public ValueTask Shrink() => default;
+
+	#region Interface IAsyncDisposable
+
+		public ValueTask DisposeAsync()
+		{
+			Dispose();
+
+			return default;
+		}
+
+	#endregion
+
+	#region Interface IDisposable
+
 		public void Dispose()
 		{
 			DisposeCount++;
 			_storage.Dispose();
 		}
-		public ValueTask DisposeAsync()
-		{
-			Dispose();
-			return default;
-		}
+
+	#endregion
+
+	#region Interface IStorage
+
+		public ReadOnlyMemory<byte> Get(ReadOnlySpan<byte> key) => _storage.Get(key);
+
+		public void Set(ReadOnlySpan<byte> key, ReadOnlySpan<byte> value) => _storage.Set(key, value);
+
+		public void Remove(ReadOnlySpan<byte> key) => _storage.Remove(key);
+
+		public void RemoveAll(ReadOnlySpan<byte> prefix) => _storage.RemoveAll(prefix);
+
+	#endregion
+
+	#region Interface ITransactionalStorage
+
+		public ValueTask CheckPoint(int level) => default;
+
+		public ValueTask Shrink() => default;
+
+	#endregion
 	}
 
 	private sealed class IncompatiblePersistedIncomingEvent() : IncomingEvent(new EventEntity("incompatible.event")), IStoreSupport

@@ -29,9 +29,10 @@ public class BucketConverterCoverageTest
 	{
 		using var storage = new InMemoryStorage(false);
 		var bucket = new Bucket(storage);
-		bucket.Add("stored", 42);
-		Assert.ThrowsExactly<NotSupportedException>(() => bucket.TryGet("stored", out decimal _));
+		bucket.Add(key: "stored", value: 42);
+		Assert.ThrowsExactly<NotSupportedException>(() => bucket.TryGet(key: "stored", out decimal _));
 	}
+
 	[TestMethod]
 	public void BucketRoundTripsSupportedPrimitiveUriAndDataModelValues()
 	{

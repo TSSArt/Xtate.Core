@@ -173,7 +173,7 @@ public class DefaultEvaluatorCoverageTest
 		Assert.AreEqual(new FullUri("urn:static-target"), controller.Sent.Target);
 		Assert.AreEqual(new FullUri("urn:static-type"), controller.Sent.Type);
 		Assert.AreEqual(expected: 0, controller.Sent.DelayMs);
-		Assert.IsTrue(controller.Sent.Data.IsUndefined());
+		Assert.IsTrue(controller.Sent.Data.IsUndefined);
 		Assert.IsNotNull(controller.Sent.SendId);
 		Assert.IsNull(controller.RawData);
 	}
@@ -195,8 +195,8 @@ public class DefaultEvaluatorCoverageTest
 		Assert.AreEqual(expected: "parsed-body", ((DataModelValue)await bodySuccess.EvaluateObject()).AsString());
 		Assert.AreEqual(expected: "parsed-body", ((DataModelValue)await bodySuccess.EvaluateObject()).AsString());
 		Assert.AreEqual(expected: 1, bodySuccess.ParseCount);
-		Assert.IsTrue(((DataModelValue)await bodyFailure.EvaluateObject()).IsUndefined());
-		Assert.IsTrue(((DataModelValue)await bodyFailure.EvaluateObject()).IsUndefined());
+		Assert.IsTrue(((DataModelValue)await bodyFailure.EvaluateObject()).IsUndefined);
+		Assert.IsTrue(((DataModelValue)await bodyFailure.EvaluateObject()).IsUndefined);
 		Assert.AreEqual(expected: 2, bodyFailure.ParseCount);
 		bodyLogger.Verify(logger => logger.Write(Level.Warning, eventId: 1, It.IsAny<string>(), It.Is<Exception>(exception => ReferenceEquals(exception, bodyException))), Times.Exactly(2));
 
@@ -214,8 +214,8 @@ public class DefaultEvaluatorCoverageTest
 		Assert.AreEqual(expected: "parsed-inline", ((DataModelValue)await inlineSuccess.EvaluateObject()).AsString());
 		Assert.AreEqual(expected: "parsed-inline", ((DataModelValue)await inlineSuccess.EvaluateObject()).AsString());
 		Assert.AreEqual(expected: 1, inlineSuccess.ParseCount);
-		Assert.IsTrue(((DataModelValue)await inlineFailure.EvaluateObject()).IsUndefined());
-		Assert.IsTrue(((DataModelValue)await inlineFailure.EvaluateObject()).IsUndefined());
+		Assert.IsTrue(((DataModelValue)await inlineFailure.EvaluateObject()).IsUndefined);
+		Assert.IsTrue(((DataModelValue)await inlineFailure.EvaluateObject()).IsUndefined);
 		Assert.AreEqual(expected: 2, inlineFailure.ParseCount);
 		inlineLogger.Verify(logger => logger.Write(Level.Warning, eventId: 1, It.IsAny<string>(), It.Is<Exception>(exception => ReferenceEquals(exception, inlineException))), Times.Exactly(2));
 	}

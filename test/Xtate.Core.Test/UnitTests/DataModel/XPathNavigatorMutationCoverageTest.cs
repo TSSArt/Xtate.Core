@@ -15,7 +15,6 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-
 using System.IO;
 using System.Xml.XPath;
 using Xtate.DataModel.XPath.Internal;
@@ -33,18 +32,18 @@ public class XPathNavigatorMutationCoverageTest
 		var data = new DataModelList { ["root"] = anonymous };
 		var navigator = (DataModelXPathNavigator)new DataModelXPathNavigator(data).SelectSingleNode("root/*/child")!;
 		navigator.Replace(new XPathObject("new"));
-		Assert.AreEqual("new", data["root"].AsString());
+		Assert.AreEqual(expected: "new", data["root"].AsString());
 	}
 
 	[TestMethod]
 	public void DeletingSiblingOfTopLevelTextKeepsTheText()
 	{
 		var data = new DataModelList();
-		data.Add(key: null, "text", metadata: null);
-		data.Add("child", "old", metadata: null);
+		data.Add(key: null, value: "text", metadata: null);
+		data.Add(key: "child", value: "old", metadata: null);
 		new DataModelXPathNavigator(data).SelectSingleNode("child")!.DeleteSelf();
-		Assert.AreEqual(1, data.Count);
-		Assert.AreEqual("text", data.Entries.Single().Value.AsString());
+		Assert.AreEqual(expected: 1, data.Count);
+		Assert.AreEqual(expected: "text", data.Entries.Single().Value.AsString());
 		Assert.IsNull(data.Entries.Single().Key);
 	}
 
@@ -54,9 +53,9 @@ public class XPathNavigatorMutationCoverageTest
 		var data = new DataModelList { ["child"] = "old" };
 		var navigator = (DataModelXPathNavigator)new DataModelXPathNavigator(data).SelectSingleNode("child")!;
 		navigator.PreviousSibling(new XPathObject("new"));
-		Assert.AreEqual(2, data.Count);
-		Assert.AreEqual("new", data.Entries.First().Value.AsString());
-		Assert.AreEqual("old", data["child"].AsString());
+		Assert.AreEqual(expected: 2, data.Count);
+		Assert.AreEqual(expected: "new", data.Entries.First().Value.AsString());
+		Assert.AreEqual(expected: "old", data["child"].AsString());
 	}
 
 	[TestMethod]
@@ -65,10 +64,11 @@ public class XPathNavigatorMutationCoverageTest
 		var data = new DataModelList { ["child"] = "old" };
 		var navigator = (DataModelXPathNavigator)new DataModelXPathNavigator(data).SelectSingleNode("child")!;
 		navigator.Replace(new XPathObject("new"));
-		Assert.AreEqual("new", new DataModelXPathNavigator(data).Value);
-		Assert.AreEqual(1, data.Count);
+		Assert.AreEqual(expected: "new", new DataModelXPathNavigator(data).Value);
+		Assert.AreEqual(expected: 1, data.Count);
 		Assert.IsNull(data.Entries.Single().Key);
 	}
+
 	[TestMethod]
 	[DataRow("first", "newold")]
 	[DataRow("last", "oldnew")]
@@ -78,12 +78,14 @@ public class XPathNavigatorMutationCoverageTest
 		var data = new DataModelList { "old" };
 		var navigator = new DataModelXPathNavigator(data);
 		var value = new XPathObject("new");
+
 		switch (operation)
 		{
-			case "first": navigator.FirstChild(value); break;
-			case "last": navigator.LastChild(value); break;
+			case "first":   navigator.FirstChild(value); break;
+			case "last":    navigator.LastChild(value); break;
 			case "replace": navigator.ReplaceChildren(value); break;
 		}
+
 		Assert.AreEqual(expected, new DataModelXPathNavigator(data).Value);
 	}
 
@@ -94,9 +96,9 @@ public class XPathNavigatorMutationCoverageTest
 		var navigator = new DataModelXPathNavigator(data);
 		navigator.Replace(new XPathObject("ignored"));
 		navigator.DeleteSelf();
-		navigator.CreateAttribute(null, "ignored", null, "ignored");
-		Assert.AreEqual("value", data["child"].AsString());
-		Assert.AreEqual(1, data.Count);
+		navigator.CreateAttribute(prefix: null, localName: "ignored", namespaceUri: null, value: "ignored");
+		Assert.AreEqual(expected: "value", data["child"].AsString());
+		Assert.AreEqual(expected: 1, data.Count);
 		Assert.IsFalse(new DataModelXPathNavigator(data).HasAttributes);
 	}
 
@@ -105,8 +107,8 @@ public class XPathNavigatorMutationCoverageTest
 	{
 		var data = new DataModelList { ["root"] = new DataModelList { ["child"] = "value" }, ["spare"] = "preserved" };
 		new DataModelXPathNavigator(data).SelectSingleNode("root/child")!.DeleteSelf();
-		Assert.IsTrue(data["root"].IsUndefined());
-		Assert.AreEqual("preserved", data["spare"].AsString());
+		Assert.IsTrue(data["root"].IsUndefined);
+		Assert.AreEqual(expected: "preserved", data["spare"].AsString());
 	}
 
 	[TestMethod]
@@ -115,10 +117,10 @@ public class XPathNavigatorMutationCoverageTest
 		var data = XmlConverter.FromXml("<root xmlns:p='urn:parent'><child/></root>");
 		var navigator = new DataModelXPathNavigator(data).SelectSingleNode("root/child")!;
 		Assert.IsTrue(navigator.MoveToFirstNamespace(XPathNamespaceScope.ExcludeXml));
-		Assert.AreEqual("p", navigator.LocalName);
-		Assert.AreEqual("urn:parent", navigator.Value);
+		Assert.AreEqual(expected: "p", navigator.LocalName);
+		Assert.AreEqual(expected: "urn:parent", navigator.Value);
 		Assert.IsTrue(navigator.MoveToParent());
-		Assert.AreEqual("child", navigator.LocalName);
+		Assert.AreEqual(expected: "child", navigator.LocalName);
 	}
 
 	[TestMethod]
@@ -126,8 +128,8 @@ public class XPathNavigatorMutationCoverageTest
 	{
 		var data = XmlConverter.FromXml("<root xmlns:p='urn:parent'><child/></root>");
 		var navigator = new DataModelXPathNavigator(data).SelectSingleNode("root/child")!;
-		Assert.AreEqual("urn:parent", navigator.GetNamespace("p"));
-		Assert.AreEqual("child", navigator.LocalName);
+		Assert.AreEqual(expected: "urn:parent", navigator.GetNamespace("p"));
+		Assert.AreEqual(expected: "child", navigator.LocalName);
 	}
 
 	[TestMethod]
@@ -139,12 +141,14 @@ public class XPathNavigatorMutationCoverageTest
 		var data = new DataModelList { ["root"] = "old" };
 		var navigator = (DataModelXPathNavigator)new DataModelXPathNavigator(data).SelectSingleNode("root")!;
 		var value = new XPathObject("new");
+
 		switch (operation)
 		{
-			case "first": navigator.FirstChild(value); break;
-			case "last": navigator.LastChild(value); break;
+			case "first":   navigator.FirstChild(value); break;
+			case "last":    navigator.LastChild(value); break;
 			case "replace": navigator.ReplaceChildren(value); break;
 		}
+
 		Assert.AreEqual(expected, new DataModelXPathNavigator(data).SelectSingleNode("root")!.Value);
 	}
 
@@ -155,8 +159,8 @@ public class XPathNavigatorMutationCoverageTest
 		var navigator = (DataModelXPathNavigator)new DataModelXPathNavigator(data).SelectSingleNode("root")!;
 		var value = new XPathObject(new DataModelXPathNavigator(XmlConverter.FromXml("<child>new</child>")).Select("child"));
 		navigator.LastChild(value);
-		Assert.AreEqual("oldnew", new DataModelXPathNavigator(data).SelectSingleNode("root")!.Value);
-		Assert.AreEqual("new", new DataModelXPathNavigator(data).SelectSingleNode("root/child")!.Value);
+		Assert.AreEqual(expected: "oldnew", new DataModelXPathNavigator(data).SelectSingleNode("root")!.Value);
+		Assert.AreEqual(expected: "new", new DataModelXPathNavigator(data).SelectSingleNode("root/child")!.Value);
 	}
 
 	[TestMethod]
@@ -165,7 +169,7 @@ public class XPathNavigatorMutationCoverageTest
 		var data = XmlConverter.FromXml("<root><child>old</child></root>");
 		new DataModelXPathNavigator(data).SelectSingleNode("root/child")!.DeleteSelf();
 		Assert.IsNull(new DataModelXPathNavigator(data).SelectSingleNode("root/child"));
-		Assert.IsTrue(data.AsList()["root"].IsUndefined());
+		Assert.IsTrue(data.AsList()["root"].IsUndefined);
 	}
 
 	[TestMethod]
@@ -174,7 +178,7 @@ public class XPathNavigatorMutationCoverageTest
 		var data = XmlConverter.FromXml("<root><child>old</child></root>");
 		var navigator = (DataModelXPathNavigator)new DataModelXPathNavigator(data).SelectSingleNode("root/child")!;
 		navigator.Replace(new XPathObject("new"));
-		Assert.AreEqual("new", data.AsList()["root"].AsString());
+		Assert.AreEqual(expected: "new", data.AsList()["root"].AsString());
 	}
 
 	[TestMethod]
@@ -187,24 +191,27 @@ public class XPathNavigatorMutationCoverageTest
 		var navigator = (DataModelXPathNavigator)new DataModelXPathNavigator(data).SelectSingleNode("root")!;
 		navigator.ReplaceChildren(wrapper.Object);
 		source["child"] = "changed";
-		Assert.AreEqual("value", new DataModelXPathNavigator(data).SelectSingleNode("root/child")!.Value);
+		Assert.AreEqual(expected: "value", new DataModelXPathNavigator(data).SelectSingleNode("root/child")!.Value);
 	}
+
 	[TestMethod]
 	public void DeepPositionCanBeClonedAndRestoredAfterReturningToRoot()
 	{
-		var xml = string.Concat(Enumerable.Repeat("<node>", 20)) + "value" + string.Concat(Enumerable.Repeat("</node>", 20));
+		var xml = string.Concat(Enumerable.Repeat(element: "<node>", count: 20)) + "value" + string.Concat(Enumerable.Repeat(element: "</node>", count: 20));
 		var navigator = new DataModelXPathNavigator(XmlConverter.FromXml(xml));
+
 		for (var depth = 0; depth < 20; depth++)
 		{
 			Assert.IsTrue(navigator.MoveToFirstChild());
 		}
+
 		var clone = navigator.Clone();
 		Assert.IsTrue(clone.IsSamePosition(navigator));
 		navigator.MoveToRoot();
 		Assert.IsFalse(clone.IsSamePosition(navigator));
 		Assert.IsTrue(navigator.MoveTo(clone));
 		Assert.IsTrue(clone.IsSamePosition(navigator));
-		Assert.AreEqual("value", navigator.Value);
+		Assert.AreEqual(expected: "value", navigator.Value);
 		using var reader = new StringReader("<foreign/>");
 		var foreign = new XPathDocument(reader).CreateNavigator();
 		Assert.IsFalse(navigator.MoveTo(foreign));
@@ -220,12 +227,14 @@ public class XPathNavigatorMutationCoverageTest
 		var data = XmlConverter.FromXml("<root><old>value</old></root>");
 		var navigator = (DataModelXPathNavigator)new DataModelXPathNavigator(data).SelectSingleNode("root")!;
 		var added = new XPathObject(new DataModelXPathNavigator(XmlConverter.FromXml("<added>new</added>")).Select("added"));
+
 		switch (operation)
 		{
-			case "first": navigator.FirstChild(added); break;
-			case "last": navigator.LastChild(added); break;
+			case "first":   navigator.FirstChild(added); break;
+			case "last":    navigator.LastChild(added); break;
 			case "replace": navigator.ReplaceChildren(added); break;
 		}
+
 		Assert.AreEqual(expected, XmlConverter.ToXml(data, indent: false));
 	}
 
@@ -238,12 +247,14 @@ public class XPathNavigatorMutationCoverageTest
 		var data = XmlConverter.FromXml("<root><old>value</old><tail>end</tail></root>");
 		var navigator = (DataModelXPathNavigator)new DataModelXPathNavigator(data).SelectSingleNode("root/old")!;
 		var added = new XPathObject(new DataModelXPathNavigator(XmlConverter.FromXml("<added>new</added>")).Select("added"));
+
 		switch (operation)
 		{
-			case "before": navigator.PreviousSibling(added); break;
-			case "after": navigator.NextSibling(added); break;
+			case "before":  navigator.PreviousSibling(added); break;
+			case "after":   navigator.NextSibling(added); break;
 			case "replace": navigator.Replace(added); break;
 		}
+
 		Assert.AreEqual(expected, XmlConverter.ToXml(data, indent: false));
 	}
 
@@ -252,7 +263,7 @@ public class XPathNavigatorMutationCoverageTest
 	{
 		var data = XmlConverter.FromXml("<root><first>one</first><second>two</second></root>");
 		new DataModelXPathNavigator(data).SelectSingleNode("root/first")!.DeleteSelf();
-		Assert.AreEqual("<root><second>two</second></root>", XmlConverter.ToXml(data, indent: false));
+		Assert.AreEqual(expected: "<root><second>two</second></root>", XmlConverter.ToXml(data, indent: false));
 	}
 
 	[TestMethod]
@@ -260,12 +271,12 @@ public class XPathNavigatorMutationCoverageTest
 	{
 		var data = new DataModelList { ["root"] = "text" };
 		var navigator = new DataModelXPathNavigator(data).SelectSingleNode("root")!;
-		navigator.CreateAttribute(null, "first", null, "one");
+		navigator.CreateAttribute(prefix: null, localName: "first", namespaceURI: null, value: "one");
 		var secondNavigator = new DataModelXPathNavigator(data).SelectSingleNode("root")!;
-		secondNavigator.CreateAttribute(null, "second", null, null);
+		secondNavigator.CreateAttribute(prefix: null, localName: "second", namespaceURI: null, value: null);
 		var reloaded = new DataModelXPathNavigator(data).SelectSingleNode("root")!;
-		Assert.AreEqual("one", reloaded.GetAttribute("first", ""));
-		Assert.AreEqual("", reloaded.GetAttribute("second", ""));
+		Assert.AreEqual(expected: "one", reloaded.GetAttribute(localName: "first", namespaceURI: ""));
+		Assert.AreEqual(expected: "", reloaded.GetAttribute(localName: "second", namespaceURI: ""));
 		Assert.IsTrue(reloaded.HasAttributes);
 	}
 }

@@ -52,6 +52,7 @@ public class PersistedEventCoverageTest
 		if (incorrect) bucket.Add(Key.TypeInfo, TypeInfo.ScheduledEvent);
 		Assert.ThrowsExactly<ArgumentException>(() => new PersistedInvokeData(bucket));
 	}
+
 	[TestMethod]
 	public void NamedPipeResponseMessageRoundTripsSuccessResponse()
 	{

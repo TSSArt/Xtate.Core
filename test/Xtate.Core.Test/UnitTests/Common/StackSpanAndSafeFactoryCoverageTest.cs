@@ -38,15 +38,10 @@ public class StackSpanAndSafeFactoryCoverageTest
 	{
 		var failure = new InvalidOperationException("application failure");
 		var actual = await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
-			await SafeFactory<object>.Constructor(() => throw failure));
+																					await SafeFactory<object>.Constructor(() => throw failure));
 		Assert.AreSame(failure, actual);
 	}
 
-	public interface IMissingDependency;
-	public sealed class NeedsMissingDependency(IMissingDependency dependency)
-	{
-		public IMissingDependency Dependency { get; } = dependency;
-	}
 	[TestMethod]
 	public void StackSpanUsesStackSignalForSmallLengthAndPoolForLargeLength()
 	{
@@ -92,5 +87,12 @@ public class StackSpanAndSafeFactoryCoverageTest
 
 		Assert.AreSame(value, valueFactory.GetValueFunc()());
 		Assert.IsNull(nullFactory.GetValueFunc()());
+	}
+
+	public interface IMissingDependency;
+
+	public sealed class NeedsMissingDependency(IMissingDependency dependency)
+	{
+		public IMissingDependency Dependency { get; } = dependency;
 	}
 }

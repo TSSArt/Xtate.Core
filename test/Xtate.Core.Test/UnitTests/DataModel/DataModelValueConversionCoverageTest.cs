@@ -17,7 +17,6 @@
 
 using System.Globalization;
 using System.Reflection;
-using System.Runtime.Serialization;
 using Xtate.DataTypes;
 
 namespace Xtate.Core.Test.UnitTests.DataModel;
@@ -26,25 +25,107 @@ namespace Xtate.Core.Test.UnitTests.DataModel;
 public class DataModelValueConversionCoverageTest
 {
 	[TestMethod]
+	[DataRow(DataModelValueType.Null, 0)]
+	[DataRow(DataModelValueType.Null, 1)]
+	[DataRow(DataModelValueType.Undefined, 0)]
+	[DataRow(DataModelValueType.Undefined, 1)]
+	[DataRow(DataModelValueType.Undefined, 2)]
+	public void NullableAccessorsAndCastsReturnNullForAbsentValues(DataModelValueType type, int lazyDepth)
+	{
+		var value = type == DataModelValueType.Null ? DataModelValue.Null : DataModelValue.Undefined;
+
+		for (var depth = 0; depth < lazyDepth; depth++)
+		{
+			var lazy = new Mock<ILazyValue>();
+			lazy.Setup(static item => item.Value).Returns(value);
+			value = new DataModelValue(lazy.Object);
+		}
+
+		Assert.IsNull(value.AsNullableList());
+		Assert.IsNull(value.AsNullableString());
+		Assert.IsNull(value.AsNullableNumber());
+		Assert.IsNull(value.AsNullableBoolean());
+		Assert.IsNull(value.AsNullableDateTime());
+
+		var list = (DataModelList?)value;
+		var text = (string?)value;
+		Assert.IsNull(list);
+		Assert.IsNull(text);
+		Assert.IsFalse(((int?)value).HasValue);
+		Assert.IsFalse(((long?)value).HasValue);
+		Assert.IsFalse(((double?)value).HasValue);
+		Assert.IsFalse(((DataModelNumber?)value).HasValue);
+		Assert.IsFalse(((bool?)value).HasValue);
+		Assert.IsFalse(((DataModelDateTime?)value).HasValue);
+		Assert.IsFalse(((DateTime?)value).HasValue);
+		Assert.IsFalse(((DateTimeOffset?)value).HasValue);
+	}
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public void NullableAccessorsStillRejectMismatchedTypes(bool wrapLazy)
+	{
+		DataModelValue[] values = [new DataModelList(), "text", 12, true, new DateTime(year: 2026, month: 11, day: 9)];
+
+		foreach (var original in values)
+		{
+			var value = original;
+
+			if (wrapLazy)
+			{
+				var lazy = new Mock<ILazyValue>();
+				lazy.Setup(static item => item.Value).Returns(original);
+				value = new DataModelValue(lazy.Object);
+			}
+
+			if (original.Type != DataModelValueType.List)
+			{
+				Assert.ThrowsExactly<InvalidCastException>(value.AsNullableList);
+			}
+
+			if (original.Type != DataModelValueType.String)
+			{
+				Assert.ThrowsExactly<InvalidCastException>(value.AsNullableString);
+			}
+
+			if (original.Type != DataModelValueType.Number)
+			{
+				Assert.ThrowsExactly<InvalidCastException>(() => value.AsNullableNumber());
+			}
+
+			if (original.Type != DataModelValueType.Boolean)
+			{
+				Assert.ThrowsExactly<InvalidCastException>(() => value.AsNullableBoolean());
+			}
+
+			if (original.Type != DataModelValueType.DateTime)
+			{
+				Assert.ThrowsExactly<InvalidCastException>(() => value.AsNullableDateTime());
+			}
+		}
+	}
+
+	[TestMethod]
 	public void NestedObjectConversionPreservesScalarTypesAndSharedReferences()
 	{
 		var shared = new { Name = "shared" };
 		var dictionary = new Dictionary<string, string> { ["key"] = "value" };
-		var date = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+		var date = new DateTime(year: 2026, month: 1, day: 2, hour: 3, minute: 4, second: 5, DateTimeKind.Utc);
 		var offset = new DateTimeOffset(date);
 		var lazy = Mock.Of<ILazyValue>(value => value.Value == new DataModelValue("lazy"));
 		object[] graph = [long.MaxValue, 1.5d, 2.5m, date, offset, lazy, shared, shared, dictionary, dictionary];
 		var converted = DataModelValue.FromObject(graph).AsList();
 		Assert.AreEqual(long.MaxValue, converted[0].AsNumber().ToInt64());
-		Assert.AreEqual(1.5d, converted[1].AsNumber().ToDouble());
-		Assert.AreEqual(2.5m, converted[2].AsNumber().ToDecimal());
+		Assert.AreEqual(expected: 1.5d, converted[1].AsNumber().ToDouble());
+		Assert.AreEqual(expected: 2.5m, converted[2].AsNumber().ToDecimal());
 		Assert.AreEqual(date, converted[3].AsDateTime().ToDateTime());
 		Assert.AreEqual(offset, converted[4].AsDateTime().ToDateTimeOffset());
-		Assert.AreEqual("lazy", converted[5].AsString());
+		Assert.AreEqual(expected: "lazy", converted[5].AsString());
 		Assert.AreSame(converted[6].AsList(), converted[7].AsList());
 		Assert.AreSame(converted[8].AsList(), converted[9].AsList());
 		converted[6].AsList()["Name"] = "updated";
-		Assert.AreEqual("updated", converted[7].AsList()["Name"].AsString());
+		Assert.AreEqual(expected: "updated", converted[7].AsList()["Name"].AsString());
 	}
 
 	[TestMethod]
@@ -94,7 +175,7 @@ public class DataModelValueConversionCoverageTest
 		[
 			intValue, longValue, doubleValue, decimalValue, numberValue, offsetValue, dateValue, modelDateValue, boolValue, 6M
 		];
-		Assert.IsTrue(implicitValues.All(static value => !value.IsUndefinedOrNull()));
+		Assert.IsTrue(implicitValues.All(static value => !value.IsUndefinedOrNull));
 
 		DataModelValue[] factoryValues =
 		[
@@ -106,7 +187,7 @@ public class DataModelValueConversionCoverageTest
 			DataModelValue.FromDateTimeOffset(offsetValue), DataModelValue.FromDateTime(offset.UtcDateTime), DataModelValue.FromDateTime(dateValue),
 			DataModelValue.FromBoolean(boolValue)
 		];
-		Assert.IsTrue(factoryValues.All(static value => !value.IsUndefinedOrNull()));
+		Assert.IsTrue(factoryValues.All(static value => !value.IsUndefinedOrNull));
 	}
 
 	[TestMethod]
@@ -157,8 +238,8 @@ public class DataModelValueConversionCoverageTest
 		Assert.IsTrue(lazyBoolean.AsNullableBoolean());
 		Assert.IsTrue(lazyBoolean.AsBooleanOrDefault());
 		Assert.IsNull(number.AsBooleanOrDefault());
-		Assert.ThrowsExactly<ArgumentException>([ExcludeFromCodeCoverage]() => number.AsBoolean());
-		Assert.ThrowsExactly<ArgumentException>([ExcludeFromCodeCoverage]() => number.AsNullableBoolean());
+		Assert.ThrowsExactly<InvalidCastException>([ExcludeFromCodeCoverage]() => number.AsBoolean());
+		Assert.ThrowsExactly<InvalidCastException>([ExcludeFromCodeCoverage]() => number.AsNullableBoolean());
 		Assert.IsFalse(number.Equals(TestHelper.Opaque<object>("12")));
 		Assert.IsTrue(number.Equals((object)new DataModelValue(12)));
 	}
@@ -187,22 +268,6 @@ public class DataModelValueConversionCoverageTest
 		Assert.IsTrue(((IConvertible)values[1]).ToBoolean(CultureInfo.InvariantCulture));
 		Assert.AreEqual(new DateTime(year: 2026, month: 7, day: 15, hour: 12, minute: 0, second: 0, DateTimeKind.Utc), ((IConvertible)values[2]).ToDateTime(CultureInfo.InvariantCulture));
 		Assert.AreEqual(expected: 1, ((IConvertible)values[3]).ToInt32(CultureInfo.InvariantCulture));
-	}
-
-	[TestMethod]
-	public void SerializableContractStoresResolvedBackingFields()
-	{
-		var lazy = new Mock<ILazyValue>();
-		lazy.Setup(static value => value.Value).Returns(new DataModelValue(42));
-		var value = new DataModelValue(lazy.Object);
-
-#pragma warning disable SYSLIB0050
-		var info = new SerializationInfo(typeof(DataModelValue), new FormatterConverter());
-		((ISerializable)value).GetObjectData(info, context: default);
-#pragma warning restore SYSLIB0050
-
-		Assert.IsNotNull(info.GetValue(name: "V", typeof(object)));
-		Assert.AreEqual(expected: 42L, info.GetInt64("L"));
 	}
 
 	private static void AssertNumber(DataModelValue value, double expected) => Assert.AreEqual(expected, value.AsNumber().ToDouble());

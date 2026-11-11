@@ -27,13 +27,14 @@ public class LoggingParameterCoverageTest
 	[TestMethod]
 	public void DataModelNumbersHonorTheParameterFormatAndAvailableSpanCapacity()
 	{
-		var parameter = new LoggingParameter("count", DataModelNumber.FromInt32(42), "D3");
+		var parameter = new LoggingParameter(name: "count", DataModelNumber.FromInt32(42), format: "D3");
 		var destination = new char[9];
-		Assert.IsTrue(parameter.TryFormat(destination, out var written, default, CultureInfo.InvariantCulture));
-		Assert.AreEqual("count:042", new string(destination, 0, written));
-		Assert.IsFalse(parameter.TryFormat(new char[7], out written, default, CultureInfo.InvariantCulture));
-		Assert.AreEqual(6, written);
+		Assert.IsTrue(parameter.TryFormat(destination, out var written, format: default, CultureInfo.InvariantCulture));
+		Assert.AreEqual(expected: "count:042", new string(destination, startIndex: 0, written));
+		Assert.IsFalse(parameter.TryFormat(new char[7], out written, format: default, CultureInfo.InvariantCulture));
+		Assert.AreEqual(expected: 6, written);
 	}
+
 	[TestMethod]
 	public void NamesFormattingAndFullNameIncludeNamespaceWhenPresent()
 	{

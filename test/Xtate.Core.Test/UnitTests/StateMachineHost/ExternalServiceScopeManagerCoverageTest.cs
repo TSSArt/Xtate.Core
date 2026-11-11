@@ -44,7 +44,7 @@ public class ExternalServiceScopeManagerCoverageTest
 		await using var manager = await CreateManager(controller.Object, collection.Object, monitor);
 		await manager.Start(CreateExternalServiceClass(CreateInvokeData(id)), CancellationToken.None);
 		await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
-			await manager.Start(CreateExternalServiceClass(CreateInvokeData(id)), CancellationToken.None));
+																	   await manager.Start(CreateExternalServiceClass(CreateInvokeData(id)), CancellationToken.None));
 		Assert.IsFalse(monitor.ForgottenTasks.Single().IsCompleted);
 		collection.Verify(value => value.Unregister(id), Times.Never);
 		completion.SetResult();
@@ -52,6 +52,7 @@ public class ExternalServiceScopeManagerCoverageTest
 		await monitor.ForgottenTasks.Single().WaitAsync(timeout.Token);
 		collection.Verify(value => value.Unregister(id), Times.Once);
 	}
+
 	[TestMethod]
 	public async Task StartRegistersServiceWaitsForControllerAndCleansUpAfterCompletion()
 	{

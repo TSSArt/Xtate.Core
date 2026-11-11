@@ -34,13 +34,13 @@ public class HttpMimeTypeHandlerCoverageTest
 	public async Task FormResponsePreservesBareFieldNamesWithEmptyValues()
 	{
 		var handler = new HttpClientFormUrlEncodedHandler();
-		using var response = CreateHttpResponse("application/x-www-form-urlencoded", "orphan&named=value");
+		using var response = CreateHttpResponse(contentType: "application/x-www-form-urlencoded", content: "orphan&named=value");
 		var parsed = await handler.TryParseResponseAsync(response, EmptyParameters, CancellationToken.None);
 		Assert.IsTrue(parsed.HasValue);
 		var list = parsed.Value.AsList();
-		Assert.AreEqual(2, list.Count);
+		Assert.AreEqual(expected: 2, list.Count);
 		Assert.AreEqual(string.Empty, list["orphan"].AsString());
-		Assert.AreEqual("value", list["named"].AsString());
+		Assert.AreEqual(expected: "value", list["named"].AsString());
 	}
 
 	[TestMethod]
@@ -48,9 +48,9 @@ public class HttpMimeTypeHandlerCoverageTest
 	{
 		var handler = new HttpClientFormUrlEncodedHandler();
 		using var request = CreateHttpRequest();
-		handler.PrepareRequest(request, null, EmptyParameters, DataModelValue.Undefined);
-		handler.PrepareRequest(request, null, EmptyParameters, DataModelValue.Undefined);
-		Assert.AreEqual("application/x-www-form-urlencoded; q=0.5", request.Headers.Accept.Single().ToString());
+		handler.PrepareRequest(request, contentType: null, EmptyParameters, DataModelValue.Undefined);
+		handler.PrepareRequest(request, contentType: null, EmptyParameters, DataModelValue.Undefined);
+		Assert.AreEqual(expected: "application/x-www-form-urlencoded; q=0.5", request.Headers.Accept.Single().ToString());
 	}
 
 	[TestMethod]

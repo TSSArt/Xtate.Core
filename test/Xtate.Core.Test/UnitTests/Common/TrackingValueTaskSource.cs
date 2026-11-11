@@ -9,11 +9,11 @@
 // 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
 // 
 // You should have received a copy of the GNU Affero General Public License
-// along with this program. If not, see <https://www.gnu.org/licenses/>.
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Threading;
 using System.Threading.Tasks.Sources;
@@ -22,9 +22,9 @@ namespace Xtate.Core.Test.UnitTests.Common;
 
 internal sealed class TrackingValueTaskSource<T> : IValueTaskSource<T>, IValueTaskSource
 {
-	private ManualResetValueTaskSourceCore<T> _core;
-
 	private int _consumptions;
+
+	private ManualResetValueTaskSourceCore<T> _core;
 
 	public int Consumptions => Volatile.Read(ref _consumptions);
 
@@ -36,9 +36,13 @@ internal sealed class TrackingValueTaskSource<T> : IValueTaskSource<T>, IValueTa
 
 	public ValueTask<T> GenericValueTask => new(this, _core.Version);
 
-	public void SetResult(T value) => _core.SetResult(value);
+#region Interface IValueTaskSource
 
-	public void SetException(Exception exception) => _core.SetException(exception);
+	void IValueTaskSource.GetResult(short token) => GetResult(token);
+
+#endregion
+
+#region Interface IValueTaskSource<T>
 
 	public T GetResult(short token)
 	{
@@ -47,14 +51,21 @@ internal sealed class TrackingValueTaskSource<T> : IValueTaskSource<T>, IValueTa
 		return _core.GetResult(token);
 	}
 
-	void IValueTaskSource.GetResult(short token) => GetResult(token);
-
 	public ValueTaskSourceStatus GetStatus(short token) => _core.GetStatus(token);
 
-	public void OnCompleted(Action<object?> continuation, object? state, short token, ValueTaskSourceOnCompletedFlags flags)
+	public void OnCompleted(Action<object?> continuation,
+							object? state,
+							short token,
+							ValueTaskSourceOnCompletedFlags flags)
 	{
 		Registrations++;
 		_core.OnCompleted(continuation, state, token, flags);
 		Registered.TrySetResult();
 	}
+
+#endregion
+
+	public void SetResult(T value) => _core.SetResult(value);
+
+	public void SetException(Exception exception) => _core.SetException(exception);
 }

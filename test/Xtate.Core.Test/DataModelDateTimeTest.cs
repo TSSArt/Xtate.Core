@@ -160,7 +160,7 @@ public class DataModelDateTimeTest
 		var v = new DateTime(year: 2000, month: 1, day: 1, hour: 0, minute: 0, second: 0, millisecond: 0, DateTimeKind.Unspecified) + TimeSpan.FromTicks(addTicks);
 
 		// act
-		var str = DataModelDateTime.FromDateTime(v).ToString(@"o", CultureInfo.InvariantCulture);
+		var str = DataModelDateTime.FromDateTime(v).ToString(format: @"o", CultureInfo.InvariantCulture);
 
 		// assert
 		Assert.AreEqual(expected, str);
@@ -242,7 +242,7 @@ public class DataModelDateTimeTest
 	public void TryParseExact_ShouldReturnTrue_IfStringCanBeParsed(string value)
 	{
 		// assert
-		Assert.IsTrue(DataModelDateTime.TryParseExact(value, format: "o", provider: CultureInfo.InvariantCulture, DateTimeStyles.None, out _));
+		Assert.IsTrue(DataModelDateTime.TryParseExact(value, format: "o", CultureInfo.InvariantCulture, DateTimeStyles.None, out _));
 	}
 
 	[TestMethod]
@@ -262,7 +262,7 @@ public class DataModelDateTimeTest
 	public void TryParseExact2_ShouldReturnTrue_IfStringCanBeParsed(string value)
 	{
 		// assert
-		Assert.IsTrue(DataModelDateTime.TryParseExact(value, ["o", "s"], provider: CultureInfo.InvariantCulture, DateTimeStyles.None, out _));
+		Assert.IsTrue(DataModelDateTime.TryParseExact(value, ["o", "s"], CultureInfo.InvariantCulture, DateTimeStyles.None, out _));
 	}
 
 	[TestMethod]
@@ -283,7 +283,7 @@ public class DataModelDateTimeTest
 	public void Parse_ShouldReturnSameValueAsTryParse_IfStringCanBeParsed(string value)
 	{
 		// act
-		DataModelDateTime.TryParse(value, provider: CultureInfo.InvariantCulture, DateTimeStyles.None, out var dttm);
+		DataModelDateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dttm);
 
 		var parsedDttm = DataModelDateTime.Parse(value, CultureInfo.InvariantCulture);
 
@@ -307,9 +307,9 @@ public class DataModelDateTimeTest
 	public void ParseExact_ShouldReturnSameValueAsTryParse_IfStringCanBeParsed(string value)
 	{
 		// act
-		DataModelDateTime.TryParseExact(value, format: "o", provider: CultureInfo.InvariantCulture, DateTimeStyles.None, out var dttm);
+		DataModelDateTime.TryParseExact(value, format: "o", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dttm);
 
-		var parsedDttm = DataModelDateTime.ParseExact(value, format: "o", provider: CultureInfo.InvariantCulture);
+		var parsedDttm = DataModelDateTime.ParseExact(value, format: "o", CultureInfo.InvariantCulture);
 
 		// assert
 		Assert.AreEqual(dttm, parsedDttm);
@@ -332,9 +332,9 @@ public class DataModelDateTimeTest
 	public void ParseExact2_ShouldReturnSameValueAsTryParse_IfStringCanBeParsed(string value)
 	{
 		// act
-		DataModelDateTime.TryParseExact(value, ["o", "s"], provider: CultureInfo.InvariantCulture, DateTimeStyles.None, out var dttm);
+		DataModelDateTime.TryParseExact(value, ["o", "s"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var dttm);
 
-		var parsedDttm = DataModelDateTime.ParseExact(value, ["o", "s"], provider: CultureInfo.InvariantCulture);
+		var parsedDttm = DataModelDateTime.ParseExact(value, ["o", "s"], CultureInfo.InvariantCulture);
 
 		// assert
 		Assert.AreEqual(dttm, parsedDttm);
@@ -440,7 +440,7 @@ public class DataModelDateTimeTest
 	public void IConvertToString_ShouldReturnSameValueAsToString()
 	{
 		var dataModelDateTime = default(DataModelDateTime);
-		Assert.AreEqual(dataModelDateTime.ToString(format: null, formatProvider: CultureInfo.InvariantCulture), ((IConvertible)dataModelDateTime).ToString(CultureInfo.InvariantCulture));
+		Assert.AreEqual(dataModelDateTime.ToString(format: null, CultureInfo.InvariantCulture), ((IConvertible)dataModelDateTime).ToString(CultureInfo.InvariantCulture));
 	}
 
 	[TestMethod]

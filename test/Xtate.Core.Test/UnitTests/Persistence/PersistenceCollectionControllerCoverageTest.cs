@@ -120,6 +120,7 @@ public class PersistenceCollectionControllerCoverageTest
 		var second = new DocumentEntity(21);
 		var map = new DictionaryEntityMap(key, first, second);
 		var source = new KeyList<DocumentEntity>();
+
 		using (new KeyListPersistingController<DocumentEntity>(bucket, source, map))
 		{
 			source.Set(key, [first, second]);
@@ -130,6 +131,7 @@ public class PersistenceCollectionControllerCoverageTest
 		Assert.IsTrue(restored.TryGetValue(key, out var items));
 		CollectionAssert.AreEqual(new[] { first, second }, items);
 	}
+
 	[TestMethod]
 	public void EmptyKeyListRecordSurvivesRecreationAndCanBeUpdated()
 	{
@@ -138,13 +140,18 @@ public class PersistenceCollectionControllerCoverageTest
 		var key = new DocumentEntity(0);
 		var map = new DictionaryEntityMap(key);
 		var source = new KeyList<DocumentEntity>();
-		using (new KeyListPersistingController<DocumentEntity>(bucket, source, map)) source.Set(key, []);
+
+		using (new KeyListPersistingController<DocumentEntity>(bucket, source, map))
+		{
+			source.Set(key, []);
+		}
+
 		var restored = new KeyList<DocumentEntity>();
 		using var controller = new KeyListPersistingController<DocumentEntity>(bucket, restored, map);
 		Assert.IsTrue(restored.TryGetValue(key, out var items));
 		Assert.IsEmpty(items);
 		restored.Set(key, []);
-		Assert.AreEqual(0, bucket.Nested(0).GetInt32(0));
+		Assert.AreEqual(expected: 0, bucket.Nested(0).GetInt32(0));
 	}
 
 	[TestMethod]
@@ -157,15 +164,21 @@ public class PersistenceCollectionControllerCoverageTest
 		var second = new DocumentEntity(21);
 		var map = new DictionaryEntityMap(key, first, second);
 		var source = new KeyList<DocumentEntity>();
-		using (new KeyListPersistingController<DocumentEntity>(bucket, source, map)) source.Set(key, [first]);
+
+		using (new KeyListPersistingController<DocumentEntity>(bucket, source, map))
+		{
+			source.Set(key, [first]);
+		}
+
 		var restored = new KeyList<DocumentEntity>();
 		using var controller = new KeyListPersistingController<DocumentEntity>(bucket, restored, map);
 		Assert.IsTrue(restored.TryGetValue(key, out _));
+
 		// Item restoration is retained separately as an ignored regression; this verifies slot reuse after restoring the key.
 		restored.Set(key, [second]);
-		Assert.IsTrue(bucket.Nested(0).TryGet(1, out var bytes));
-		Assert.AreEqual(21, BitConverter.ToInt32(bytes.ToArray(), 0));
-		Assert.IsFalse(bucket.Nested(1).TryGet(0, out int _));
+		Assert.IsTrue(bucket.Nested(0).TryGet(key: 1, out var bytes));
+		Assert.AreEqual(expected: 21, BitConverter.ToInt32(bytes.ToArray(), startIndex: 0));
+		Assert.IsFalse(bucket.Nested(1).TryGet(key: 0, out int _));
 	}
 
 	private static StoredEntity CreateStoredEntity(Bucket bucket) => new(bucket.GetString(key: 0)!);

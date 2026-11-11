@@ -81,38 +81,29 @@ public partial class DataModelList
 
 	public bool RemoveAll([Localizable(false)] string key, bool caseInsensitive)
 	{
-		var enumerator = ListEntries(key, caseInsensitive).GetEnumerator();
+		var comparer = caseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+		var removed = false;
 
-		try
+		// Iterate backwards so that removing an entry does not shift the indexes still to be visited
+		for (var index = _count - 1; index >= 0; index--)
 		{
-			return RemoveNext(ref enumerator);
-		}
-		finally
-		{
-			enumerator.Dispose();
-		}
-	}
+			if (!TryGet(index, out var entry) || !comparer.Equals(entry.Key, key))
+			{
+				continue;
+			}
 
-	private bool RemoveNext(ref EntryByKeyEnumerator enumerator)
-	{
-		if (!enumerator.MoveNext())
-		{
-			return false;
-		}
+			if (CanRemove(index))
+			{
+				Remove(index);
+			}
+			else
+			{
+				Set(index, key: null, DataModelValue.Undefined, metadata: null);
+			}
 
-		var index = enumerator.Current.Index;
-
-		RemoveNext(ref enumerator);
-
-		if (CanRemove(index))
-		{
-			Remove(index);
-		}
-		else
-		{
-			Set(index, key: null, DataModelValue.Undefined, metadata: null);
+			removed = true;
 		}
 
-		return true;
+		return removed;
 	}
 }

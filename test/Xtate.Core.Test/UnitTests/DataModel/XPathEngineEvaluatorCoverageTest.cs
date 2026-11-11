@@ -39,9 +39,9 @@ public class XPathEngineEvaluatorCoverageTest
 	{
 		var root = new DataModelList { { "target", "one" }, { "target", "two" }, { "target", "three" }, { "other", "preserved" } };
 		var engine = CreateEngine(root);
-		await engine.Assign(Compile("target", engine), XPathAssignType.ReplaceChildren, null, new XPathObject("updated"));
+		await engine.Assign(Compile(expression: "target", engine), XPathAssignType.ReplaceChildren, attributeName: null, new XPathObject("updated"));
 		CollectionAssert.AreEqual(new[] { "updated", "updated", "updated" }, root.KeyValues.Where(pair => pair.Key == "target").Select(pair => pair.Value.AsString()).ToArray());
-		Assert.AreEqual("preserved", root["other"].AsString());
+		Assert.AreEqual(expected: "preserved", root["other"].AsString());
 	}
 
 	[TestMethod]

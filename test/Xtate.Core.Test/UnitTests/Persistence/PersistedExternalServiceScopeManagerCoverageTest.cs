@@ -365,8 +365,9 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		await Task.WhenAll(resumedMonitor.ForgottenTasks);
 
 		Assert.HasCount(expected: 2, sentEvents);
-		CollectionAssert.AreEquivalent(new[] { EventName.GetDoneInvokeErrorName(firstInvoke.InvokeId), EventName.GetDoneInvokeErrorName(secondInvoke.InvokeId) },
-									   sentEvents.Select(outgoingEvent => outgoingEvent.Name).ToArray());
+		CollectionAssert.AreEquivalent(
+			new[] { EventName.GetDoneInvokeErrorName(firstInvoke.InvokeId), EventName.GetDoneInvokeErrorName(secondInvoke.InvokeId) },
+			sentEvents.Select(outgoingEvent => outgoingEvent.Name).ToArray());
 		resumedCollection.Verify(value => value.Unregister(firstInvoke.InvokeId), Times.Once);
 		resumedCollection.Verify(value => value.Unregister(secondInvoke.InvokeId), Times.Once);
 		nonResumableService.Verify(static service => service.GetResult(), Times.Never);
@@ -470,20 +471,20 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		await using var manager = await CreateScopeManager(storage, collection, service.Object, monitor);
 		var invoke = CreateInvokeData("retry");
 		await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await manager.Start(CreateExternalServiceClass(invoke, collection), CancellationToken.None));
-		Assert.IsFalse(new Bucket(storage).Nested(0).TryGet(0, out int _));
+		Assert.IsFalse(new Bucket(storage).Nested(0).TryGet(key: 0, out int _));
 		service.Verify(value => value.GetResult(), Times.Never);
 		var result = await manager.Start(CreateExternalServiceClass(invoke, collection), CancellationToken.None);
 		completion.SetResult(DataModelValue.Undefined);
 		await result.WaitForCompletion();
 		await Task.WhenAll(monitor.ForgottenTasks);
-		Assert.AreEqual(3, storage.CheckPointCount);
+		Assert.AreEqual(expected: 3, storage.CheckPointCount);
 	}
 
 	[TestMethod]
 	public async Task UnknownPersistedOperationIsRejected()
 	{
 		await using var storage = new TestTransactionalStorage();
-		new Bucket(storage).Nested(0).Add(0, 99);
+		new Bucket(storage).Nested(0).Add(key: 0, value: 99);
 		await using var manager = await CreateScopeManager(storage, CreateCollection(), Mock.Of<IExternalService>(), new CapturingTaskMonitor());
 		await Assert.ThrowsExactlyAsync<PersistenceException>(async () => await manager.InitializeAsync());
 	}
@@ -518,8 +519,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var suspended = CreateInvokeData("suspended");
 		var service = new Mock<IExternalService>();
 		service.SetupSequence(value => value.GetResult())
-			.Returns(new ValueTask<DataModelValue>(DataModelValue.Undefined))
-			.Returns(ValueTask.FromException<DataModelValue>(new ExternalServiceSuspendedException { Owner = new object() }));
+			   .Returns(new ValueTask<DataModelValue>(DataModelValue.Undefined))
+			   .Returns(ValueTask.FromException<DataModelValue>(new ExternalServiceSuspendedException { Owner = new object() }));
 		var monitor = new CapturingTaskMonitor();
 		var collection = CreateCollection();
 		await using var manager = await CreateScopeManager(storage, collection, service.Object, monitor);
@@ -534,7 +535,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		await restarted.InitializeAsync();
 		await Task.WhenAll(resumedMonitor.ForgottenTasks);
 		Assert.AreEqual(suspended.InvokeId, resumed.Single().InvokeId);
-		Assert.AreEqual(1, storage.ShrinkCount);
+		Assert.AreEqual(expected: 1, storage.ShrinkCount);
 	}
 
 	[TestMethod]
@@ -546,8 +547,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		collection.Setup(value => value.Register(invoke.InvokeId)).Throws(new InvalidOperationException("registration failed"));
 		await using var manager = await CreateScopeManager(storage, collection.Object, Mock.Of<IExternalService>(), new CapturingTaskMonitor());
 		var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await manager.Start(CreateExternalServiceClass(invoke, collection.Object), CancellationToken.None));
-		Assert.AreEqual("checkpoint failed", failure.Message);
-		Assert.IsFalse(new Bucket(storage).Nested(1).TryGet(0, out int _));
+		Assert.AreEqual(expected: "checkpoint failed", failure.Message);
+		Assert.IsFalse(new Bucket(storage).Nested(1).TryGet(key: 0, out int _));
 		var resumed = new List<InvokeData>();
 		var monitor = new CapturingTaskMonitor();
 		await using var restarted = await CreateScopeManager(storage, CreateCollection(), Mock.Of<IExternalService>(), monitor, resumed.Add);
@@ -754,6 +755,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		public ValueTask CheckPoint(int level)
 		{
 			CheckPointCount++;
+
 			if (CheckPointCount == FailCheckPointNumber)
 			{
 				throw new InvalidOperationException("checkpoint failed");

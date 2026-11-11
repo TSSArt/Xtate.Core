@@ -30,7 +30,7 @@ public class OutgoingEventVerboseEntityParser() : EntityParserBase<IOutgoingEven
 
 	protected override IEnumerable<LoggingParameter> EnumerateProperties(IOutgoingEvent outgoingEvent)
 	{
-		if (!outgoingEvent.Data.IsUndefined())
+		if (!outgoingEvent.Data.IsUndefined)
 		{
 			yield return new LoggingParameter(name: @"Data", outgoingEvent.Data.ToObject());
 

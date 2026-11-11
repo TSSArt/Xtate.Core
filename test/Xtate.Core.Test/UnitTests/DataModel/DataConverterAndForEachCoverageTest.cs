@@ -47,7 +47,7 @@ public class DataConverterAndForEachCoverageTest
 		Assert.AreEqual(expected: "expression object", expressionResult.AsString());
 		Assert.AreEqual(expected: "body object", objectBodyResult.AsString());
 		Assert.AreEqual(expected: "plain text", stringBodyResult.AsString());
-		Assert.IsTrue(undefinedResult.IsUndefined());
+		Assert.IsTrue(undefinedResult.IsUndefined);
 	}
 
 	[TestMethod]

@@ -15,8 +15,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using Xtate.StateMachine.Internal;
 using Xtate.DataTypes;
+using Xtate.StateMachine.Internal;
 
 namespace Xtate.Core.Test.UnitTests.Common;
 
@@ -28,21 +28,22 @@ public class SegmentedNameCoverageTest
 	{
 		ImmutableArray<DataModelNumber> segments = [DataModelNumber.FromInt32(12), DataModelNumber.FromInt32(34)];
 		var destination = new char[5];
-		Assert.IsTrue(SegmentedName.TryFormat(segments, ".", destination, out var written));
-		Assert.AreEqual("12.34", new string(destination, 0, written));
-		Assert.IsFalse(SegmentedName.TryFormat(segments, ".", new char[4], out written));
-		Assert.AreEqual(3, written);
+		Assert.IsTrue(SegmentedName.TryFormat(segments, separator: ".", destination, out var written));
+		Assert.AreEqual(expected: "12.34", new string(destination, startIndex: 0, written));
+		Assert.IsFalse(SegmentedName.TryFormat(segments, separator: ".", new char[4], out written));
+		Assert.AreEqual(expected: 3, written);
 	}
+
 	[TestMethod]
 	public void EmptyHashAndNullSegmentsHaveStableEmptyRepresentations()
 	{
-		Assert.AreEqual(0, SegmentedName.GetHashCode(default(ImmutableArray<string>)));
-		Assert.AreEqual(0, SegmentedName.GetHashCode(ImmutableArray<string>.Empty));
+		Assert.AreEqual(expected: 0, SegmentedName.GetHashCode(default(ImmutableArray<string>)));
+		Assert.AreEqual(expected: 0, SegmentedName.GetHashCode(ImmutableArray<string>.Empty));
 		ImmutableArray<string?> segments = [null, "a", null];
-		Assert.AreEqual(".a.", SegmentedName.ToString(segments, "."));
+		Assert.AreEqual(expected: ".a.", SegmentedName.ToString(segments, separator: "."));
 		var buffer = new char[3];
-		Assert.IsTrue(SegmentedName.TryFormat(segments, ".", buffer, out var written));
-		Assert.AreEqual(".a.", new string(buffer, 0, written));
+		Assert.IsTrue(SegmentedName.TryFormat(segments, separator: ".", buffer, out var written));
+		Assert.AreEqual(expected: ".a.", new string(buffer, startIndex: 0, written));
 	}
 
 	[TestMethod]

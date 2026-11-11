@@ -155,14 +155,15 @@ public class PersistentEventSchedulerCoverageTest
 		var scheduler = CreateScheduler(storage, CreateRouter(type).Object, monitor, TimeSpan.Zero);
 		await scheduler.InitializeAsync();
 		storage.FailNextCheckpoint = true;
-		await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await scheduler.ScheduleEvent(CreateRouterEvent(60_000, type, SendId.FromString("failed")), CancellationToken.None));
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await scheduler.ScheduleEvent(
+																	   CreateRouterEvent(delayMs: 60_000, type, SendId.FromString("failed")), CancellationToken.None));
 		Assert.IsEmpty(monitor.Tasks);
-		await scheduler.ScheduleEvent(CreateRouterEvent(60_000, type, SendId.FromString("retry")), CancellationToken.None);
+		await scheduler.ScheduleEvent(CreateRouterEvent(delayMs: 60_000, type, SendId.FromString("retry")), CancellationToken.None);
 		await scheduler.DisposeAsync();
 		var resumedMonitor = new CapturingTaskMonitor();
 		await using var resumed = CreateScheduler(storage, CreateRouter(type).Object, resumedMonitor, TimeSpan.Zero);
 		await resumed.InitializeAsync();
-		Assert.HasCount(1, resumedMonitor.Tasks);
+		Assert.HasCount(expected: 1, resumedMonitor.Tasks);
 	}
 
 	[TestMethod]
@@ -173,14 +174,14 @@ public class PersistentEventSchedulerCoverageTest
 		var sendId = SendId.FromString("preserved");
 		var scheduler = CreateScheduler(storage, CreateRouter(type).Object, new CapturingTaskMonitor(), TimeSpan.Zero);
 		await scheduler.InitializeAsync();
-		await scheduler.ScheduleEvent(CreateRouterEvent(60_000, type, sendId), CancellationToken.None);
+		await scheduler.ScheduleEvent(CreateRouterEvent(delayMs: 60_000, type, sendId), CancellationToken.None);
 		storage.FailNextCheckpoint = true;
 		await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await scheduler.CancelEvent(sendId, CancellationToken.None));
 		await scheduler.DisposeAsync();
 		var resumedMonitor = new CapturingTaskMonitor();
 		await using var resumed = CreateScheduler(storage, CreateRouter(type).Object, resumedMonitor, TimeSpan.Zero);
 		await resumed.InitializeAsync();
-		Assert.HasCount(1, resumedMonitor.Tasks);
+		Assert.HasCount(expected: 1, resumedMonitor.Tasks);
 	}
 
 	private static Mock<IEventRouter> CreateRouter(FullUri type)
@@ -290,9 +291,11 @@ public class PersistentEventSchedulerCoverageTest
 		public ValueTask CheckPoint(int level)
 		{
 			Interlocked.Increment(ref _checkPointCount);
+
 			if (FailNextCheckpoint)
 			{
 				FailNextCheckpoint = false;
+
 				throw new InvalidOperationException("checkpoint failed");
 			}
 

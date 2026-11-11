@@ -41,6 +41,7 @@ public class BucketExtensionsCoverageTest
 		bucket.Nested("value").Add(Key.Type, type);
 		Assert.ThrowsExactly<InvalidOperationException>(() => bucket.GetDataModelValue("value"));
 	}
+
 	[TestMethod]
 	public void EntityAndEntityListStorageCoversNullEmptyRestoreAndInvalidItems()
 	{
@@ -160,7 +161,7 @@ public class BucketExtensionsCoverageTest
 		bucket.AddDataModelValue(key: "boolean", new DataModelValue(true));
 		bucket.AddDataModelValue(key: "list", new DataModelValue(list));
 
-		Assert.IsTrue(bucket.GetDataModelValue("undefined").IsUndefined());
+		Assert.IsTrue(bucket.GetDataModelValue("undefined").IsUndefined);
 		Assert.AreEqual(DataModelValue.Null, bucket.GetDataModelValue("null"));
 		Assert.AreEqual(expected: "text", bucket.GetDataModelValue("string").AsString());
 		Assert.AreEqual(expected: 123.5, bucket.GetDataModelValue("number").AsNumber());

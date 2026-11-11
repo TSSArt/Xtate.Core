@@ -350,7 +350,7 @@ public class DataModelValueTest
 
 	public static IEnumerable<object[]> RecordsValueOriginalValue() => from r in Records select new object[] { r.Line, r.Value, r.OriginalValue };
 
-	[TestMethod]
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
 	[DynamicData(nameof(RecordsConstructorArgValueType))]
 	[ExcludeFromCodeCoverage]
 	public void CtrArg1_ShouldBeEqualToObject(string line,
@@ -389,7 +389,7 @@ public class DataModelValueTest
 		}
 	}
 
-	[TestMethod]
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
 	[DynamicData(nameof(RecordsTypeValue))]
 	public void Type_ShouldBeArg1(string line, DataModelValueType type, DataModelValue value)
 	{
@@ -397,23 +397,39 @@ public class DataModelValueTest
 		Assert.AreEqual(type, value.Type, M(line));
 	}
 
-	[TestMethod]
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
 	[DynamicData(nameof(RecordsTypeValue))]
 	public void IsUndefined_ShouldBeCorrectValue(string line, DataModelValueType type, DataModelValue value)
 	{
 		// assert
-		Assert.AreEqual(type == DataModelValueType.Undefined, value.IsUndefined(), M(line));
+		Assert.AreEqual(type == DataModelValueType.Undefined, value.IsUndefined, M(line));
 	}
 
-	[TestMethod]
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
 	[DynamicData(nameof(RecordsTypeValue))]
 	public void IsUndefinedOrNull_ShouldBeCorrectValue(string line, DataModelValueType type, DataModelValue value)
 	{
 		// assert
-		Assert.AreEqual(type is DataModelValueType.Undefined or DataModelValueType.Null, value.IsUndefinedOrNull(), M(line));
+		Assert.AreEqual(type is DataModelValueType.Undefined or DataModelValueType.Null, value.IsUndefinedOrNull, M(line));
 	}
 
-	[TestMethod]
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
+	[DynamicData(nameof(RecordsTypeValue))]
+	public void IsNull_ShouldBeCorrectValue(string line, DataModelValueType type, DataModelValue value)
+	{
+		// assert
+		Assert.AreEqual(type == DataModelValueType.Null, value.IsNull, M(line));
+	}
+
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
+	[DynamicData(nameof(RecordsTypeValue))]
+	public void HasValue_ShouldBeCorrectValue(string line, DataModelValueType type, DataModelValue value)
+	{
+		// assert
+		Assert.AreEqual(type is not (DataModelValueType.Undefined or DataModelValueType.Null), value.HasValue, M(line));
+	}
+
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
 	[DynamicData(nameof(RecordsValueOriginalValue))]
 	public void IEquatableEquals_ValueShouldBeEqualToOriginalValue(string line, DataModelValue value, DataModelValue originalValue)
 	{
@@ -421,7 +437,7 @@ public class DataModelValueTest
 		Assert.IsTrue(value.Equals(originalValue), M(line));
 	}
 
-	[TestMethod]
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
 	[DynamicData(nameof(RecordsValueOriginalValue))]
 	public void Equals_ValueShouldBeEqualToOriginalValue(string line, DataModelValue value, DataModelValue originalValue)
 	{
@@ -429,7 +445,7 @@ public class DataModelValueTest
 		Assert.IsTrue(value.Equals((object)originalValue), M(line));
 	}
 
-	[TestMethod]
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
 	[DynamicData(nameof(RecordsValueOriginalValue))]
 	public void EqualityOps_ValueShouldBeEqualToOriginalValue(string line, DataModelValue value, DataModelValue originalValue)
 	{
@@ -445,7 +461,7 @@ public class DataModelValueTest
 		Assert.IsFalse(value != originalValue, M(line));
 	}
 
-	[TestMethod]
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
 	[DynamicData(nameof(RecordsValueOriginalValue))]
 	public void GetHashCode_HashCodeShouldMatchWithOriginalHashCode(string line, DataModelValue value, DataModelValue originalValue)
 	{
@@ -453,7 +469,7 @@ public class DataModelValueTest
 		Assert.IsTrue(value.GetHashCode() == originalValue.GetHashCode(), M(line));
 	}
 
-	[TestMethod]
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
 	[DynamicData(nameof(RecordsConstructorArgValueType))]
 	public void AsList_ShouldReturnCorrectValueOrThrow(string line,
 													   object ctrArg,
@@ -467,11 +483,11 @@ public class DataModelValueTest
 		}
 		else
 		{
-			Assert.ThrowsExactly<ArgumentException>(value.AsList, M(line));
+			Assert.ThrowsExactly<InvalidCastException>(value.AsList, M(line));
 		}
 	}
 
-	[TestMethod]
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
 	[DynamicData(nameof(RecordsConstructorArgValueType))]
 	public void AsNullableList_ShouldReturnCorrectValueOrThrow(string line,
 															   object ctrArg,
@@ -483,17 +499,17 @@ public class DataModelValueTest
 		{
 			Assert.AreSame(ctrArg, value.AsNullableList(), M(line));
 		}
-		else if (type == DataModelValueType.Null)
+		else if (type is DataModelValueType.Null or DataModelValueType.Undefined)
 		{
 			Assert.IsNull(value.AsNullableList(), M(line));
 		}
 		else
 		{
-			Assert.ThrowsExactly<ArgumentException>(value.AsNullableList, M(line));
+			Assert.ThrowsExactly<InvalidCastException>(value.AsNullableList, M(line));
 		}
 	}
 
-	[TestMethod]
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
 	[DynamicData(nameof(RecordsConstructorArgValueType))]
 	public void AsListOrEmpty_ShouldReturnCorrectValue(string line,
 													   object ctrArg,
@@ -511,7 +527,29 @@ public class DataModelValueTest
 		}
 	}
 
-	[TestMethod]
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
+	[DynamicData(nameof(RecordsConstructorArgValueType))]
+	public void AsOptionalList_ShouldReturnCorrectValueOrThrow(string line,
+															   object ctrArg,
+															   DataModelValue value,
+															   DataModelValueType type)
+	{
+		// assert
+		if (type == DataModelValueType.List)
+		{
+			Assert.AreSame(ctrArg, value.AsOptionalList(), M(line));
+		}
+		else if (type is DataModelValueType.Null or DataModelValueType.Undefined)
+		{
+			Assert.AreSame(DataModelList.Empty, value.AsOptionalList(), M(line));
+		}
+		else
+		{
+			Assert.ThrowsExactly<InvalidCastException>(value.AsOptionalList, M(line));
+		}
+	}
+
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
 	[DynamicData(nameof(RecordsConstructorArgValueType))]
 	public void AsString_ShouldReturnCorrectValueOrThrow(string line,
 														 object ctrArg,
@@ -525,11 +563,11 @@ public class DataModelValueTest
 		}
 		else
 		{
-			Assert.ThrowsExactly<ArgumentException>(value.AsString, M(line));
+			Assert.ThrowsExactly<InvalidCastException>(value.AsString, M(line));
 		}
 	}
 
-	[TestMethod]
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
 	[DynamicData(nameof(RecordsConstructorArgValueType))]
 	public void AsNullableString_ShouldReturnCorrectValueOrThrow(string line,
 																 object ctrArg,
@@ -541,17 +579,17 @@ public class DataModelValueTest
 		{
 			Assert.AreSame(ctrArg, value.AsNullableString(), M(line));
 		}
-		else if (type == DataModelValueType.Null)
+		else if (type is DataModelValueType.Null or DataModelValueType.Undefined)
 		{
 			Assert.IsNull(value.AsNullableString(), M(line));
 		}
 		else
 		{
-			Assert.ThrowsExactly<ArgumentException>(value.AsNullableString, M(line));
+			Assert.ThrowsExactly<InvalidCastException>(value.AsNullableString, M(line));
 		}
 	}
 
-	[TestMethod]
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
 	[DynamicData(nameof(RecordsConstructorArgValueType))]
 	public void AsStringOrDefault_ShouldReturnCorrectValue(string line,
 														   object ctrArg,
@@ -569,7 +607,7 @@ public class DataModelValueTest
 		}
 	}
 
-	[TestMethod]
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
 	[DynamicData(nameof(RecordsConstructorArgValueType))]
 	public void AsNumber_ShouldReturnCorrectValueOrThrow(string line,
 														 object ctrArg,
@@ -583,11 +621,11 @@ public class DataModelValueTest
 		}
 		else
 		{
-			Assert.ThrowsExactly<ArgumentException>([ExcludeFromCodeCoverage]() => value.AsNumber(), M(line));
+			Assert.ThrowsExactly<InvalidCastException>([ExcludeFromCodeCoverage]() => value.AsNumber(), M(line));
 		}
 	}
 
-	[TestMethod]
+	[TestMethod(UnfoldingStrategy = TestDataSourceUnfoldingStrategy.Fold)]
 	[DynamicData(nameof(RecordsConstructorArgValueType))]
 	[ExcludeFromCodeCoverage]
 	public void AsNumberOrDefault_ShouldReturnCorrectValueOrThrow(string line,

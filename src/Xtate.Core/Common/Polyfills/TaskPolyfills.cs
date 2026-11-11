@@ -16,7 +16,6 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 #if !NET6_0_OR_GREATER
-
 using Xtate;
 
 // ReSharper disable once CheckNamespace

@@ -69,7 +69,7 @@ public class InterpreterLoggingAndConnectionsCoverageTest
 
 		var fallbackParser = new EventVerboseEntityParser { DataModelHandler = static () => null };
 		var fallback = ((IEntityParserHandler)fallbackParser).EnumerateProperties(new IncomingEvent { Data = new DataModelValue(true) })!.ToArray();
-		Assert.AreEqual(expected: "True", fallback[1].Value);
+		Assert.AreEqual(expected: "true", fallback[1].Value);
 	}
 
 	[TestMethod]

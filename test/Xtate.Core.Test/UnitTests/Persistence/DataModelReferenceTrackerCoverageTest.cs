@@ -37,9 +37,10 @@ public class DataModelReferenceTrackerCoverageTest
 		tracker.Dispose();
 		list["value"] = "after disposal";
 		using var restoredTracker = new DataModelReferenceTracker(bucket);
-		var restored = (DataModelList)restoredTracker.GetValue(id, DataModelValueType.List, null);
-		Assert.AreEqual("saved", restored["value"].AsString());
+		var restored = (DataModelList)restoredTracker.GetValue(id, DataModelValueType.List, baseList: null);
+		Assert.AreEqual(expected: "saved", restored["value"].AsString());
 	}
+
 	[TestMethod]
 	public void TracksRestoresReusesAndRemovesListReferences()
 	{

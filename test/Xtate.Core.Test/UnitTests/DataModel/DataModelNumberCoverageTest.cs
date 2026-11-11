@@ -28,12 +28,12 @@ public class DataModelNumberCoverageTest
 	public void BoxedComparisonDecimalFormattingAndFloatingConversionPreserveNumericValue()
 	{
 		var number = DataModelNumber.FromDouble(1.25);
-		Assert.AreEqual(0, number.CompareTo((object)DataModelNumber.FromDecimal(1.25m)));
-		Assert.AreEqual(1.25m, number.ToDecimal());
-		Assert.AreEqual("0042", DataModelNumber.FromInt32(42).ToString("D4"));
+		Assert.AreEqual(expected: 0, number.CompareTo((object)DataModelNumber.FromDecimal(1.25m)));
+		Assert.AreEqual(expected: 1.25m, number.ToDecimal());
+		Assert.AreEqual(expected: "0042", DataModelNumber.FromInt32(42).ToString("D4"));
 		Span<char> buffer = stackalloc char[16];
-		Assert.IsTrue(DataModelNumber.FromDecimal(1.25m).TryFormat(buffer, out var written, "F2", CultureInfo.InvariantCulture));
-		Assert.AreEqual("1.25", buffer[..written].ToString());
+		Assert.IsTrue(DataModelNumber.FromDecimal(1.25m).TryFormat(buffer, out var written, format: "F2", CultureInfo.InvariantCulture));
+		Assert.AreEqual(expected: "1.25", buffer[..written].ToString());
 	}
 
 	[TestMethod]
@@ -44,6 +44,7 @@ public class DataModelNumberCoverageTest
 		Assert.ThrowsExactly<InvalidCastException>(() => floating.ToDateTime(CultureInfo.InvariantCulture));
 		Assert.ThrowsExactly<InvalidCastException>(() => decimalValue.ToDateTime(CultureInfo.InvariantCulture));
 	}
+
 	[TestMethod]
 	public void FactoryMethodsExposeTypeConversionObjectAndFormattingBehavior()
 	{
@@ -184,7 +185,7 @@ public class DataModelNumberCoverageTest
 			Assert.AreEqual(Convert.ToBoolean(value.ToObject(), CultureInfo.InvariantCulture), InvokeConvertible(value, nameof(IConvertible.ToBoolean)));
 			Assert.AreEqual(Convert.ToSingle(value.ToObject(), CultureInfo.InvariantCulture), InvokeConvertible(value, nameof(IConvertible.ToSingle)));
 			Assert.AreEqual(Convert.ToInt64(value.ToObject(), CultureInfo.InvariantCulture), InvokeConvertible(value, nameof(IConvertible.ToType), typeof(long)));
-			Assert.AreEqual(value.ToString(format: "F1", CultureInfo.InvariantCulture), value.ToString("F1", CultureInfo.InvariantCulture));
+			Assert.AreEqual(value.ToString(format: "F1", CultureInfo.InvariantCulture), value.ToString(format: "F1", CultureInfo.InvariantCulture));
 			Assert.IsTrue(value.Equals((object)value));
 		}
 

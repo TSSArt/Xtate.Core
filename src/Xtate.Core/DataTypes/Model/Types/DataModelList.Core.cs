@@ -17,6 +17,14 @@
 
 namespace Xtate.DataTypes;
 
+/// <summary>
+///     Ordered list of values with optional, possibly repeating, keys. Represents both JSON objects/arrays and XML element
+///     content.
+/// </summary>
+/// <remarks>
+///     Enumerators do not detect modification: they keep enumerating the count and storage the list had when enumeration
+///     started, so items added or removed during enumeration may be missed or seen as stale values.
+/// </remarks>
 public sealed partial class DataModelList
 {
 	public delegate void ChangeHandler(ChangeAction action, in Entry entry);
@@ -50,7 +58,15 @@ public sealed partial class DataModelList
 
 	private const int AccessReadOnly = (int)DataModelAccess.ReadOnly;
 
-	public static readonly DataModelList Empty = [with(DataModelAccess.Constant)];
+	private const int MaxCount = 0x7FFFFFC7; // Array.MaxLength
+
+	private const string TypeMetaKey = @"__type";
+
+	private const string ObjectMetaValue = @"obj";
+
+	private const string ArrayMetaValue = @"arr";
+
+	public static readonly DataModelList Empty = new(DataModelAccess.Constant);
 
 	private static readonly ValueAdapter ValueAdapterInstance = new();
 
@@ -59,6 +75,11 @@ public sealed partial class DataModelList
 	private static readonly MetaValueAdapter MetaValueAdapterInstance = new();
 
 	private static readonly KeyMetaValueAdapter KeyMetaValueAdapterInstance = new();
+
+	// Declared after the adapters: static fields are initialized in declaration order, and these lists add metadata items.
+	public static readonly DataModelList EmptyObjectMetaType = CreateEmptyWithMetaType(ObjectMetaValue);
+
+	public static readonly DataModelList EmptyArrayMetaType = CreateEmptyWithMetaType(ArrayMetaValue);
 
 	private Array _array;
 
@@ -163,15 +184,35 @@ public sealed partial class DataModelList
 		}
 	}
 
-	public KeyEnumerable Keys => [with(this)];
+	public KeyEnumerable Keys => new(this);
 
-	public ValueEnumerable Values => [with(this)];
+	public ValueEnumerable Values => new(this);
 
-	public KeyValueEnumerable KeyValues => [with(this)];
+	public KeyValueEnumerable KeyValues => new(this);
 
-	public KeyValuePairEnumerable KeyValuePairs => [with(this)];
+	public KeyValuePairEnumerable KeyValuePairs => new(this);
 
-	public EntryEnumerable Entries => [with(this)];
+	public EntryEnumerable Entries => new(this);
+
+	public bool IsArrayMetaType => GetMetadata()?[TypeMetaKey, caseInsensitive: false] == ArrayMetaValue;
+
+	public bool IsObjectMetaType => GetMetadata()?[TypeMetaKey, caseInsensitive: false] == ObjectMetaValue;
+
+	public bool IsArray =>
+		GetMetadata()?[TypeMetaKey, caseInsensitive: false].AsStringOrDefault() switch
+		{
+			ArrayMetaValue  => true,
+			ObjectMetaValue => false,
+			_               => _count > 0 && !HasKeys
+		};
+
+	public bool IsObject =>
+		GetMetadata()?[TypeMetaKey, caseInsensitive: false].AsStringOrDefault() switch
+		{
+			ObjectMetaValue => true,
+			ArrayMetaValue  => false,
+			_               => _count > 0 && HasKeys
+		};
 
 #region Interface ICollection<DataModelValue>
 
@@ -182,17 +223,91 @@ public sealed partial class DataModelList
 
 #endregion
 
+	/// <summary>
+	///     Marks the list as a JSON object in its metadata. The mark is read-only: only <see cref="SetMetaTypeAsArray" /> and
+	///     <see cref="ClearMetaType" /> can change it. Other metadata entries are kept.
+	/// </summary>
+	public void SetMetaTypeAsObject() => SetMetaType(ObjectMetaValue);
+
+	/// <summary>
+	///     Marks the list as a JSON array in its metadata. The mark is read-only: only <see cref="SetMetaTypeAsObject" /> and
+	///     <see cref="ClearMetaType" /> can change it. Other metadata entries are kept.
+	/// </summary>
+	public void SetMetaTypeAsArray() => SetMetaType(ArrayMetaValue);
+
+	/// <summary>
+	///     Removes the JSON object or array mark from the metadata. Other metadata entries are kept; metadata left empty is
+	///     removed.
+	/// </summary>
+	public void ClearMetaType()
+	{
+		EnsureMetadataCanBeSet();
+
+		if (_metadata is not { } metadata || !metadata.TryGet(TypeMetaKey, caseInsensitive: false, out _))
+		{
+			return;
+		}
+
+		metadata = GetWritableMetadata(metadata);
+
+		while (metadata.TryGet(TypeMetaKey, caseInsensitive: false, out var entry))
+		{
+			metadata.RemoveInternal(entry.Index);
+		}
+
+		SetMetadata(metadata.Count > 0 ? metadata : null);
+	}
+
+	private static DataModelList CreateEmptyWithMetaType(string metaType)
+	{
+		var list = new DataModelList();
+		list.SetMetaType(metaType);
+		list.MakeDeepConstant();
+
+		return list;
+	}
+
+	private void SetMetaType(string typeMetaValue)
+	{
+		EnsureMetadataCanBeSet();
+
+		DataModelList metadata;
+
+		if (_metadata is null)
+		{
+			metadata = new DataModelList();
+			metadata.AddInternal(TypeMetaKey, typeMetaValue, DataModelAccess.ReadOnly);
+		}
+		else
+		{
+			metadata = GetWritableMetadata(_metadata);
+			metadata.SetInternal(TypeMetaKey, caseInsensitive: false, typeMetaValue, DataModelAccess.ReadOnly);
+		}
+
+		SetMetadata(metadata);
+	}
+
+	private void EnsureMetadataCanBeSet()
+	{
+		if (!CanSetMetadata())
+		{
+			throw new InvalidOperationException(Resources.Exception_ObjectCanNotBeModified);
+		}
+	}
+
+	private static DataModelList GetWritableMetadata(DataModelList metadata) => metadata.Access == DataModelAccess.Constant ? metadata.CloneAsWritable() : metadata;
+
 	public DataModelList CloneAsWritable() => DeepClone(DataModelAccess.Writable);
 
 	public DataModelList CloneAsReadOnly() => DeepClone(DataModelAccess.ReadOnly);
 
 	public DataModelList AsConstant() => DeepClone(DataModelAccess.Constant);
 
-	public ValueByKeyEnumerable ListValues(string key, bool caseInsensitive) => [with(this, key, caseInsensitive)];
+	public ValueByKeyEnumerable ListValues(string key, bool caseInsensitive) => new(this, key, caseInsensitive);
 
-	public KeyValueByKeyEnumerable ListKeyValues(string key, bool caseInsensitive) => [with(this, key, caseInsensitive)];
+	public KeyValueByKeyEnumerable ListKeyValues(string key, bool caseInsensitive) => new(this, key, caseInsensitive);
 
-	public EntryByKeyEnumerable ListEntries(string key, bool caseInsensitive) => [with(this, key, caseInsensitive)];
+	public EntryByKeyEnumerable ListEntries(string key, bool caseInsensitive) => new(this, key, caseInsensitive);
 
 	public DataModelList? GetMetadata() => _metadata;
 
@@ -216,11 +331,11 @@ public sealed partial class DataModelList
 	{
 		if (TryGet(index, out var entry))
 		{
-			Set(entry.Index, entry.Key, entry.Value, metadata);
+			Set(index, entry.Key, entry.Value, metadata);
 		}
 		else
 		{
-			Set(entry.Index, key: null, DataModelValue.Undefined, metadata);
+			Set(index, key: null, DataModelValue.Undefined, metadata);
 		}
 	}
 
@@ -237,7 +352,7 @@ public sealed partial class DataModelList
 
 		if (index >= _array.Length)
 		{
-			entry = default;
+			entry = new Entry(index);
 
 			return true;
 		}
@@ -268,7 +383,7 @@ public sealed partial class DataModelList
 
 			if (args.Index < args.StoredCount)
 			{
-				entry = new Entry(args.Index, args.Key, args.Value, args.Meta.Access, args.Meta.Metadata);
+				entry = new Entry(args.Index, args.HashKey.Key, args.Value, args.Meta.Access, args.Meta.Metadata);
 
 				return true;
 			}
@@ -317,6 +432,8 @@ public sealed partial class DataModelList
 					   DataModelValue value,
 					   DataModelList? metadata)
 	{
+		Infra.RequiresNonNegative(index);
+
 		CreateArgs(out var args);
 		args.Index = index;
 		args.Value = value;
@@ -444,9 +561,7 @@ public sealed partial class DataModelList
 
 			if (0 <= cursor && cursor < _count)
 			{
-				CreateArgs(out var args);
-				args.Index = cursor;
-				args.Adapter.GetEntryByIndex(ref args, out entry);
+				GetEntry(cursor, out entry);
 
 				return true;
 			}
@@ -465,9 +580,7 @@ public sealed partial class DataModelList
 
 			if (0 <= cursor && cursor < _count)
 			{
-				CreateArgs(out var args);
-				args.Index = cursor;
-				args.Adapter.GetEntryByIndex(ref args, out entry);
+				GetEntry(cursor, out entry);
 
 				return true;
 			}
@@ -476,6 +589,21 @@ public sealed partial class DataModelList
 		entry = default;
 
 		return false;
+	}
+
+	private void GetEntry(int index, out Entry entry)
+	{
+		CreateArgs(out var args);
+
+		if (index < args.StoredCount)
+		{
+			args.Index = index;
+			args.Adapter.GetEntryByIndex(ref args, out entry);
+		}
+		else
+		{
+			entry = new Entry(index);
+		}
 	}
 
 	public event ChangeHandler? Change;
@@ -759,8 +887,29 @@ public sealed partial class DataModelList
 		_array = args.Adapter.EnsureArray(ref args, size);
 	}
 
+	private static bool IsCountAllowed(long count, bool throwOnDeny)
+	{
+		if (count <= MaxCount)
+		{
+			return true;
+		}
+
+		if (throwOnDeny)
+		{
+			// ReSharper disable once NotResolvedInText
+			throw new ArgumentOutOfRangeException(paramName: @"index", Resources.Exception_ListSizeLimitExceeded);
+		}
+
+		return false;
+	}
+
 	private bool AddItem(ref Args args, DataModelAccess requestedAccess, bool throwOnDeny)
 	{
+		if (!IsCountAllowed(_count + 1L, throwOnDeny))
+		{
+			return false;
+		}
+
 		if (CheckAccess(ref args, start: 0, end: 0, requestedAccess, throwOnDeny, out var result))
 		{
 			return result;
@@ -804,12 +953,12 @@ public sealed partial class DataModelList
 			return result;
 		}
 
-		OnChange(ChangeAction.RemoveAt, ref args);
-
 		if (args.Index >= _count)
 		{
 			return false;
 		}
+
+		OnChange(ChangeAction.RemoveAt, ref args);
 
 		_count--;
 		args.StoredCount--;
@@ -830,6 +979,11 @@ public sealed partial class DataModelList
 
 	private bool InsertItem(ref Args args, DataModelAccess requestedAccess, bool throwOnDeny)
 	{
+		if (!IsCountAllowed(Math.Max(args.Index, _count) + 1L, throwOnDeny))
+		{
+			return false;
+		}
+
 		if (CheckAccess(ref args, args.Index, args.StoredCount, requestedAccess, throwOnDeny, out var result))
 		{
 			return result;
@@ -906,6 +1060,11 @@ public sealed partial class DataModelList
 
 	private bool SetItem(ref Args args, DataModelAccess requestedAccess, bool throwOnDeny)
 	{
+		if (!IsCountAllowed(args.Index + 1L, throwOnDeny))
+		{
+			return false;
+		}
+
 		if (CheckAccess(ref args, args.Index, args.Index + 1, requestedAccess, throwOnDeny, out var result))
 		{
 			return result;
@@ -934,6 +1093,11 @@ public sealed partial class DataModelList
 
 	private bool SetLengthItems(int length, DataModelAccess requestedAccess, bool throwOnDeny)
 	{
+		if (!IsCountAllowed(length, throwOnDeny))
+		{
+			return false;
+		}
+
 		CreateArgs(out var args);
 		args.Index = length;
 
@@ -1018,7 +1182,7 @@ public sealed partial class DataModelList
 	{
 		if (targetAccess == DataModelAccess.Constant)
 		{
-			if (_count == 0)
+			if (_count == 0 && _metadata is null)
 			{
 				return Empty;
 			}
@@ -1040,6 +1204,8 @@ public sealed partial class DataModelList
 
 		map[this] = clone;
 
+		clone._metadata = _metadata?.DeepCloneWithMap(targetAccess, ref map);
+
 		if (_count == 0)
 		{
 			return clone;
@@ -1050,7 +1216,6 @@ public sealed partial class DataModelList
 		Args cloneArgs = default;
 		clone._array = args.Adapter.CreateArray(ref cloneArgs, _count);
 		clone._count = _count;
-		clone._metadata = _metadata?.DeepCloneWithMap(targetAccess, ref map);
 
 		for (args.Index = 0; args.Index < args.StoredCount; args.Index++)
 		{

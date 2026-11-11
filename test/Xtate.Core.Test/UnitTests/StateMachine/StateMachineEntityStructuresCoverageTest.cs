@@ -15,8 +15,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using System.Text;
 using System.Globalization;
+using System.Text;
 using Xtate.Ancestor;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Internal;

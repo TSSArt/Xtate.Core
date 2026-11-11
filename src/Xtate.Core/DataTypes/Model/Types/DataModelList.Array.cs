@@ -72,7 +72,17 @@ public partial class DataModelList : IList<DataModelValue>
 			return entry.Value;
 		}
 
-		set => Set(index, key: null, value, metadata: null);
+		set
+		{
+			if (TryGet(index, out var entry))
+			{
+				Set(index, entry.Key, value, entry.Metadata);
+			}
+			else
+			{
+				Set(index, key: null, value, metadata: null);
+			}
+		}
 	}
 
 	public int IndexOf(DataModelValue item) => GetIndex(item);

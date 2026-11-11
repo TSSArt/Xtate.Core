@@ -17,11 +17,11 @@
 
 using System.Reflection;
 using Xtate.DataModel;
+using Xtate.Interpreter;
 using Xtate.Interpreter.DependencyInjection;
+using Xtate.Interpreter.Services;
 using Xtate.IoC;
 using Xtate.ResourceLoaders;
-using Xtate.Interpreter;
-using Xtate.Interpreter.Services;
 using Xtate.StateMachine;
 
 namespace Xtate.Core.Test.UnitTests.Interpreter;
@@ -47,17 +47,10 @@ public class InterpreterModelBuilderEntityMapCoverageTest
 		var builder = await provider.GetRequiredService<InterpreterModelBuilder>();
 		var model = await builder.BuildModel(true);
 		Assert.IsNotNull(model.Root.Script);
-		Assert.AreEqual("embedded script", source.ReceivedContent);
+		Assert.AreEqual(expected: "embedded script", source.ReceivedContent);
 		resources.VerifyNoOtherCalls();
 	}
 
-	private sealed class EmbeddedScriptSource : IExternalScriptExpression, IExternalScriptProvider, IExternalScriptConsumer
-	{
-		public Uri Uri => new("https://example.test/embedded.js");
-		public string Content => "embedded script";
-		public string? ReceivedContent { get; private set; }
-		public void SetContent(string content) => ReceivedContent = content;
-	}
 	[TestMethod]
 	public void EntityMapReturnsStoredEntityAndRejectsNullAndOutOfRangeSlots()
 	{
@@ -71,6 +64,29 @@ public class InterpreterModelBuilderEntityMapCoverageTest
 		Assert.AreSame(stored, actual);
 		Assert.IsFalse(map.TryGetEntityByDocumentId(id: 2, out var outside));
 		Assert.IsNull(outside);
+	}
+
+	private sealed class EmbeddedScriptSource : IExternalScriptExpression, IExternalScriptProvider, IExternalScriptConsumer
+	{
+		public string? ReceivedContent { get; private set; }
+
+	#region Interface IExternalScriptConsumer
+
+		public void SetContent(string content) => ReceivedContent = content;
+
+	#endregion
+
+	#region Interface IExternalScriptExpression
+
+		public Uri Uri => new("https://example.test/embedded.js");
+
+	#endregion
+
+	#region Interface IExternalScriptProvider
+
+		public string Content => "embedded script";
+
+	#endregion
 	}
 
 	private sealed class EntitySource : IEntity;

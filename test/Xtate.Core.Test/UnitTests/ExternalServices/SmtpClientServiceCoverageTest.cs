@@ -61,7 +61,7 @@ public class SmtpClientServiceCoverageTest
 		var result = await ((IExternalService)service).GetResult();
 		var session = await server.Session;
 
-		Assert.IsTrue(result.IsUndefined());
+		Assert.IsTrue(result.IsUndefined);
 		Assert.IsTrue(session.Commands.Any(static command => command.StartsWith(value: "EHLO ", StringComparison.OrdinalIgnoreCase)));
 		Assert.IsTrue(session.Commands.Any(static command => command.StartsWith(value: "AUTH login", StringComparison.OrdinalIgnoreCase)));
 		Assert.AreEqual(expected: "coverage-user", session.UserName);
@@ -90,7 +90,7 @@ public class SmtpClientServiceCoverageTest
 		var result = await ((IExternalService)service).GetResult();
 		var session = await server.Session;
 
-		Assert.IsTrue(result.IsUndefined());
+		Assert.IsTrue(result.IsUndefined);
 		Assert.IsFalse(session.Commands.Any(static command => command.StartsWith(value: "AUTH ", StringComparison.OrdinalIgnoreCase)));
 		Assert.IsFalse(session.Message.Contains(value: "Subject:", StringComparison.Ordinal));
 		StringAssert.Contains(session.Message, substring: "text/plain");

@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Buffers.Binary;
+using System.Globalization;
 using Xtate.DataTypes.Extensions;
 using Xtate.DataTypes.Internal;
 
@@ -215,6 +216,26 @@ public readonly struct DataModelNumber : IConvertible, ISpanFormattable, IEquata
 			_                                                      => throw Infra.Unmatched(Type)
 		};
 
+	public uint ToUInt32() =>
+		Type switch
+		{
+			DataModelNumberType.Int32 or DataModelNumberType.Int64 => Convert.ToUInt32(_int64),
+			DataModelNumberType.Double                             => Convert.ToUInt32(ConvertToDouble(_int64)),
+			DataModelNumberType.Decimal                            => Convert.ToUInt32(ConvertToDecimal(_int64, _int64Ext)),
+			_                                                      => throw Infra.Unmatched(Type)
+		};
+
+	public ulong ToUInt64() =>
+		Type switch
+		{
+			DataModelNumberType.Int32 or DataModelNumberType.Int64 => Convert.ToUInt64(_int64),
+			DataModelNumberType.Double                             => Convert.ToUInt64(ConvertToDouble(_int64)),
+			DataModelNumberType.Decimal                            => Convert.ToUInt64(ConvertToDecimal(_int64, _int64Ext)),
+			_                                                      => throw Infra.Unmatched(Type)
+		};
+
+	public float ToSingle() => (float)ToDouble();
+
 	public double ToDouble() =>
 		Type switch
 		{
@@ -413,9 +434,9 @@ public readonly struct DataModelNumber : IConvertible, ISpanFormattable, IEquata
 		static bool CanCastToDecimal(in DataModelNumber n) => n.Type is DataModelNumberType.Int32 or DataModelNumberType.Int64 or DataModelNumberType.Decimal;
 	}
 
-	public string ToString(string format) => ToString(format, formatProvider: null);
+	public string ToString(string format) => ToString(format, CultureInfo.CurrentCulture);
 
-	public override string ToString() => ToString(format: null, formatProvider: null);
+	public override string ToString() => ToString(format: null, CultureInfo.CurrentCulture);
 
 	public override bool Equals(object? obj) => obj is DataModelNumber other && Equals(other);
 
@@ -433,17 +454,19 @@ public readonly struct DataModelNumber : IConvertible, ISpanFormattable, IEquata
 		static int DoubleHashCode(double val) => val is double.NaN or > 9223372036854775807d or < -9223372036854775808d ? HashCode.Combine(val) : HashCode.Combine((decimal)val);
 	}
 
-	public static bool operator ==(DataModelNumber left, DataModelNumber right) => left.Equals(right);
+	public static bool operator ==(DataModelNumber left, DataModelNumber right) => NumberCompare(left, right) == 0;
 
-	public static bool operator !=(DataModelNumber left, DataModelNumber right) => !(left == right);
+	public static bool operator !=(DataModelNumber left, DataModelNumber right) => NumberCompare(left, right) != 0;
 
-	public static bool operator <(DataModelNumber left, DataModelNumber right) => left.CompareTo(right) < 0;
+	public static bool operator <(DataModelNumber left, DataModelNumber right) => NumberCompare(left, right) < 0;
 
-	public static bool operator <=(DataModelNumber left, DataModelNumber right) => left.CompareTo(right) <= 0;
+	public static bool operator <=(DataModelNumber left, DataModelNumber right) => NumberCompare(left, right) <= 0;
 
-	public static bool operator >(DataModelNumber left, DataModelNumber right) => left.CompareTo(right) > 0;
+	public static bool operator >(DataModelNumber left, DataModelNumber right) => NumberCompare(left, right) > 0;
 
-	public static bool operator >=(DataModelNumber left, DataModelNumber right) => left.CompareTo(right) >= 0;
+	public static bool operator >=(DataModelNumber left, DataModelNumber right) => NumberCompare(left, right) >= 0;
+
+	public bool IsBetween(DataModelNumber min, DataModelNumber max) => NumberCompare(this, min) >= 0 && NumberCompare(this, max) <= 0;
 
 	public object ToObject() =>
 		Type switch

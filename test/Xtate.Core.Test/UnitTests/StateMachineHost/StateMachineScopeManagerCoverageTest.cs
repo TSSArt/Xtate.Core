@@ -56,7 +56,7 @@ public class StateMachineScopeManagerCoverageTest
 		await manager.DisposeAsync();
 		await Assert.ThrowsExactlyAsync<ObjectDisposedException>(async () => await manager.Start(CreateStateMachine(SessionId.FromString("after-dispose")), SecurityContextType.NewStateMachine));
 		completion.SetResult(new DataModelValue("completed"));
-		Assert.AreEqual("completed", (await result.GetResult()).AsString());
+		Assert.AreEqual(expected: "completed", (await result.GetResult()).AsString());
 		await Task.WhenAll(monitor.ForgottenTasks);
 		collection.Verify(value => value.Unregister(session), Times.Once);
 	}

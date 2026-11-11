@@ -37,7 +37,7 @@ public class TaskMonitor : ITaskMonitor
 
 #if NETSTANDARD2_1 || NETCOREAPP3_0_OR_GREATER
 	private static Task AsTask(ValueTask valueTask) => valueTask.AsTask();
-	
+
 	private static Task<TResult> AsTask<TResult>(ValueTask<TResult> valueTask) => valueTask.AsTask();
 
 #else

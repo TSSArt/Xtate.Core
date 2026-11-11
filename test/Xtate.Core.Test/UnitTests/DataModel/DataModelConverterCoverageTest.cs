@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -32,6 +32,16 @@ namespace Xtate.Core.Test.UnitTests.DataModel;
 public class DataModelConverterCoverageTest
 {
 	[TestMethod]
+	[DataRow("{}")]
+	[DataRow("[]")]
+	[DataRow("{\"object\":{},\"array\":[]}")]
+	[DataRow("[{},[]]")]
+	public void JsonRoundTripPreservesEmptyContainerShape(string json)
+	{
+		Assert.AreEqual(json, DataModelConverter.ToJson(DataModelConverter.FromJson(json)));
+	}
+
+	[TestMethod]
 	[DataRow(null)]
 	[DataRow("unrecognized-extension-type")]
 	public void UnrecognizedMetadataTypeFallsBackToTheActualListShape(string? type)
@@ -40,10 +50,10 @@ public class DataModelConverterCoverageTest
 		var obj = new DataModelList { ["key"] = "value" };
 		array.SetMetadata(new DataModelList { ["type"] = type });
 		obj.SetMetadata(new DataModelList { ["type"] = type });
-		Assert.IsTrue(DataModelConverter.IsArray(array));
-		Assert.IsFalse(DataModelConverter.IsObject(array));
-		Assert.IsFalse(DataModelConverter.IsArray(obj));
-		Assert.IsTrue(DataModelConverter.IsObject(obj));
+		Assert.IsFalse(array.IsArrayMetaType);
+		Assert.IsFalse(obj.IsObjectMetaType);
+		Assert.AreEqual(expected: "[\"value\"]", DataModelConverter.ToJson(array));
+		Assert.AreEqual(expected: "{\"key\":\"value\"}", DataModelConverter.ToJson(obj));
 	}
 
 	[TestMethod]
@@ -52,23 +62,27 @@ public class DataModelConverterCoverageTest
 		var empty = new DataModelList();
 		var array = new DataModelList { "value" };
 		var obj = new DataModelList { ["key"] = "value" };
-		var forcedArray = DataModelConverter.CreateAsArray();
+		var forcedArray = new DataModelList();
+		forcedArray.SetMetaTypeAsArray();
 		forcedArray.Add(key: "key", value: "value");
-		var forcedObject = DataModelConverter.CreateAsObject();
+		var forcedObject = new DataModelList();
+		forcedObject.SetMetaTypeAsObject();
 		forcedObject.Add("value");
 
-		Assert.IsFalse(DataModelConverter.IsArray(empty));
-		Assert.IsFalse(DataModelConverter.IsObject(empty));
-		Assert.IsTrue(DataModelConverter.IsArray(array));
-		Assert.IsFalse(DataModelConverter.IsObject(array));
-		Assert.IsFalse(DataModelConverter.IsArray(obj));
-		Assert.IsTrue(DataModelConverter.IsObject(obj));
-		Assert.IsTrue(DataModelConverter.IsArray(forcedArray));
-		Assert.IsFalse(DataModelConverter.IsObject(forcedArray));
-		Assert.IsFalse(DataModelConverter.IsArray(forcedObject));
-		Assert.IsTrue(DataModelConverter.IsObject(forcedObject));
-		Assert.AreEqual(expected: "[]", DataModelConverter.ToJson(DataModelConverter.CreateAsArray()));
-		Assert.AreEqual(expected: "{}", DataModelConverter.ToJson(DataModelConverter.CreateAsObject()));
+		Assert.IsFalse(empty.IsArrayMetaType);
+		Assert.IsFalse(empty.IsObjectMetaType);
+		Assert.IsFalse(array.IsArrayMetaType);
+		Assert.IsFalse(obj.IsObjectMetaType);
+		Assert.IsTrue(forcedArray.IsArrayMetaType);
+		Assert.IsFalse(forcedArray.IsObjectMetaType);
+		Assert.IsFalse(forcedObject.IsArrayMetaType);
+		Assert.IsTrue(forcedObject.IsObjectMetaType);
+		Assert.AreEqual(expected: "{}", DataModelConverter.ToJson(empty));
+		Assert.AreEqual(expected: "[\"value\"]", DataModelConverter.ToJson(array));
+		Assert.AreEqual(expected: "{\"key\":\"value\"}", DataModelConverter.ToJson(obj));
+		Assert.AreEqual(expected: "[\"value\"]", DataModelConverter.ToJson(forcedArray));
+		Assert.AreEqual(expected: "[]", DataModelConverter.ToJson(DataModelList.EmptyArrayMetaType));
+		Assert.AreEqual(expected: "{}", DataModelConverter.ToJson(DataModelList.EmptyObjectMetaType));
 	}
 
 	[TestMethod]
@@ -113,7 +127,8 @@ public class DataModelConverterCoverageTest
 	[TestMethod]
 	public void JsonUndefinedPoliciesAndDateKindsProduceTheirDocumentedShapes()
 	{
-		var array = DataModelConverter.CreateAsArray();
+		var array = new DataModelList();
+		array.SetMetaTypeAsArray();
 		array.Add(DataModelValue.Undefined);
 		array.Add("value");
 
@@ -121,7 +136,8 @@ public class DataModelConverterCoverageTest
 		Assert.AreEqual(expected: "[\"value\"]", DataModelConverter.ToJson(array, DataModelConverter.JsonOptions.UndefinedToSkip));
 		Assert.AreEqual(expected: "[null,\"value\"]", DataModelConverter.ToJson(array, DataModelConverter.JsonOptions.UndefinedToNull));
 
-		var obj = DataModelConverter.CreateAsObject();
+		var obj = new DataModelList();
+		obj.SetMetaTypeAsObject();
 		obj.Add(key: "missing", DataModelValue.Undefined);
 		obj.Add(key: "present", value: "value");
 
@@ -159,7 +175,7 @@ public class DataModelConverterCoverageTest
 		Assert.AreEqual(expected: 42d, fromString["number"].AsNumber().ToDouble());
 		Assert.IsTrue(fromString["flag"].AsBoolean());
 		Assert.AreEqual(DataModelValueType.Null, fromString["null"].Type);
-		Assert.IsTrue(fromString["undefined"].IsUndefined());
+		Assert.IsTrue(fromString["undefined"].IsUndefined);
 
 		var bytes = DataModelConverter.ToXmlUtf8Bytes(value);
 		Assert.AreEqual(expected: "value", DataModelConverter.FromXml(bytes.AsSpan()).AsList()["text"].AsString());
@@ -202,9 +218,9 @@ public class DataModelConverterCoverageTest
 	[TestMethod]
 	public void XmlKeyTypeStringBufferAndSpanHelpersCoverScalarShapes()
 	{
-		Assert.AreEqual("x", XmlConverter.KeyToPrefixOrDefault(string.Empty));
-		Assert.AreEqual("a b", XmlConverter.NsNameToKey(XmlConverter.XPathElementNamespace, "a_x0020_b"));
-		Assert.AreEqual("1.25", XmlConverter.ToString(new DataModelValue(1.25m)));
+		Assert.AreEqual(expected: "x", XmlConverter.KeyToPrefixOrDefault(string.Empty));
+		Assert.AreEqual(expected: "a b", XmlConverter.NsNameToKey(XmlConverter.XPathElementNamespace, localName: "a_x0020_b"));
+		Assert.AreEqual(expected: "1.25", XmlConverter.ToString(new DataModelValue(1.25m)));
 		Assert.AreEqual(expected: "item", XmlConverter.KeyToLocalName(key: null));
 		Assert.AreEqual(expected: "empty", XmlConverter.KeyToLocalName(string.Empty));
 		Assert.AreEqual(expected: "a_x0020_b", XmlConverter.KeyToLocalName("a b"));
@@ -258,9 +274,9 @@ public class DataModelConverterCoverageTest
 	[TestMethod]
 	public async Task EmptyXmlInputReturnsNoValueSynchronouslyAndAsynchronously()
 	{
-		Assert.IsTrue(XmlConverter.FromXml(string.Empty).IsUndefinedOrNull());
+		Assert.IsTrue(XmlConverter.FromXml(string.Empty).IsUndefinedOrNull);
 		using var empty = new MemoryStream();
-		Assert.IsTrue((await XmlConverter.FromXmlStreamAsync(empty)).IsUndefinedOrNull());
+		Assert.IsTrue((await XmlConverter.FromXmlStreamAsync(empty)).IsUndefinedOrNull);
 	}
 
 	[TestMethod]
@@ -272,7 +288,7 @@ public class DataModelConverterCoverageTest
 		Assert.IsTrue(root["b"].AsBoolean());
 		Assert.AreEqual(expected: 1.5d, root["n"].AsNumber().ToDouble());
 		Assert.AreEqual(DataModelValueType.Null, root["z"].Type);
-		Assert.IsTrue(root["u"].IsUndefined());
+		Assert.IsTrue(root["u"].IsUndefined);
 		Assert.AreEqual(string.Empty, root["empty"].AsString());
 
 		using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
@@ -295,7 +311,7 @@ public class DataModelConverterCoverageTest
 		Assert.AreEqual(expected: 1.5d, root["n"].AsNumber().ToDouble());
 		Assert.AreEqual(DataModelValueType.DateTime, root["d"].Type);
 		Assert.AreEqual(DataModelValueType.Null, root["z"].Type);
-		Assert.IsTrue(root["u"].IsUndefined());
+		Assert.IsTrue(root["u"].IsUndefined);
 		Assert.AreEqual(string.Empty, root["empty"].AsString());
 	}
 }

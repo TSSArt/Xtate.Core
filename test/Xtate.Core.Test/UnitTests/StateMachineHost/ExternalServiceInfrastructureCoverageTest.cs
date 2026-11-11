@@ -44,6 +44,7 @@ public class ExternalServiceInfrastructureCoverageTest
 		controller.Verify(value => value.Dispatch(message, CancellationToken.None), Times.Once);
 		deadLetters.VerifyNoOtherCalls();
 	}
+
 	[TestMethod]
 	public async Task GlobalCollectionWaitsForRegisteredControllerDispatchesEventsAndUnregisters()
 	{

@@ -9,11 +9,11 @@
 // 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
 // 
 // You should have received a copy of the GNU Affero General Public License
-// along with this program. If not, see <https://www.gnu.org/licenses/>.
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Threading;
 using MonitoredTask = Xtate.TaskMonitor.Services.TaskMonitor;
@@ -35,6 +35,7 @@ public class TaskObservationRegressionTest
 	public async Task CancelledWaitRetainsUnderlyingFailure(int shape, bool cancelAfterWaitStarts)
 	{
 		using var cancellation = new CancellationTokenSource();
+
 		if (!cancelAfterWaitStarts)
 		{
 			cancellation.Cancel();
@@ -44,17 +45,18 @@ public class TaskObservationRegressionTest
 		var taskSource = new TaskCompletionSource<int>();
 		var monitor = new RecordingMonitor { Logger = null! };
 		var wait = shape switch
-		{
-			0 => monitor.WaitAsync((Task)taskSource.Task, cancellation.Token),
-			1 => monitor.WaitAsync(taskSource.Task, cancellation.Token),
-			2 => monitor.WaitAsync(source.ValueTask, cancellation.Token).AsTask(),
-			_ => monitor.WaitAsync(source.GenericValueTask, cancellation.Token).AsTask()
-		};
+				   {
+					   0 => monitor.WaitAsync((Task)taskSource.Task, cancellation.Token),
+					   1 => monitor.WaitAsync(taskSource.Task, cancellation.Token),
+					   2 => monitor.WaitAsync(source.ValueTask, cancellation.Token).AsTask(),
+					   _ => monitor.WaitAsync(source.GenericValueTask, cancellation.Token).AsTask()
+				   };
 		cancellation.Cancel();
 		var cancelled = await Assert.ThrowsExactlyAsync<TaskCanceledException>(async () => await wait);
 		Assert.AreEqual(cancellation.Token, cancelled.CancellationToken);
 
 		var failure = new InvalidOperationException("late operation failure");
+
 		if (shape < 2)
 		{
 			taskSource.SetException(failure);
@@ -62,13 +64,13 @@ public class TaskObservationRegressionTest
 		else
 		{
 			source.SetException(failure);
-			Assert.AreEqual(1, source.Consumptions);
-			Assert.AreEqual(1, source.Registrations);
+			Assert.AreEqual(expected: 1, source.Consumptions);
+			Assert.AreEqual(expected: 1, source.Registrations);
 		}
 
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 		Assert.AreSame(failure, await monitor.Reported.Task.WaitAsync(timeout.Token));
-		Assert.AreEqual(1, monitor.ReportCount);
+		Assert.AreEqual(expected: 1, monitor.ReportCount);
 	}
 
 	[TestMethod]
@@ -83,6 +85,7 @@ public class TaskObservationRegressionTest
 		var failure = new InvalidOperationException("completion raced cancelled wait");
 		var transitionCount = 0;
 		var monitor = new RecordingMonitor { Logger = null! };
+
 		// ExecutionContext restoration runs this hook before the cancelled await resumes.
 		// This makes the original complete between cancellation winning and observer selection.
 		var gate = new AsyncLocal<Action?>(args =>
@@ -95,22 +98,23 @@ public class TaskObservationRegressionTest
 				   {
 					   Value = () =>
 							   {
-								   if (Interlocked.Exchange(ref transitionCount, 1) == 0)
+								   if (Interlocked.Exchange(ref transitionCount, value: 1) == 0)
 								   {
 									   original.TrySetException(failure);
 								   }
 							   }
 				   };
 		Task wait;
+
 		try
 		{
 			wait = shape switch
-			{
-				0 => monitor.WaitAsync((Task)original.Task, cancellation.Token),
-				1 => monitor.WaitAsync(original.Task, cancellation.Token),
-				2 => monitor.WaitAsync(new ValueTask(original.Task), cancellation.Token).AsTask(),
-				_ => monitor.WaitAsync(new ValueTask<int>(original.Task), cancellation.Token).AsTask()
-			};
+				   {
+					   0 => monitor.WaitAsync((Task)original.Task, cancellation.Token),
+					   1 => monitor.WaitAsync(original.Task, cancellation.Token),
+					   2 => monitor.WaitAsync(new ValueTask(original.Task), cancellation.Token).AsTask(),
+					   _ => monitor.WaitAsync(new ValueTask<int>(original.Task), cancellation.Token).AsTask()
+				   };
 		}
 		finally
 		{
@@ -120,11 +124,11 @@ public class TaskObservationRegressionTest
 		cancellation.Cancel();
 		var actual = await Assert.ThrowsExactlyAsync<TaskCanceledException>(async () => await wait);
 		Assert.AreEqual(cancellation.Token, actual.CancellationToken);
-		Assert.AreEqual(1, transitionCount);
+		Assert.AreEqual(expected: 1, transitionCount);
 		Assert.IsTrue(original.Task.IsFaulted);
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 		Assert.AreSame(failure, await monitor.Reported.Task.WaitAsync(timeout.Token));
-		Assert.AreEqual(1, monitor.ReportCount);
+		Assert.AreEqual(expected: 1, monitor.ReportCount);
 	}
 
 	[TestMethod]
@@ -147,25 +151,28 @@ public class TaskObservationRegressionTest
 	public async Task CancelledWaitConsumesLateSuccessOrCancellation(int shape, bool underlyingCancellation, bool cancelAfterWaitStarts)
 	{
 		using var callerCancellation = new CancellationTokenSource();
+
 		if (!cancelAfterWaitStarts)
 		{
 			callerCancellation.Cancel();
 		}
+
 		using var operationCancellation = new CancellationTokenSource();
 		operationCancellation.Cancel();
 		var taskSource = new TaskCompletionSource<int>();
 		var valueSource = new TrackingValueTaskSource<int>();
 		var monitor = new RecordingMonitor { Logger = null! };
 		var wait = shape switch
-		{
-			0 => monitor.WaitAsync((Task)taskSource.Task, callerCancellation.Token),
-			1 => monitor.WaitAsync(taskSource.Task, callerCancellation.Token),
-			2 => monitor.WaitAsync(valueSource.ValueTask, callerCancellation.Token).AsTask(),
-			_ => monitor.WaitAsync(valueSource.GenericValueTask, callerCancellation.Token).AsTask()
-		};
+				   {
+					   0 => monitor.WaitAsync((Task)taskSource.Task, callerCancellation.Token),
+					   1 => monitor.WaitAsync(taskSource.Task, callerCancellation.Token),
+					   2 => monitor.WaitAsync(valueSource.ValueTask, callerCancellation.Token).AsTask(),
+					   _ => monitor.WaitAsync(valueSource.GenericValueTask, callerCancellation.Token).AsTask()
+				   };
 		callerCancellation.Cancel();
 		var cancelled = await Assert.ThrowsExactlyAsync<TaskCanceledException>(async () => await wait);
 		Assert.AreEqual(callerCancellation.Token, cancelled.CancellationToken);
+
 		if (shape < 2)
 		{
 			if (underlyingCancellation)
@@ -188,7 +195,7 @@ public class TaskObservationRegressionTest
 				valueSource.SetResult(42);
 			}
 
-			Assert.AreEqual(1, valueSource.Consumptions);
+			Assert.AreEqual(expected: 1, valueSource.Consumptions);
 		}
 
 		if (underlyingCancellation)
@@ -196,11 +203,11 @@ public class TaskObservationRegressionTest
 			using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 			var reported = await monitor.Reported.Task.WaitAsync(timeout.Token);
 			Assert.AreEqual(operationCancellation.Token, ((OperationCanceledException)reported).CancellationToken);
-			Assert.AreEqual(1, monitor.ReportCount);
+			Assert.AreEqual(expected: 1, monitor.ReportCount);
 		}
 		else
 		{
-			Assert.AreEqual(0, monitor.ReportCount);
+			Assert.AreEqual(expected: 0, monitor.ReportCount);
 		}
 	}
 
@@ -214,11 +221,11 @@ public class TaskObservationRegressionTest
 		var monitor = new RecordingMonitor { Logger = null!, Report = _ => report.ValueTask };
 		var wait = monitor.WaitAsync(operation.Task, cancellation.Token);
 		operation.SetException(new InvalidOperationException("late failure"));
-		Assert.AreEqual(1, report.Registrations);
-		Assert.AreEqual(0, report.Consumptions);
+		Assert.AreEqual(expected: 1, report.Registrations);
+		Assert.AreEqual(expected: 0, report.Consumptions);
 		await Assert.ThrowsExactlyAsync<TaskCanceledException>(async () => await wait);
 		report.SetResult(0);
-		Assert.AreEqual(1, report.Consumptions);
+		Assert.AreEqual(expected: 1, report.Consumptions);
 	}
 
 	[TestMethod]
@@ -234,12 +241,14 @@ public class TaskObservationRegressionTest
 	{
 		var source = new TrackingValueTaskSource<int>();
 		Exception failure = cancelled ? new OperationCanceledException() : new InvalidOperationException("source fault");
+
 		if (!pending)
 		{
 			source.SetException(failure);
 		}
 
 		var monitor = new RecordingMonitor { Logger = null! };
+
 		void Forget()
 		{
 			if (generic)
@@ -257,16 +266,16 @@ public class TaskObservationRegressionTest
 			Forget();
 			source.SetException(failure);
 			Assert.AreSame(failure, monitor.Reported.Task.GetAwaiter().GetResult());
-			Assert.AreEqual(1, monitor.ReportCount);
+			Assert.AreEqual(expected: 1, monitor.ReportCount);
 		}
 		else
 		{
 			var actual = Assert.Throws<Exception>(Forget);
 			Assert.AreSame(failure, actual);
-			Assert.AreEqual(0, monitor.ReportCount);
+			Assert.AreEqual(expected: 0, monitor.ReportCount);
 		}
 
-		Assert.AreEqual(1, source.Consumptions);
+		Assert.AreEqual(expected: 1, source.Consumptions);
 	}
 
 	[TestMethod]
@@ -277,12 +286,14 @@ public class TaskObservationRegressionTest
 	public void ForgetConsumesSuccessfulSourceExactlyOnce(bool generic, bool pending)
 	{
 		var source = new TrackingValueTaskSource<int>();
+
 		if (!pending)
 		{
 			source.SetResult(42);
 		}
 
 		var monitor = new RecordingMonitor { Logger = null! };
+
 		if (generic)
 		{
 			monitor.Forget(source.GenericValueTask);
@@ -297,8 +308,8 @@ public class TaskObservationRegressionTest
 			source.SetResult(42);
 		}
 
-		Assert.AreEqual(1, source.Consumptions);
-		Assert.AreEqual(0, monitor.ReportCount);
+		Assert.AreEqual(expected: 1, source.Consumptions);
+		Assert.AreEqual(expected: 0, monitor.ReportCount);
 	}
 
 	[TestMethod]
@@ -317,18 +328,22 @@ public class TaskObservationRegressionTest
 	public void ParameterlessForgetConsumesValueTaskSourceExactlyOnce(bool generic, bool pending, int outcome)
 	{
 		var source = new TrackingValueTaskSource<int>();
+
 		void Complete()
 		{
 			switch (outcome)
 			{
 				case 0:
 					source.SetResult(42);
+
 					break;
 				case 1:
 					source.SetException(new InvalidOperationException("forgotten operation"));
+
 					break;
 				default:
 					source.SetException(new OperationCanceledException());
+
 					break;
 			}
 		}
@@ -349,11 +364,11 @@ public class TaskObservationRegressionTest
 
 		if (pending)
 		{
-			Assert.AreEqual(0, source.Consumptions);
+			Assert.AreEqual(expected: 0, source.Consumptions);
 			Complete();
 		}
 
-		Assert.AreEqual(1, source.Consumptions);
+		Assert.AreEqual(expected: 1, source.Consumptions);
 		Assert.AreEqual(pending ? 1 : 0, source.Registrations);
 	}
 
@@ -369,6 +384,7 @@ public class TaskObservationRegressionTest
 	public async Task LazyCancellationConsumesLateFactoryOutcome(bool withMonitor, bool initiallyCancelled, bool success)
 	{
 		using var cancellation = new CancellationTokenSource();
+
 		if (initiallyCancelled)
 		{
 			cancellation.Cancel();
@@ -377,19 +393,21 @@ public class TaskObservationRegressionTest
 		var monitor = new RecordingMonitor { Logger = null! };
 		var source = new TrackingValueTaskSource<int>();
 		var factoryCalls = 0;
-		var lazy = new LazyTask<int>(() =>
-		{
-			factoryCalls++;
+		var lazy = new LazyTask<int>(
+			() =>
+			{
+				factoryCalls++;
 
-			return source.GenericValueTask;
-		}, withMonitor ? monitor : null, cancellation.Token);
+				return source.GenericValueTask;
+			}, withMonitor ? monitor : null, cancellation.Token);
 		var result = lazy.Task;
 		Assert.AreSame(result, lazy.Task);
-		Assert.AreEqual(1, factoryCalls);
+		Assert.AreEqual(expected: 1, factoryCalls);
 		cancellation.Cancel();
 		var cancelled = await Assert.ThrowsExactlyAsync<TaskCanceledException>(async () => await result);
 		Assert.AreEqual(cancellation.Token, cancelled.CancellationToken);
 		var failure = new InvalidOperationException("late factory failure");
+
 		if (success)
 		{
 			source.SetResult(42);
@@ -399,17 +417,18 @@ public class TaskObservationRegressionTest
 			source.SetException(failure);
 		}
 
-		Assert.AreEqual(1, source.Consumptions);
+		Assert.AreEqual(expected: 1, source.Consumptions);
 		Assert.IsTrue(result.IsCanceled);
+
 		if (withMonitor && !success)
 		{
 			using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 			Assert.AreSame(failure, await monitor.Reported.Task.WaitAsync(timeout.Token));
-			Assert.AreEqual(1, monitor.ReportCount);
+			Assert.AreEqual(expected: 1, monitor.ReportCount);
 		}
 		else
 		{
-			Assert.AreEqual(0, monitor.ReportCount);
+			Assert.AreEqual(expected: 0, monitor.ReportCount);
 		}
 	}
 

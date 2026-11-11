@@ -78,9 +78,9 @@ public class StateMachineDestroyOnIdleCoverageTest
 	}
 
 	private static StateMachineDestroyOnIdle CreateService(TimeSpan timeout,
-														  IStateMachineInterpreter interpreter,
-														  ILogger<StateMachineDestroyOnIdle> logger,
-														  ITaskMonitor? taskMonitor = null) =>
+														   IStateMachineInterpreter interpreter,
+														   ILogger<StateMachineDestroyOnIdle> logger,
+														   ITaskMonitor? taskMonitor = null) =>
 		new()
 		{
 			Logger = logger,
@@ -133,8 +133,6 @@ public class StateMachineDestroyOnIdleCoverageTest
 		Assert.AreSame(failure, loggedException);
 	}
 
-	private sealed record DestroyOnIdleTimeout(TimeSpan IdleTimeout) : IDestroyOnIdleTimeout;
-
 	[TestMethod]
 	[DataRow(false)]
 	[DataRow(true)]
@@ -152,14 +150,17 @@ public class StateMachineDestroyOnIdleCoverageTest
 		var service = CreateService(TimeSpan.Zero, interpreter.Object, logger.Object, monitor);
 		var tracker = await service.Factory();
 		Assert.IsNotNull(tracker);
+
 		try
 		{
 			using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 			await tracker.OnChanged(StateMachineInterpreterState.Waiting);
 			await logging.Registered.Task.WaitAsync(timeout.Token);
+
 			// Disposal must finish while the logging provider is still pending.
 			await ((IAsyncDisposable)tracker).DisposeAsync().AsTask().WaitAsync(timeout.Token);
-			Assert.AreEqual(0, logging.Consumptions);
+			Assert.AreEqual(expected: 0, logging.Consumptions);
+
 			if (loggingFails)
 			{
 				logging.SetException(reportingFailure);
@@ -171,7 +172,7 @@ public class StateMachineDestroyOnIdleCoverageTest
 				monitorLogger.VerifyNoOtherCalls();
 			}
 
-			Assert.AreEqual(1, logging.Consumptions);
+			Assert.AreEqual(expected: 1, logging.Consumptions);
 			logger.Verify(item => item.Write<Exception>(Level.Error, 1, It.IsAny<string>(), failure), Times.Once);
 		}
 		finally
@@ -179,6 +180,8 @@ public class StateMachineDestroyOnIdleCoverageTest
 			await ((IAsyncDisposable)tracker).DisposeAsync();
 		}
 	}
+
+	private sealed record DestroyOnIdleTimeout(TimeSpan IdleTimeout) : IDestroyOnIdleTimeout;
 
 	private sealed class InvocationCounter
 	{

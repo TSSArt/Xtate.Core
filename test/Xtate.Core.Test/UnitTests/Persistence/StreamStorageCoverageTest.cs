@@ -34,7 +34,7 @@ public class StreamStorageCoverageTest
 	public async Task ShrinkLeavesAnAlreadyCompactCheckpointUnchanged(int level)
 	{
 		using var stream = new MemoryStream();
-		await using var storage = CreateStorage(stream, false);
+		await using var storage = CreateStorage(stream, disposeStream: false);
 		await storage.InitializeAsync();
 		storage.Set([1], [10]);
 		await storage.CheckPoint(level);
@@ -48,10 +48,11 @@ public class StreamStorageCoverageTest
 	public async Task TruncatedKeyInsideACheckpointIsReportedAsPersistenceCorruption()
 	{
 		using var stream = new MemoryStream(new byte[] { 1, 1, 2 });
-		await using var storage = CreateStorage(stream, false);
+		await using var storage = CreateStorage(stream, disposeStream: false);
 		var error = await Assert.ThrowsExactlyAsync<PersistenceException>(async () => await storage.InitializeAsync());
 		Assert.IsInstanceOfType<ArgumentOutOfRangeException>(error.InnerException);
 	}
+
 	[TestMethod]
 	public void ConstructorRequiresNonNullReadableWritableSeekableStream()
 	{

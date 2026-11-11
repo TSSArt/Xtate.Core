@@ -42,6 +42,7 @@ public class LazyTaskCoverageTest
 		var canceled = await Assert.ThrowsAsync<OperationCanceledException>(async () => await result);
 		Assert.AreEqual(cancellation.Token, canceled.CancellationToken);
 		Assert.IsNotNull(observed);
+
 		if (factoryFaults)
 		{
 			var failure = new InvalidOperationException("late factory failure");

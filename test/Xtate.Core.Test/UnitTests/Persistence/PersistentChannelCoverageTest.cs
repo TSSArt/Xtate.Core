@@ -46,6 +46,7 @@ public class PersistentChannelCoverageTest
 		storage.BlockNextCheckpoint();
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 		var firstWait = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
+
 		try
 		{
 			await storage.CheckpointEntered.Task.WaitAsync(timeout.Token);
@@ -57,9 +58,11 @@ public class PersistentChannelCoverageTest
 		{
 			storage.CheckpointRelease.TrySetResult();
 		}
+
 		Assert.IsTrue(await firstWait);
 		var items = new[] { await channel.Reader.ReadAsync(timeout.Token), await channel.Reader.ReadAsync(timeout.Token) };
-		Assert.AreEqual(0, channel.Reader.Count);
+		Assert.AreEqual(expected: 0, channel.Reader.Count);
+
 		return items;
 	}
 
@@ -70,7 +73,7 @@ public class PersistentChannelCoverageTest
 		var channel = CreateChannel(storage);
 		Assert.IsTrue(channel.Reader.CanCount);
 		Assert.IsFalse(channel.Writer.TryWrite("unused"));
-		Assert.AreEqual(0, channel.Reader.Count);
+		Assert.AreEqual(expected: 0, channel.Reader.Count);
 		Assert.IsTrue(channel.Writer.TryComplete());
 		Assert.ThrowsExactly<ChannelClosedException>(() => channel.Writer.TryWrite("closed"));
 		Assert.IsFalse(channel.Reader.TryPeek(out _));
@@ -222,8 +225,8 @@ public class PersistentChannelCoverageTest
 		storage.NextCheckpointException = expected;
 		var actual = await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await channel.Reader.ReadAsync());
 		Assert.AreSame(expected, actual);
-		Assert.AreEqual(1, channel.Reader.Count);
-		Assert.AreEqual("preserved", await CreateChannel(storage).Reader.ReadAsync());
+		Assert.AreEqual(expected: 1, channel.Reader.Count);
+		Assert.AreEqual(expected: "preserved", await CreateChannel(storage).Reader.ReadAsync());
 	}
 
 	[TestMethod]
@@ -231,7 +234,7 @@ public class PersistentChannelCoverageTest
 	{
 		await using var storage = new TestTransactionalStorage();
 		var channel = CreateChannel(storage);
-		var expected = Enumerable.Range(0, 100).Select(static i => $"item{i}").ToArray();
+		var expected = Enumerable.Range(start: 0, count: 100).Select(static i => $"item{i}").ToArray();
 
 		foreach (var item in expected)
 		{
@@ -241,6 +244,7 @@ public class PersistentChannelCoverageTest
 		Assert.AreEqual(expected.Length, channel.Reader.Count);
 
 		var actual = new List<string>();
+
 		while (channel.Reader.Count > 0)
 		{
 			actual.Add(await channel.Reader.ReadAsync());
@@ -257,10 +261,10 @@ public class PersistentChannelCoverageTest
 
 		Assert.IsFalse(channel.Reader.TryRead(out var item));
 		Assert.IsNull(item);
-		Assert.AreEqual(0, channel.Reader.Count);
+		Assert.AreEqual(expected: 0, channel.Reader.Count);
 
 		await channel.Writer.WriteAsync("after");
-		Assert.AreEqual("after", await channel.Reader.ReadAsync());
+		Assert.AreEqual(expected: "after", await channel.Reader.ReadAsync());
 	}
 
 	[TestMethod]
@@ -273,10 +277,10 @@ public class PersistentChannelCoverageTest
 		var read = channel.Reader.ReadAsync(timeout.Token).AsTask();
 		Assert.IsFalse(read.IsCompleted);
 
-		await channel.Writer.WriteAsync("later", timeout.Token);
+		await channel.Writer.WriteAsync(item: "later", timeout.Token);
 
-		Assert.AreEqual("later", await read);
-		Assert.AreEqual(0, channel.Reader.Count);
+		Assert.AreEqual(expected: "later", await read);
+		Assert.AreEqual(expected: 0, channel.Reader.Count);
 	}
 
 	[TestMethod]
@@ -287,12 +291,12 @@ public class PersistentChannelCoverageTest
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
 		var read = channel.Reader.ReadAsync(timeout.Token).AsTask();
-		await Task.Delay(50, timeout.Token);
-		await channel.Writer.WriteAsync("direct", timeout.Token);
+		await Task.Delay(millisecondsDelay: 50, timeout.Token);
+		await channel.Writer.WriteAsync(item: "direct", timeout.Token);
 
-		Assert.AreEqual("direct", await read);
-		Assert.AreEqual(0, channel.Reader.Count);
-		Assert.AreEqual(0, CreateChannel(storage).Reader.Count);
+		Assert.AreEqual(expected: "direct", await read);
+		Assert.AreEqual(expected: 0, channel.Reader.Count);
+		Assert.AreEqual(expected: 0, CreateChannel(storage).Reader.Count);
 	}
 
 	[TestMethod]
@@ -307,7 +311,7 @@ public class PersistentChannelCoverageTest
 		await channel.Reader.Completion.WaitAsync(timeout.Token);
 		Assert.IsFalse(await channel.Reader.WaitToReadAsync(timeout.Token));
 		Assert.IsFalse(channel.Reader.TryRead(out _));
-		await Assert.ThrowsExactlyAsync<ChannelClosedException>(async () => await channel.Writer.WriteAsync("closed", timeout.Token));
+		await Assert.ThrowsExactlyAsync<ChannelClosedException>(async () => await channel.Writer.WriteAsync(item: "closed", timeout.Token));
 	}
 
 	[TestMethod]
@@ -318,7 +322,7 @@ public class PersistentChannelCoverageTest
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
 		var waiting = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
-		await Task.Delay(50, timeout.Token);
+		await Task.Delay(millisecondsDelay: 50, timeout.Token);
 		Assert.IsFalse(waiting.IsCompleted);
 
 		Assert.IsTrue(channel.Writer.TryComplete());
@@ -336,7 +340,7 @@ public class PersistentChannelCoverageTest
 		var failure = new InvalidOperationException("faulted");
 
 		var waiting = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
-		await Task.Delay(50, timeout.Token);
+		await Task.Delay(millisecondsDelay: 50, timeout.Token);
 
 		Assert.IsTrue(channel.Writer.TryComplete(failure));
 
@@ -351,13 +355,13 @@ public class PersistentChannelCoverageTest
 		var channel = CreateChannel(storage);
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
-		await channel.Writer.WriteAsync("one", timeout.Token);
-		await channel.Writer.WriteAsync("two", timeout.Token);
+		await channel.Writer.WriteAsync(item: "one", timeout.Token);
+		await channel.Writer.WriteAsync(item: "two", timeout.Token);
 		Assert.IsTrue(channel.Writer.TryComplete());
 
 		Assert.IsTrue(await channel.Reader.WaitToReadAsync(timeout.Token));
-		Assert.AreEqual("one", await channel.Reader.ReadAsync(timeout.Token));
-		Assert.AreEqual("two", await channel.Reader.ReadAsync(timeout.Token));
+		Assert.AreEqual(expected: "one", await channel.Reader.ReadAsync(timeout.Token));
+		Assert.AreEqual(expected: "two", await channel.Reader.ReadAsync(timeout.Token));
 		Assert.IsFalse(await channel.Reader.WaitToReadAsync(timeout.Token));
 		await channel.Reader.Completion.WaitAsync(timeout.Token);
 	}
@@ -373,18 +377,19 @@ public class PersistentChannelCoverageTest
 			await channel.Writer.WriteAsync($"item{i}");
 		}
 
-		Assert.AreEqual("item0", await channel.Reader.ReadAsync());
-		Assert.AreEqual("item1", await channel.Reader.ReadAsync());
+		Assert.AreEqual(expected: "item0", await channel.Reader.ReadAsync());
+		Assert.AreEqual(expected: "item1", await channel.Reader.ReadAsync());
 
 		channel = CreateChannel(storage);
-		Assert.AreEqual(3, channel.Reader.Count);
+		Assert.AreEqual(expected: 3, channel.Reader.Count);
 		await channel.Writer.WriteAsync("item5");
-		Assert.AreEqual("item2", await channel.Reader.ReadAsync());
+		Assert.AreEqual(expected: "item2", await channel.Reader.ReadAsync());
 
 		channel = CreateChannel(storage);
-		Assert.AreEqual(3, channel.Reader.Count);
+		Assert.AreEqual(expected: 3, channel.Reader.Count);
 
 		var rest = new List<string>();
+
 		while (channel.Reader.Count > 0)
 		{
 			rest.Add(await channel.Reader.ReadAsync());
@@ -402,24 +407,29 @@ public class PersistentChannelCoverageTest
 		const int writers = 4;
 		const int perWriter = 50;
 
-		var reader = Task.Run(async () =>
-							  {
-								  var received = new List<string>();
-								  while (received.Count < writers * perWriter)
+		var reader = Task.Run(
+			async () =>
+			{
+				var received = new List<string>();
+
+				while (received.Count < writers * perWriter)
+				{
+					received.Add(await channel.Reader.ReadAsync(timeout.Token));
+				}
+
+				return received;
+			}, timeout.Token);
+
+		await Task.WhenAll(
+			Enumerable.Range(start: 0, writers)
+					  .Select(w => Task.Run(
+								  async () =>
 								  {
-									  received.Add(await channel.Reader.ReadAsync(timeout.Token));
-								  }
-
-								  return received;
-							  }, timeout.Token);
-
-		await Task.WhenAll(Enumerable.Range(0, writers).Select(w => Task.Run(async () =>
-																			 {
-																				 for (var i = 0; i < perWriter; i++)
-																				 {
-																					 await channel.Writer.WriteAsync($"{w}:{i}", timeout.Token);
-																				 }
-																			 }, timeout.Token)));
+									  for (var i = 0; i < perWriter; i++)
+									  {
+										  await channel.Writer.WriteAsync($"{w}:{i}", timeout.Token);
+									  }
+								  }, timeout.Token)));
 
 		var received = await reader;
 
@@ -430,10 +440,10 @@ public class PersistentChannelCoverageTest
 		{
 			var prefix = $"{w}:";
 			var order = received.Where(s => s.StartsWith(prefix, StringComparison.Ordinal)).Select(s => int.Parse(s.Substring(prefix.Length))).ToArray();
-			CollectionAssert.AreEqual(Enumerable.Range(0, perWriter).ToArray(), order);
+			CollectionAssert.AreEqual(Enumerable.Range(start: 0, perWriter).ToArray(), order);
 		}
 
-		Assert.AreEqual(0, channel.Reader.Count);
+		Assert.AreEqual(expected: 0, channel.Reader.Count);
 	}
 
 	[TestMethod]
@@ -444,19 +454,23 @@ public class PersistentChannelCoverageTest
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 		const int total = 200;
 
-		var readers = Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
-																  {
-																	  var received = new List<string>();
-																	  while (await channel.Reader.WaitToReadAsync(timeout.Token))
-																	  {
-																		  if (channel.Reader.TryRead(out var item))
-																		  {
-																			  received.Add(item);
-																		  }
-																	  }
+		var readers = Enumerable.Range(start: 0, count: 4)
+								.Select(_ => Task.Run(
+											async () =>
+											{
+												var received = new List<string>();
 
-																	  return received;
-																  }, timeout.Token)).ToArray();
+												while (await channel.Reader.WaitToReadAsync(timeout.Token))
+												{
+													if (channel.Reader.TryRead(out var item))
+													{
+														received.Add(item);
+													}
+												}
+
+												return received;
+											}, timeout.Token))
+								.ToArray();
 
 		for (var i = 0; i < total; i++)
 		{
@@ -484,13 +498,14 @@ public class PersistentChannelCoverageTest
 
 		var first = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
 		var directWrite = Task.CompletedTask;
+
 		try
 		{
 			await storage.CheckpointEntered.Task.WaitAsync(timeout.Token);
 			_ = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
 			_ = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
-			await Task.Delay(50, timeout.Token);
-			directWrite = channel.Writer.WriteAsync("direct", timeout.Token).AsTask();
+			await Task.Delay(millisecondsDelay: 50, timeout.Token);
+			directWrite = channel.Writer.WriteAsync(item: "direct", timeout.Token).AsTask();
 		}
 		finally
 		{
@@ -535,8 +550,6 @@ public class PersistentChannelCoverageTest
 		public TaskCompletionSource CheckpointEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 		public TaskCompletionSource CheckpointRelease { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-		public void BlockNextCheckpoint() => _blockCheckpoint = true;
 
 		public Exception? NextCheckpointException { private get; set; }
 
@@ -591,5 +604,7 @@ public class PersistentChannelCoverageTest
 		public ValueTask Shrink() => ValueTask.CompletedTask;
 
 	#endregion
+
+		public void BlockNextCheckpoint() => _blockCheckpoint = true;
 	}
 }

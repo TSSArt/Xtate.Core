@@ -87,10 +87,12 @@ public class XIncludeReaderCoverageTest
 	{
 		using var reader = CreateReader(new StandardResolver(resource), useAsync);
 		var values = new List<string>();
+
 		while (useAsync ? await reader.ReadAsync() : reader.Read())
 		{
 			if (reader.NodeType == XmlNodeType.Text) values.Add(reader.Value);
 		}
+
 		CollectionAssert.AreEqual(new[] { useAsync ? "included" : "plain" }, values);
 	}
 
@@ -103,63 +105,41 @@ public class XIncludeReaderCoverageTest
 	[DataRow("resolve", true)]
 	public async Task ResolverFailuresAreWrappedAsXIncludeExceptions(string failure, bool useAsync)
 	{
-		using var reader = CreateReader(new StandardResolver(false, failure), useAsync);
+		using var reader = CreateReader(new StandardResolver(resource: false, failure), useAsync);
 		await Assert.ThrowsExactlyAsync<XIncludeException>(async () =>
-		{
-			while (useAsync ? await reader.ReadAsync() : reader.Read()) { }
-		});
+														   {
+															   while (useAsync ? await reader.ReadAsync() : reader.Read()) { }
+														   });
 	}
 
 	[TestMethod]
 	public async Task AsyncXmlAsTextPreservesMarkupAndIgnoresNamespacedExtensionAttributes()
 	{
 		const string include = "<xi:include xmlns:p='urn:extension' p:ignored='value' href='included.xml' parse='text'/>";
-		using var reader = CreateReader(new MemoryResolver(), true, includeOverride: include);
+		using var reader = CreateReader(new MemoryResolver(), useAsync: true, includeOverride: include);
 		var values = new List<string>();
+
 		while (await reader.ReadAsync())
 		{
 			if (reader.NodeType == XmlNodeType.Text) values.Add(reader.Value);
 		}
-		StringAssert.Contains(string.Concat(values), "<included>xml text</included>");
+
+		StringAssert.Contains(string.Concat(values), substring: "<included>xml text</included>");
 	}
 
 	[TestMethod]
 	public void NamespacedIncludeExtensionAttributesDoNotAffectTextLoading()
 	{
 		const string include = "<xi:include xmlns:p='urn:extension' p:ignored='value' href='text.txt' parse='text'/>";
-		using var reader = CreateReader(new MemoryResolver(), false, includeOverride: include);
+		using var reader = CreateReader(new MemoryResolver(), useAsync: false, includeOverride: include);
 		var values = new List<string>();
+
 		while (reader.Read())
 		{
 			if (reader.NodeType == XmlNodeType.Text) values.Add(reader.Value);
 		}
-		Assert.AreEqual("plain text", string.Concat(values));
-	}
 
-	private sealed class StandardResolver(bool resource, string? failure = null) : XmlResolver
-	{
-		public override ICredentials? Credentials { set { } }
-
-		public override bool SupportsType(Uri absoluteUri, Type? type) => resource;
-
-		public override Uri ResolveUri(Uri? baseUri, string? relativeUri) => failure switch
-		{
-			"uri" => throw new UriFormatException("invalid URI"),
-			"resolve" => throw new InvalidOperationException("cannot resolve"),
-			_ => base.ResolveUri(baseUri, relativeUri)
-		};
-
-		public override object? GetEntity(Uri absoluteUri, string? role, Type? ofObjectToReturn)
-		{
-			if (failure == "null") return null;
-			if (failure == "load") throw new IOException("load failed");
-			var xml = absoluteUri.AbsolutePath.EndsWith("included.xml", StringComparison.Ordinal);
-			var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml ? "<included>included</included>" : "plain"));
-			return resource ? new Resource(stream, new ContentType(xml ? "application/xml" : "text/plain")) : stream;
-		}
-
-		public override Task<object> GetEntityAsync(Uri absoluteUri, string? role, Type? ofObjectToReturn) =>
-			Task.FromResult(GetEntity(absoluteUri, role, ofObjectToReturn)!);
+		Assert.AreEqual(expected: "plain text", string.Concat(values));
 	}
 
 	private static XIncludeReader CreateReader(XmlResolver resolver,
@@ -183,6 +163,35 @@ public class XIncludeReaderCoverageTest
 				   XmlResolver = resolver,
 				   XIncludeOptions = new IncludeOptions()
 			   };
+	}
+
+	private sealed class StandardResolver(bool resource, string? failure = null) : XmlResolver
+	{
+		public override ICredentials? Credentials { set { } }
+
+		public override bool SupportsType(Uri absoluteUri, Type? type) => resource;
+
+		public override Uri ResolveUri(Uri? baseUri, string? relativeUri) =>
+			failure switch
+			{
+				"uri"     => throw new UriFormatException("invalid URI"),
+				"resolve" => throw new InvalidOperationException("cannot resolve"),
+				_         => base.ResolveUri(baseUri, relativeUri)
+			};
+
+		public override object? GetEntity(Uri absoluteUri, string? role, Type? ofObjectToReturn)
+		{
+			if (failure == "null") return null;
+
+			if (failure == "load") throw new IOException("load failed");
+
+			var xml = absoluteUri.AbsolutePath.EndsWith(value: "included.xml", StringComparison.Ordinal);
+			var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml ? "<included>included</included>" : "plain"));
+
+			return resource ? new Resource(stream, new ContentType(xml ? "application/xml" : "text/plain")) : stream;
+		}
+
+		public override Task<object> GetEntityAsync(Uri absoluteUri, string? role, Type? ofObjectToReturn) => Task.FromResult(GetEntity(absoluteUri, role, ofObjectToReturn)!);
 	}
 
 	private sealed class MemoryResolver : XmlResolver, IExternalEntityGetter

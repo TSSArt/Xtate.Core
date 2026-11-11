@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 
 namespace Xtate.DataTypes;
@@ -26,7 +27,7 @@ public partial class DataModelList : ISpanFormattable
 {
 #region Interface IFormattable
 
-	public string ToString(string? format, IFormatProvider? formatProvider) => IsArray() ? ToStringAsArray(formatProvider) : ToStringAsObject(formatProvider);
+	public string ToString(string? format, IFormatProvider? formatProvider) => IsArray ? ToStringAsArray(formatProvider) : ToStringAsObject(formatProvider);
 
 #endregion
 
@@ -36,11 +37,9 @@ public partial class DataModelList : ISpanFormattable
 						  out int charsWritten,
 						  ReadOnlySpan<char> format,
 						  IFormatProvider? formatProvider) =>
-		IsArray() ? TryFormatAsArray(destination, out charsWritten, formatProvider) : TryFormatAsObject(destination, out charsWritten, formatProvider);
+		IsArray ? TryFormatAsArray(destination, out charsWritten, formatProvider) : TryFormatAsObject(destination, out charsWritten, formatProvider);
 
 #endregion
-
-	private bool IsArray() => Count > 0 && !HasKeys;
 
 	private string ToStringAsObject(IFormatProvider? formatProvider)
 	{
@@ -78,7 +77,7 @@ public partial class DataModelList : ISpanFormattable
 		var addDelimiter = false;
 		charsWritten = 0;
 
-		if (!'('.TryCopyIncremental(ref destination, ref charsWritten)) return false;
+		if (!'{'.TryCopyIncremental(ref destination, ref charsWritten)) return false;
 
 		foreach (var keyValue in KeyValues)
 		{
@@ -101,7 +100,7 @@ public partial class DataModelList : ISpanFormattable
 			charsWritten += valCharsWritten;
 		}
 
-		if (!')'.TryCopyIncremental(ref destination, ref charsWritten)) return false;
+		if (!'}'.TryCopyIncremental(ref destination, ref charsWritten)) return false;
 
 		return true;
 	}
@@ -166,7 +165,7 @@ public partial class DataModelList : ISpanFormattable
 		return true;
 	}
 
-	public override string ToString() => ToString(format: null, formatProvider: null);
+	public override string ToString() => ToString(format: null, CultureInfo.CurrentCulture);
 
 	[ExcludeFromCodeCoverage]
 	[DebuggerDisplay(value: "{" + nameof(Value) + "}", Name = "{" + nameof(IndexKey) + ",nq}")]

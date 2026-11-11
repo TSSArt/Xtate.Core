@@ -68,15 +68,9 @@ public static class DataModelConverter
 		WriteIndented = 1
 	}
 
-	private const string TypeMetaKey = @"type";
-
-	private const string ObjectMetaValue = @"object";
-
-	private const string ArrayMetaValue = @"array";
-
 	private static readonly JsonSerializerOptions DefaultOptions = CreateOptions(JsonOptions.UndefinedNotAllowed);
 
-	private static JsonSerializerOptions GetOptions(JsonOptions options) => options == JsonOptions.UndefinedNotAllowed ? DefaultOptions : CreateOptions(options);
+	public static JsonSerializerOptions GetOptions(JsonOptions options) => options == JsonOptions.UndefinedNotAllowed ? DefaultOptions : CreateOptions(options);
 
 	private static JsonSerializerOptions CreateOptions(JsonOptions options) =>
 		new()
@@ -89,52 +83,6 @@ public static class DataModelConverter
 			WriteIndented = (options & JsonOptions.WriteIndented) != 0,
 			MaxDepth = 64
 		};
-
-	public static bool IsArray(DataModelList list)
-	{
-		if (list.GetMetadata() is { } metadata && metadata[TypeMetaKey, caseInsensitive: false] is var value)
-		{
-			switch (value.AsStringOrDefault())
-			{
-				case ObjectMetaValue: return false;
-				case ArrayMetaValue:  return true;
-			}
-		}
-
-		return list is { Count: > 0, HasKeys: false };
-	}
-
-	public static bool IsObject(DataModelList list)
-	{
-		if (list.GetMetadata() is { } metadata && metadata[TypeMetaKey, caseInsensitive: false] is var value)
-		{
-			switch (value.AsStringOrDefault())
-			{
-				case ObjectMetaValue: return true;
-				case ArrayMetaValue:  return false;
-			}
-		}
-
-		return list is { Count: > 0, HasKeys: true };
-	}
-
-	public static DataModelList CreateAsObject()
-	{
-		var list = new DataModelList();
-
-		list.SetMetadata(new DataModelList { { TypeMetaKey, ObjectMetaValue } });
-
-		return list;
-	}
-
-	public static DataModelList CreateAsArray()
-	{
-		var list = new DataModelList();
-
-		list.SetMetadata(new DataModelList { { TypeMetaKey, ArrayMetaValue } });
-
-		return list;
-	}
 
 	public static string ToJson(DataModelValue value, JsonOptions options = JsonOptions.None) => JsonSerializer.Serialize(value, GetOptions(options));
 
@@ -311,7 +259,7 @@ public static class DataModelConverter
 
 		public override void Write(Utf8JsonWriter writer, DataModelList list, JsonSerializerOptions options)
 		{
-			if (IsArray(list))
+			if (list.IsArray)
 			{
 				WriteArray(writer, list, options);
 			}
@@ -324,6 +272,7 @@ public static class DataModelConverter
 		private static DataModelList ReadObject(ref Utf8JsonReader reader, JsonSerializerOptions options)
 		{
 			var list = new DataModelList();
+			list.SetMetaTypeAsObject();
 
 			Infra.Assert(reader.TokenType == JsonTokenType.StartObject);
 
@@ -359,7 +308,7 @@ public static class DataModelConverter
 			{
 				if (!string.IsNullOrEmpty(key))
 				{
-					if (!value.IsUndefined())
+					if (!value.IsUndefined)
 					{
 						writer.WritePropertyName(key);
 						JsonSerializer.Serialize(writer, value, options);
@@ -378,6 +327,7 @@ public static class DataModelConverter
 		private static DataModelList ReadArray(ref Utf8JsonReader reader, JsonSerializerOptions options)
 		{
 			var list = new DataModelList();
+			list.SetMetaTypeAsArray();
 
 			Infra.Assert(reader.TokenType == JsonTokenType.StartArray);
 
@@ -407,7 +357,7 @@ public static class DataModelConverter
 			{
 				var value = list[i];
 
-				if (!value.IsUndefined())
+				if (!value.IsUndefined)
 				{
 					JsonSerializer.Serialize(writer, value, options);
 				}
