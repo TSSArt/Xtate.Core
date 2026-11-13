@@ -265,9 +265,6 @@ public class ExternalServiceInfrastructureCoverageTest
 		IEventRouter router = processor;
 
 		Assert.AreEqual(new FullUri(Const.ScxmlIoProcessorBaseUri, relativeUri: "#_source"), ioProcessor.Target);
-		var outgoingEvent = Mock.Of<IOutgoingEvent>();
-		var outgoingRouterEvent = await router.GetRouterEvent(outgoingEvent, CancellationToken.None);
-		Assert.AreSame(invokeId, outgoingRouterEvent.SenderServiceId);
 
 		var selfEvent = await router.GetRouterEvent(Mock.Of<IOutgoingEvent>(), CancellationToken.None);
 		var parentEvent = await router.GetRouterEvent(Mock.Of<IOutgoingEvent>(e => e.Target == Const.ParentTarget), CancellationToken.None);
@@ -279,6 +276,18 @@ public class ExternalServiceInfrastructureCoverageTest
 		Assert.AreSame(parentSessionId, absoluteParentEvent.TargetServiceId);
 		Assert.AreEqual(expected: "target", sessionEvent.TargetServiceId!.ToString());
 		Assert.AreEqual(expected: "target", invokeEvent.TargetServiceId!.ToString());
+
+		// An external service (not a state machine) is known by its invoke id; events to the invoking session carry it too.
+		foreach (var routerEvent in new[] { selfEvent, parentEvent, absoluteParentEvent, sessionEvent, invokeEvent })
+		{
+			Assert.AreSame(invokeId, routerEvent.SenderServiceId);
+		}
+
+		Assert.AreSame(invokeId, parentEvent.InvokeId);
+		Assert.AreSame(invokeId, absoluteParentEvent.InvokeId);
+		Assert.IsNull(sessionEvent.InvokeId);
+		Assert.IsNull(invokeEvent.InvokeId);
+
 		await router.Dispatch(selfEvent, CancellationToken.None);
 		await router.Dispatch(parentEvent, CancellationToken.None);
 		await router.Dispatch(absoluteParentEvent, CancellationToken.None);
@@ -290,6 +299,42 @@ public class ExternalServiceInfrastructureCoverageTest
 		internalDispatcher.Verify(d => d.Dispatch(parentSessionId, absoluteParentEvent, CancellationToken.None), Times.Once);
 		internalDispatcher.Verify(d => d.Dispatch(It.Is<SessionId>(id => id.Value == "target"), sessionEvent, CancellationToken.None), Times.Once);
 		internalDispatcher.Verify(d => d.Dispatch(It.Is<InvokeId>(id => id.Value == "target"), invokeEvent, CancellationToken.None), Times.Once);
+	}
+
+	[TestMethod]
+	public async Task ScxmlIoProcessorOfInvokedStateMachineSendsFromSessionWithInvokeId()
+	{
+		var invokeId = InvokeId.FromString("source");
+		var sessionId = SessionId.FromString("session");
+		var parentSessionId = SessionId.FromString("parent");
+		var processor = CreateScxmlIoProcessor(invokeId, sessionId, parentSessionId, invokedStateMachine: true);
+		IIoProcessor ioProcessor = processor;
+		IEventRouter router = processor;
+
+		Assert.AreEqual(new FullUri(Const.ScxmlIoProcessorBaseUri, relativeUri: "#_scxml_session"), ioProcessor.Target);
+
+		var selfEvent = await router.GetRouterEvent(Mock.Of<IOutgoingEvent>(), CancellationToken.None);
+		var parentEvent = await router.GetRouterEvent(Mock.Of<IOutgoingEvent>(e => e.Target == Const.ParentTarget), CancellationToken.None);
+		var sessionEvent = await router.GetRouterEvent(Mock.Of<IOutgoingEvent>(e => e.Target == new FullUri("#_scxml_target")), CancellationToken.None);
+		var invokeEvent = await router.GetRouterEvent(Mock.Of<IOutgoingEvent>(e => e.Target == new FullUri("#_target")), CancellationToken.None);
+		var parentSessionEvent = await router.GetRouterEvent(Mock.Of<IOutgoingEvent>(e => e.Target == new FullUri("#_scxml_parent")), CancellationToken.None);
+
+		// A state machine, invoked or not, is known by its session id.
+		foreach (var routerEvent in new[] { selfEvent, parentEvent, sessionEvent, invokeEvent, parentSessionEvent })
+		{
+			Assert.AreSame(sessionId, routerEvent.SenderServiceId);
+			Assert.AreEqual(ioProcessor.Target, routerEvent.Origin);
+		}
+
+		// Only events to the invoking session carry the invoke id, whether addressed as #_parent or by its session id.
+		Assert.AreSame(invokeId, parentEvent.InvokeId);
+		Assert.AreSame(invokeId, parentSessionEvent.InvokeId);
+		Assert.IsNull(selfEvent.InvokeId);
+		Assert.IsNull(sessionEvent.InvokeId);
+		Assert.IsNull(invokeEvent.InvokeId);
+
+		Assert.AreSame(sessionId, selfEvent.TargetServiceId);
+		Assert.AreSame(parentSessionId, parentEvent.TargetServiceId);
 	}
 
 	[TestMethod]
@@ -308,10 +353,13 @@ public class ExternalServiceInfrastructureCoverageTest
 	private static ScxmlIoProcessor CreateScxmlIoProcessor(InvokeId? invokeId,
 														   SessionId sessionId,
 														   SessionId? parentSessionId = null,
-														   IInternalEventDispatcher<ScxmlIoProcessor>? internalDispatcher = null) =>
+														   IInternalEventDispatcher<ScxmlIoProcessor>? internalDispatcher = null,
+														   bool invokedStateMachine = false) =>
 		new()
 		{
-			InvokeIdBase = invokeId is not null ? Mock.Of<IExternalServiceInvokeId>(i => i.InvokeId == invokeId) : null,
+			InvokeIdBase = invokeId is null ? null
+				: invokedStateMachine ? Mock.Of<IInvokedStateMachine>(i => i.InvokeId == invokeId)
+				: Mock.Of<IExternalServiceInvokeId>(i => i.InvokeId == invokeId),
 			SessionIdBase = Mock.Of<IStateMachineSessionId>(s => s.SessionId == sessionId),
 			StateMachineSessionId = Mock.Of<IStateMachineSessionId>(s => s.SessionId == sessionId),
 			ParentStateMachineSessionId = parentSessionId is not null

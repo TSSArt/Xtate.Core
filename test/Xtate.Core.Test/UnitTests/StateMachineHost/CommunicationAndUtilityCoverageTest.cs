@@ -80,17 +80,20 @@ public class CommunicationAndUtilityCoverageTest
 	[TestMethod]
 	public void RouterEventCopiesOutgoingEventAndRoutingFields()
 	{
-		var sender = InvokeId.FromString("sender");
+		var sender = SessionId.FromString("sender");
+		var invokeId = InvokeId.FromString("invoke");
 		var outgoingEvent = CreateOutgoingEvent(type: "processor", target: "target", delayMs: 123);
 		var routerEvent = new RouterEvent(outgoingEvent)
 						  {
 							  SenderServiceId = sender,
+							  InvokeId = invokeId,
 							  OriginType = new FullUri("originType"),
 							  Origin = new FullUri("origin")
 						  };
 
+		// The sender and the invoke id are independent: an invoked state machine sends from its session with its invoke id.
 		Assert.AreSame(sender, routerEvent.SenderServiceId);
-		Assert.AreSame(sender, routerEvent.InvokeId);
+		Assert.AreSame(invokeId, routerEvent.InvokeId);
 		Assert.AreEqual(EventType.External, routerEvent.Type);
 		Assert.AreEqual(outgoingEvent.DelayMs, routerEvent.DelayMs);
 		Assert.AreEqual(outgoingEvent.Type, routerEvent.TargetType);

@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.IO;
+using System.Xml;
 using Xtate.Class;
 using Xtate.DataModel;
 using Xtate.DataTypes;
@@ -103,7 +105,7 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 	{
 		StateMachineClass? stateMachineClass = null;
 
-		if ((RawContent ?? Content.AsStringOrDefault()) is { } scxml)
+		if ((RawContent is { } rawContent ? GetTextContent(rawContent) : Content.AsStringOrDefault()) is { } scxml)
 		{
 			stateMachineClass = new ScxmlStringInvokedStateMachine(scxml)
 								{
@@ -133,6 +135,39 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 		return stateMachineClass;
 	}
 
+	// <content> holds raw inner XML. A child written as escaped text or in a CDATA section is text in that markup: decode it.
+	// Markup with an element (an inline <scxml>) is used as is.
+	private static string GetTextContent(string rawContent)
+	{
+		if (rawContent.IndexOf('&') < 0 && rawContent.IndexOf(@"<![CDATA[", StringComparison.Ordinal) < 0)
+		{
+			return rawContent;
+		}
+
+		var settings = new XmlReaderSettings { ConformanceLevel = ConformanceLevel.Fragment, DtdProcessing = DtdProcessing.Prohibit };
+		using var reader = XmlReader.Create(new StringReader(rawContent), settings);
+		var text = string.Empty;
+
+		while (reader.Read())
+		{
+			switch (reader.NodeType)
+			{
+				case XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace:
+					text += reader.Value;
+
+					break;
+
+				case XmlNodeType.Comment or XmlNodeType.ProcessingInstruction:
+					break;
+
+				default:
+					return rawContent;
+			}
+		}
+
+		return text;
+	}
+
 	protected override async ValueTask<DataModelValue> Execute()
 	{
 		var stateMachineScopeManager = await StateMachineScopeManager().ConfigureAwait(false);
@@ -160,8 +195,10 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 		}
 	}
 
-	private class InvokeSessionId(UniqueInvokeId uniqueInvokeId) : SessionId
+	private sealed class InvokeSessionId(UniqueInvokeId uniqueInvokeId) : SessionId
 	{
 		protected override string GenerateId() => uniqueInvokeId.Value;
+
+		public override int GetHashCode() => uniqueInvokeId.GetHashCode();
 	}
 }

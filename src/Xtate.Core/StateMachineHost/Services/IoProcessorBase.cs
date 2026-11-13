@@ -48,7 +48,7 @@ public abstract class IoProcessorBase(FullUri ioProcessorId, FullUri? ioProcesso
 
 #endregion
 
-	private FullUri? CreateTarget() => InvokeIdBase?.InvokeId is { } invokeId ? CreateExternalServiceTarget(invokeId) : CreateStateMachineTarget(SessionIdBase.SessionId);
+	private FullUri? CreateTarget() => InvokeIdBase is not null and not IInvokedStateMachine ? CreateExternalServiceTarget(InvokeIdBase.InvokeId) : CreateStateMachineTarget(SessionIdBase.SessionId);
 
 	protected virtual FullUri? CreateExternalServiceTarget(InvokeId invokeId) => null;
 
@@ -58,17 +58,24 @@ public abstract class IoProcessorBase(FullUri ioProcessorId, FullUri? ioProcesso
 
 	protected virtual bool IsInternalTarget(FullUri? target) => false;
 
-	protected virtual ValueTask<IRouterEvent> GetRouterEvent(IOutgoingEvent outgoingEvent, CancellationToken token) =>
-		new(
+	protected virtual bool IsParentSessionId(ServiceId? serviceId) => false;
+
+	protected virtual ValueTask<IRouterEvent> GetRouterEvent(IOutgoingEvent outgoingEvent, CancellationToken token)
+	{
+		var targetServiceId = GetTargetServiceId(outgoingEvent);
+
+		return new ValueTask<IRouterEvent>(
 			new RouterEvent(outgoingEvent)
 			{
 				SenderServiceId = GetSenderServiceId(outgoingEvent),
-				TargetServiceId = GetTargetServiceId(outgoingEvent),
+				TargetServiceId = targetServiceId,
+				InvokeId = IsParentSessionId(targetServiceId) ? InvokeIdBase?.InvokeId : null,
 				OriginType = ioProcessorId,
 				Origin = Target
 			});
+	}
 
-	protected virtual ServiceId GetSenderServiceId(IOutgoingEvent outgoingEvent) => (ServiceId?)InvokeIdBase?.InvokeId ?? SessionIdBase.SessionId;
+	protected virtual ServiceId GetSenderServiceId(IOutgoingEvent outgoingEvent) => InvokeIdBase is not null and not IInvokedStateMachine ? InvokeIdBase.InvokeId : SessionIdBase.SessionId;
 
 	protected virtual ServiceId? GetTargetServiceId(IOutgoingEvent outgoingEvent) => null;
 

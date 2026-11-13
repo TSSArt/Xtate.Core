@@ -108,6 +108,53 @@ public class StateMachineExternalServiceCoverageTest
 	}
 
 	[TestMethod]
+	public void SessionIdEqualsOnlyItselfUntilMaterializedAndKeepsItsHashCode()
+	{
+		var invokeId = InvokeId.New(Identifier.FromString("state"), invokeId: null);
+		var sessionId = CreateSessionId(invokeId);
+		var hash = sessionId.GetHashCode();
+		var keyed = new Dictionary<SessionId, string> { [sessionId] = "child" };
+
+		Assert.IsTrue(sessionId.Equals(TestHelper.Opaque(sessionId)));
+		Assert.IsFalse(SessionId.IsNullOrEmpty(sessionId));
+		Assert.AreNotEqual(SessionId.New(), sessionId);
+		Assert.AreNotEqual(sessionId, SessionId.New());
+
+		var fromString = SessionId.FromString(sessionId.Value);
+
+		Assert.AreEqual(invokeId.UniqueId.Value, fromString.Value);
+		Assert.AreEqual(hash, sessionId.GetHashCode());
+		Assert.AreEqual(hash, fromString.GetHashCode());
+		Assert.IsTrue(sessionId.Equals(fromString));
+		Assert.IsTrue(sessionId.Equals((object)fromString));
+		Assert.IsTrue(fromString.Equals(sessionId));
+		Assert.IsTrue(fromString == sessionId);
+		Assert.AreEqual(expected: "child", keyed[fromString]);
+		Assert.AreEqual(expected: "child", new Dictionary<SessionId, string> { [fromString] = "child" }[sessionId]);
+		Assert.AreNotEqual(SessionId.FromString($"other-{hash:x8}"), sessionId);
+	}
+
+	[TestMethod]
+	[DataRow("unique-child")]
+	[DataRow("state.0123456789abcdef0123456789abcdef7fffffff")]
+	[SuppressMessage(category: "ReSharper", checkId: "StringLiteralTypo")]
+	public void SessionIdOfRestoredInvokeIdKeepsItsHashCodeAndEqualsSessionIdFromItsValue(string uniqueInvokeId)
+	{
+		var sessionId = CreateSessionId(InvokeId.FromString(invokeId: "child", uniqueInvokeId));
+		var hash = sessionId.GetHashCode();
+		var keyed = new Dictionary<SessionId, string> { [sessionId] = "child" };
+
+		var fromString = SessionId.FromString(sessionId.Value);
+
+		Assert.AreEqual(uniqueInvokeId, fromString.Value);
+		Assert.AreEqual(hash, sessionId.GetHashCode());
+		Assert.AreEqual(hash, fromString.GetHashCode());
+		Assert.IsTrue(sessionId.Equals(fromString));
+		Assert.IsTrue(fromString.Equals(sessionId));
+		Assert.AreEqual(expected: "child", keyed[fromString]);
+	}
+
+	[TestMethod]
 	public void ProviderRecognizesScxmlServicePrimaryAndAliasTypes()
 	{
 		IExternalServiceProvider provider = new StateMachineExternalService.Provider
@@ -120,13 +167,19 @@ public class StateMachineExternalServiceCoverageTest
 		Assert.IsNull(provider.TryGetActivator(new FullUri("urn:other")));
 	}
 
+	private static SessionId CreateSessionId(InvokeId invokeId) =>
+		CreateService(Mock.Of<IStateMachineScopeManager>(), Mock.Of<IStateMachineCollection>(), source: null, rawContent: null, DataModelValue.Undefined, invokeId)
+			.SessionId;
+
 	private static StateMachineExternalService CreateService(IStateMachineScopeManager scopeManager,
 															 IStateMachineCollection collection,
 															 Uri? source,
 															 string? rawContent,
-															 DataModelValue content)
+															 DataModelValue content,
+															 InvokeId? invokeId = null)
 	{
 		var taskMonitor = new PassThroughTaskMonitor();
+		invokeId ??= InvokeId.FromString(invokeId: "child", uniqueInvokeId: "unique-child");
 
 		return new StateMachineExternalService
 			   {
@@ -134,7 +187,7 @@ public class StateMachineExternalServiceCoverageTest
 				   StateMachineLocation = Mock.Of<IStateMachineLocation>(l => l.Location == new Uri("https://example.test/parent.scxml")),
 				   StateMachineCollection = collection,
 				   ParentStateMachineSessionId = Mock.Of<IStateMachineSessionId>(s => s.SessionId == SessionId.FromString("parent-session")),
-				   ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(i => i.InvokeId == InvokeId.FromString("child", "unique-child")),
+				   ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(i => i.InvokeId == invokeId),
 				   ExternalServiceType = Mock.Of<IExternalServiceType>(t => t.Type == new FullUri("scxml")),
 				   TaskMonitor = taskMonitor,
 				   ExternalServiceSourceBase = new ExternalServiceSource(source, rawContent, content),

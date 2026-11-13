@@ -48,15 +48,7 @@ public class RouterEvent : IncomingEvent, IRouterEvent
 
 	public int DelayMs { get; init; }
 
-	public ServiceId SenderServiceId
-	{
-		get;
-		init
-		{
-			field = value;
-			InvokeId = value as InvokeId;
-		}
-	} = null!;
+	public ServiceId SenderServiceId { get; init; } = null!;
 
 	public ServiceId? TargetServiceId { get; init; }
 
