@@ -230,6 +230,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 										StateMachineSessionId = Mock.Of<IStateMachineSessionId>()
 									},
 				   PersistedTaskMonitor = taskMonitor,
+				   SuspendEventDispatcher = new SuspendEventDispatcher(),
 				   ServiceScopeFactory = await serviceProvider.GetRequiredService<IServiceScopeFactory>(),
 				   StateMachineCollection = Mock.Of<IStateMachineCollection>(),
 				   SecurityContextRegistrationFactory = securityContextFactory.GetRegistration,

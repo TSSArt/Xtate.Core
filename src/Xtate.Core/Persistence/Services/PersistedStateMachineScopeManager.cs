@@ -27,7 +27,7 @@ using Xtate.TaskMonitor;
 namespace Xtate.Persistence.Services;
 
 [InstantiatedByIoC]
-public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyncInitialization
+public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyncInitialization, IPersistedStateMachineScopeManager
 {
 	private const int Operation = 0;
 
@@ -60,9 +60,29 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 
 	public required ITaskMonitor PersistedTaskMonitor { private get; [SetByIoC] init; }
 
+	public required SuspendEventDispatcher SuspendEventDispatcher { private get; [SetByIoC] init; }
+
 #region Interface IAsyncInitialization
 
 	public ValueTask InitializeAsync() => AsyncInit.For(this).Run(_asyncInit);
+
+#endregion
+
+#region Interface IPersistedStateMachineScopeManager
+
+	public async ValueTask SuspendAll()
+	{
+		SuspendEventDispatcher.Suspend(true);
+
+		try
+		{
+			await WaitAll().ConfigureAwait(false);
+		}
+		catch (AggregateException ex)
+		{
+			ex.Handle(e => e is StateMachineSuspendedException);
+		}
+	}
 
 #endregion
 

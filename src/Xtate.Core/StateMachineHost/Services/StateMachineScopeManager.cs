@@ -78,7 +78,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		return await Run(stateMachineClass).ConfigureAwait(false);
 	}
 
-	public virtual ValueTask Destroy(SessionId sessionId) => _scopes?.TryGetValue(sessionId, out var serviceScope) == true ? Destroy(serviceScope) : ValueTask.CompletedTask;
+	public virtual ValueTask Destroy(SessionId sessionId) => TryGetScope(sessionId, out var serviceScope) ? Destroy(serviceScope) : ValueTask.CompletedTask;
 
 	public virtual ValueTask DestroyAll() => new(Task.WhenAll(DestroyTasks()));
 
@@ -154,18 +154,53 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 	private IEnumerable<Task> DestroyTasks()
 	{
-		if (_scopes is not { } scopes)
+		foreach (var scope in Scopes)
 		{
-			yield break;
-		}
-
-		foreach (var scope in scopes)
-		{
-			if (Destroy(scope.Value) is { IsCompletedSuccessfully: false } valueTask)
+			if (Destroy(scope) is { IsCompletedSuccessfully: false } valueTask)
 			{
 				yield return valueTask.AsTask();
 			}
 		}
+	}
+
+	private bool TryGetScope(SessionId sessionId, [MaybeNullWhen(false)] out IServiceScope scope)
+	{
+		scope = null;
+
+		return _scopes?.TryGetValue(sessionId, out scope) == true;
+	}
+
+	private IEnumerable<IServiceScope> Scopes
+	{
+		get
+		{
+			if (_scopes is not { } scopes)
+			{
+				yield break;
+			}
+
+			foreach (var scope in scopes)
+			{
+				yield return scope.Value;
+			}
+		}
+	}
+
+	protected ValueTask WaitAll() => new(Task.WhenAll(WaitTasks()));
+
+	private IEnumerable<Task> WaitTasks()
+	{
+		foreach (var scope in Scopes)
+		{
+			yield return Wait(scope).AsTask();
+		}
+	}
+
+	private async ValueTask Wait(IServiceScope serviceScope)
+	{
+		var stateMachineController = await serviceScope.ServiceProvider.GetRequiredService<IStateMachineController>().ConfigureAwait(false);
+
+		await stateMachineController.GetResult().ConfigureAwait(false);
 	}
 
 	private static async ValueTask Destroy(IServiceScope serviceScope)

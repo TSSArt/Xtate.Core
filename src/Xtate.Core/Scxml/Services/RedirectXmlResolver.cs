@@ -34,8 +34,6 @@ public class RedirectXmlResolver : XmlResolver, IExternalEntityGetter
 
 	public required Func<Stream, ContentType?, Resource> ResourceFactory { private get; [SetByIoC] init; }
 
-	public required Func<ValueTask<IXIncludeOptions?>> XIncludeOptionsFactory { private get; [SetByIoC] init; }
-
 #region Interface IExternalEntityGetter
 
 	public override bool SupportsType(Uri absoluteUri, Type? type) => type == typeof(Resource) || base.SupportsType(absoluteUri, type);
@@ -48,13 +46,6 @@ public class RedirectXmlResolver : XmlResolver, IExternalEntityGetter
 		if (ofObjectToReturn is not null && ofObjectToReturn != typeof(Stream) && ofObjectToReturn != typeof(Resource))
 		{
 			throw new ArgumentException(Res.Format(Resources.Exception_UnsupportedClass, ofObjectToReturn));
-		}
-
-		var xIncludeOptions = await XIncludeOptionsFactory().ConfigureAwait(false);
-
-		if (xIncludeOptions?.XIncludeAllowed != true)
-		{
-			throw new XmlException(Resources.Exception_LoadingExternalResourcesDoesNotSupported);
 		}
 
 		var resourceLoader = await ResourceLoaderFactory().ConfigureAwait(false);

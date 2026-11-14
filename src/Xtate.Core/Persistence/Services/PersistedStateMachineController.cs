@@ -22,9 +22,26 @@ using Xtate.StateMachineHost.Services;
 namespace Xtate.Persistence.Services;
 
 [InstantiatedByIoC]
-public class PersistedStateMachineController : StateMachineControllerBase
+public class PersistedStateMachineController : StateMachineControllerBase, IPersistedStateMachineController
 {
 	public required Deferred<IEventScheduler> EventScheduler { get; init; }
+
+	public required SuspendEventDispatcher SuspendEventDispatcher { get; init; }
+
+#region Interface IStateMachinePersistenceController
+
+	public async ValueTask Suspend()
+	{
+		SuspendEventDispatcher.Suspend(true);
+
+		try
+		{
+			await GetResult().ConfigureAwait(false);
+		}
+		catch (StateMachineSuspendedException) { }
+	}
+
+#endregion
 
 	protected override async ValueTask Start()
 	{

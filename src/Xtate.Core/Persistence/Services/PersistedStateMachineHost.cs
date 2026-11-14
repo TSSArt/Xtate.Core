@@ -16,14 +16,24 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.IoC.Tools;
-using Xtate.StateMachineHost;
 
 namespace Xtate.Persistence.Services;
 
 [InstantiatedByIoC]
-public class PersistedStateMachineHost : StateMachineHost.Services.StateMachineHost
+public class PersistedStateMachineHost : StateMachineHost.Services.StateMachineHost, IPersistedStateMachineHost
 {
-	public required Deferred<IStateMachineScopeManager> ScopeManager { private get; [SetByIoC] init; }
+	public required Deferred<IPersistedStateMachineScopeManager> ScopeManager { private get; [SetByIoC] init; }
+
+#region Interface IPersistedStateMachineHost
+
+	public async ValueTask Suspend()
+	{
+		var scopeManager = await ScopeManager().ConfigureAwait(false);
+
+		await scopeManager.SuspendAll().ConfigureAwait(false);
+	}
+
+#endregion
 
 	protected override async ValueTask Start()
 	{

@@ -56,7 +56,7 @@ public class StateMachineControllerBaseCoverageTest
 	}
 
 	[TestMethod]
-	public async Task GetResultRequiresInitializationAndPropagatesInterpreterFailure()
+	public async Task GetResultIsPendingBeforeInitializationAndPropagatesInterpreterFailure()
 	{
 		var failure = new InvalidOperationException("interpreter failed");
 		var interpreter = new Mock<IStateMachineInterpreter>();
@@ -65,7 +65,7 @@ public class StateMachineControllerBaseCoverageTest
 		var monitor = new CapturingTaskMonitor();
 		var controller = CreateController(interpreter.Object, status.Object, Mock.Of<IEventDispatcher>(), monitor);
 
-		Assert.ThrowsExactly<InvalidOperationException>([ExcludeFromCodeCoverage]() => controller.GetResult());
+		Assert.IsFalse(controller.GetResult().IsCompleted);
 		await ((IAsyncInitialization)controller).InitializeAsync();
 		var backgroundFailure = await Assert.ThrowsExactlyAsync<InvalidOperationException>([ExcludeFromCodeCoverage] async () => await monitor.Tasks.Single());
 		var resultFailure = await Assert.ThrowsExactlyAsync<InvalidOperationException>([ExcludeFromCodeCoverage] async () => await controller.GetResult());

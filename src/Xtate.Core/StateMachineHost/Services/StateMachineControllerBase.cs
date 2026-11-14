@@ -51,12 +51,7 @@ public abstract class StateMachineControllerBase : IStateMachineController, IAsy
 
 #region Interface IExternalService
 
-	public virtual ValueTask<DataModelValue> GetResult()
-	{
-		_start.EnsureInitialized();
-
-		return new ValueTask<DataModelValue>(_completedTcs.Task);
-	}
+	public virtual ValueTask<DataModelValue> GetResult() => new(_completedTcs.Task);
 
 #endregion
 

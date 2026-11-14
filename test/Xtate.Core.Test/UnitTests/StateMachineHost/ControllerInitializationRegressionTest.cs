@@ -117,7 +117,7 @@ public class ControllerInitializationRegressionTest
 	public async Task SuccessfulExecutionCanCompleteBeforeExplicitAcceptance()
 	{
 		var controller = CreateController(new ValueTask<DataModelValue>(new DataModelValue("completed")), new StateMachineStatus(), Mock.Of<ILogger<MonitoredTask>>());
-		Assert.ThrowsExactly<InvalidOperationException>(() => controller.GetResult());
+		Assert.IsFalse(controller.GetResult().IsCompleted);
 		await controller.InitializeAsync();
 		Assert.AreEqual(expected: "completed", (await controller.GetResult()).AsString());
 	}

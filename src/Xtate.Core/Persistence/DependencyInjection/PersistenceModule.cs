@@ -67,7 +67,7 @@ public class PersistenceModule : Module<StateMachineInterpreterModule, Persisten
 		Services.AddSharedImplementation<StateMachinePersistingInterpreter>(SharedWithin.Scope).For<IStateMachineInterpreter>();
 		Services.AddSharedImplementation<StateMachinePersistedContext>(SharedWithin.Scope).For<IStateMachinePersistenceContext>().For<IStateMachineContext>();
 		Services.AddSharedImplementation<PersistentEventQueue>(SharedWithin.Scope).For<IEventReader>().For<IEventDispatcher>();
-		Services.AddSharedImplementation<PersistedStateMachineScopeManager>(SharedWithin.Container).For<IStateMachineScopeManager>();
+		Services.AddSharedImplementation<PersistedStateMachineScopeManager>(SharedWithin.Container).For<IPersistedStateMachineScopeManager>().For<IStateMachineScopeManager>();
 		Services.AddSharedImplementation<PersistentEventScheduler>(SharedWithin.Scope).For<IEventScheduler>();
 		Services.AddSharedImplementation<PersistedExternalServiceScopeManager>(SharedWithin.Scope).For<PersistedExternalServiceScopeManager>().For<IExternalServiceScopeManager>();
 		Services.AddSharedImplementation<PersistedExternalServiceController>(SharedWithin.Scope).For<IExternalServiceController>();
@@ -76,9 +76,9 @@ public class PersistenceModule : Module<StateMachineInterpreterModule, Persisten
 		Services.AddSharedTypeSync<SharedMemoryStreams<Any>>(SharedWithin.Container);
 		Services.AddImplementation<InMemoryStorageProvider>().For<IStorageProvider>();
 
-		Services.AddImplementation<PersistedStateMachineController>().For<IStateMachineController>();
+		Services.AddImplementation<PersistedStateMachineController>().For<IPersistedStateMachineController>().For<IStateMachineController>();
 
-		Services.AddImplementation<PersistedStateMachineHost>().For<IStateMachineHost>();
+		Services.AddImplementation<PersistedStateMachineHost>().For<IPersistedStateMachineHost>().For<IStateMachineHost>();
 	}
 
 	[InstantiatedByIoC]

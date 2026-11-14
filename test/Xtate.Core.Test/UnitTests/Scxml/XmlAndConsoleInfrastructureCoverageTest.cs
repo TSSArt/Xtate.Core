@@ -69,7 +69,7 @@ public class XmlAndConsoleInfrastructureCoverageTest
 		loader.SetupSequence(l => l.Request(uri, It.IsAny<NameValueCollection?>()))
 			  .ReturnsAsync(new Resource(new MemoryStream([1, 2]), new ContentType("text/plain")))
 			  .ReturnsAsync(new Resource(new MemoryStream([3, 4]), new ContentType("application/xml")));
-		var resolver = CreateResolver(loader.Object, allowed: true);
+		var resolver = CreateResolver(loader.Object);
 
 		Assert.IsTrue(resolver.SupportsType(uri, typeof(Stream)));
 		Assert.IsTrue(resolver.SupportsType(uri, typeof(Resource)));
@@ -87,8 +87,6 @@ public class XmlAndConsoleInfrastructureCoverageTest
 
 		Assert.ThrowsExactly<NotSupportedException>([ExcludeFromCodeCoverage]() => resolver.GetEntity(uri, role: null, typeof(Stream)));
 		await Assert.ThrowsExactlyAsync<ArgumentException>([ExcludeFromCodeCoverage] async () => await resolver.GetEntityAsync(uri, headers, typeof(string)));
-		var disabled = CreateResolver(loader.Object, allowed: false);
-		await Assert.ThrowsExactlyAsync<XmlException>([ExcludeFromCodeCoverage] async () => await disabled.GetEntityAsync(uri, headers, typeof(Stream)));
 	}
 
 	[TestMethod]
@@ -111,13 +109,12 @@ public class XmlAndConsoleInfrastructureCoverageTest
 		Assert.IsNull(listener.Writer);
 	}
 
-	private static RedirectXmlResolver CreateResolver(IResourceLoader loader, bool allowed) =>
+	private static RedirectXmlResolver CreateResolver(IResourceLoader loader) =>
 		new()
 		{
 			DisposeToken = new DisposeToken(CancellationToken.None),
 			ResourceLoaderFactory = () => new ValueTask<IResourceLoader>(loader),
-			ResourceFactory = static (stream, contentType) => new Resource(stream, contentType),
-			XIncludeOptionsFactory = () => new ValueTask<IXIncludeOptions?>(new XIncludeOptions(allowed))
+			ResourceFactory = static (stream, contentType) => new Resource(stream, contentType)
 		};
 
 	private sealed class NamespaceSource : IXmlNamespacesInfo
@@ -125,16 +122,6 @@ public class XmlAndConsoleInfrastructureCoverageTest
 	#region Interface IXmlNamespacesInfo
 
 		public ImmutableArray<(string Prefix, string Namespace)> Namespaces { get; init; }
-
-	#endregion
-	}
-
-	private sealed record XIncludeOptions(bool XIncludeAllowed) : IXIncludeOptions
-	{
-	#region Interface IXIncludeOptions
-
-		[ExcludeFromCodeCoverage]
-		public int MaxNestingLevel => 10;
 
 	#endregion
 	}

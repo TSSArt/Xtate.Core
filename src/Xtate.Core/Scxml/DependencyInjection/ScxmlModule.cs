@@ -36,6 +36,6 @@ public class ScxmlModule : Module<StateMachineBuilderModule, ResourceLoadersModu
 		Services.AddTypeSync<XmlBaseReader, XmlReader>();
 		Services.AddImplementationSync<RedirectXmlResolver>().For<XmlResolver>();
 		Services.AddImplementation<ScxmlDeserializer>().For<IScxmlDeserializer>();
-		Services.AddTypeSync<XIncludeReader, XmlReader>();
+		Services.AddType<XIncludeReader, XmlReader>();
 	}
 }
