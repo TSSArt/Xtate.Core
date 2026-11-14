@@ -67,12 +67,17 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 
 		StartListener();
 
-		while (!Token.IsCancellationRequested)
+		try
 		{
-			await HttpController.ReceiveAndProcessEvent(Listener, Token).ConfigureAwait(false);
+			while (!Token.IsCancellationRequested)
+			{
+				await HttpController.ReceiveAndProcessEvent(Listener, Token).ConfigureAwait(false);
+			}
 		}
-
-		StopListener();
+		finally
+		{
+			StopListener();
+		}
 	}
 
 	protected virtual void StartListener() => Listener.Start();

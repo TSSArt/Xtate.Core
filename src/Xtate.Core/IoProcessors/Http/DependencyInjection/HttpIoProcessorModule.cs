@@ -15,17 +15,22 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using Xtate.Http.DependencyInjection;
+using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.IoProcessors.Http.Services;
+using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
 
 namespace Xtate.IoProcessors.Http.DependencyInjection;
 
 [InstantiatedByIoC]
-public class HttpIoProcessorModule : Module<StateMachineProcessorModule>
+public class HttpIoProcessorModule : Module<StateMachineProcessorModule, HttpModule>
 {
 	protected override void AddServices()
 	{
+		Services.AddSharedImplementation<HttpIoProcessorHost>(SharedWithin.Container).For<IIoProcessorHost>();
+		Services.AddSharedImplementation<HttpIoProcessor>(SharedWithin.Scope).For<IIoProcessor>().For<IEventRouter>();
 		Services.AddType<HttpController>();
 	}
 }

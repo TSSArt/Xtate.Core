@@ -254,7 +254,7 @@ public class HttpController
 
 	public async ValueTask ReceiveAndProcessEvent(HttpListener httpListener, CancellationToken token)
 	{
-		var context = await httpListener.GetContextAsync().ConfigureAwait(false);
+		var context = await httpListener.GetContextAsync().WaitAsync(token).ConfigureAwait(false);
 
 		try
 		{

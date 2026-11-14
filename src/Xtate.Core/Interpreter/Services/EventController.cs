@@ -32,7 +32,7 @@ public class EventController : IEventController
 
 	public required IExternalCommunication ExternalCommunication { private get; [SetByIoC] init; }
 
-	public required ILogger<IEventController> Logger { private get; [SetByIoC] init; }
+	public required ILogger<EventController> Logger { private get; [SetByIoC] init; }
 
 	public required StateMachineRuntimeError StateMachineRuntimeError { private get; [SetByIoC] init; }
 
