@@ -193,7 +193,7 @@ public class EventAndInvokeControllerCoverageTest
 		new()
 		{
 			ExternalCommunication = communication,
-			Logger = Mock.Of<ILogger<IEventController>>(),
+			Logger = Mock.Of<ILogger<EventController>>(),
 			StateMachineRuntimeError = runtimeError ?? new StateMachineRuntimeError(new ScopeObject()),
 			StateMachineContext = Mock.Of<IStateMachineContext>(context => context.InternalQueue == queue)
 		};

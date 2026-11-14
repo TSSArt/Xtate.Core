@@ -19,6 +19,7 @@ using System.Threading;
 using Xtate.DataModel;
 using Xtate.Interpreter;
 using Xtate.Interpreter.DependencyInjection;
+using Xtate.Interpreter.Services;
 using Xtate.IoC;
 using Xtate.Logging;
 using Xtate.Logging.Provider;
@@ -31,7 +32,7 @@ public class InvokeTest
 {
 	private Mock<IExternalServiceManager> _externalCommunicationMock = null!;
 
-	private Mock<ILogProvider<IEventController>> _loggerMockE = null!;
+	private Mock<ILogProvider<EventController>> _loggerMockE = null!;
 
 	private Mock<ILogProvider<IStateMachineInterpreter>> _loggerMockI = null!;
 
@@ -74,7 +75,7 @@ public class InvokeTest
 		_loggerMockI = new Mock<ILogProvider<IStateMachineInterpreter>>();
 		_loggerMockI.Setup(s => s.IsEnabled(Level.Info)).Returns(true);
 		_loggerMockI.Setup(s => s.IsEnabled(Level.Trace)).Returns(true);
-		_loggerMockE = new Mock<ILogProvider<IEventController>>();
+		_loggerMockE = new Mock<ILogProvider<EventController>>();
 		_loggerMockE.Setup(s => s.IsEnabled(Level.Info)).Returns(true);
 		_loggerMockE.Setup(s => s.IsEnabled(Level.Trace)).Returns(true);
 		_loggerMockV = new Mock<ILogProvider<IInvokeController>>();

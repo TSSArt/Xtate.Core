@@ -74,11 +74,13 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 	{
 		SuspendEventDispatcher.Suspend(true);
 
+		var waitAll = WaitAll().AsTask();
+
 		try
 		{
-			await WaitAll().ConfigureAwait(false);
+			await waitAll.ConfigureAwait(false);
 		}
-		catch (AggregateException ex)
+		catch when (waitAll.Exception is { } ex)
 		{
 			ex.Handle(e => e is StateMachineSuspendedException);
 		}
