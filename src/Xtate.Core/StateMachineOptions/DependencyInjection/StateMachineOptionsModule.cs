@@ -19,7 +19,7 @@ using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.Persistence;
 using Xtate.Scxml;
-using Xtate.StateMachineHost.Services;
+using Xtate.StateMachineHost;
 using Xtate.StateMachineOptions.Services;
 
 namespace Xtate.StateMachineOptions.DependencyInjection;

@@ -19,6 +19,7 @@ using System.Threading;
 using Xtate.Core.Test.UnitTests.Common;
 using Xtate.Interpreter;
 using Xtate.Logging;
+using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
 using Xtate.TaskMonitor;
 using MonitoredTask = Xtate.TaskMonitor.Services.TaskMonitor;

@@ -36,7 +36,6 @@ using Xtate.Scxml;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
-using Xtate.StateMachineHost.Services;
 
 namespace Xtate.Core.Test.DevTests;
 

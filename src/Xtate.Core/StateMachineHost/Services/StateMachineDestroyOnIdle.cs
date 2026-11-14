@@ -21,11 +21,6 @@ using Xtate.TaskMonitor;
 
 namespace Xtate.StateMachineHost.Services;
 
-public interface IDestroyOnIdleTimeout
-{
-	TimeSpan IdleTimeout { get; }
-}
-
 [InstantiatedByIoC]
 public class StateMachineDestroyOnIdle
 {

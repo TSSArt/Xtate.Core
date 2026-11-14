@@ -19,7 +19,6 @@ using Xtate.Class;
 using Xtate.IoC;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
-using Xtate.StateMachineHost.Services;
 
 namespace Xtate.Core.Test.StateMachines;
 

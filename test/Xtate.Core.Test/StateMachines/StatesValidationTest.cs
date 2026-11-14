@@ -21,7 +21,6 @@ using Xtate.StateMachine;
 using Xtate.StateMachine.Validator;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
-using Xtate.StateMachineHost.Services;
 
 namespace Xtate.Core.Test.StateMachines;
 
