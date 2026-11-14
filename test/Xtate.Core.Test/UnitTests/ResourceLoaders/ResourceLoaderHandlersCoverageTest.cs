@@ -117,7 +117,7 @@ public class ResourceLoaderHandlersCoverageTest
 		Assert.AreEqual(new Uri("https://example.test/resource"), handler.Request.RequestUri);
 		Assert.AreEqual(expected: "first", handler.Request.Headers.GetValues("X-Test").Single());
 		Assert.AreEqual(expected: "second", handler.Request.Headers.GetValues("X-Second").Single());
-		Assert.IsFalse(handler.CancellationToken.IsCancellationRequested);
+		Assert.IsFalse(handler.CancellationRequestedOnSend);
 	}
 
 	[TestMethod]
@@ -260,12 +260,13 @@ public class ResourceLoaderHandlersCoverageTest
 	{
 		public HttpRequestMessage? Request { get; private set; }
 
-		public CancellationToken CancellationToken { get; private set; }
+		// Captured on send: on .NET Framework, disposing the HttpClient later cancels the token it passed to the handler.
+		public bool CancellationRequestedOnSend { get; private set; }
 
 		protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
 		{
 			Request = request;
-			CancellationToken = cancellationToken;
+			CancellationRequestedOnSend = cancellationToken.IsCancellationRequested;
 
 			var content = new ByteArrayContent([.. "web payload"u8]);
 

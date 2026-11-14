@@ -28,7 +28,7 @@ Focused example:
 dotnet test test/Xtate.Core.Test/Xtate.Core.Test.csproj -f net10.0 --filter "FullyQualifiedName~InterpreterTest"
 ```
 
-The library targets `net11.0`, `net10.0`, `net9.0`, `net8.0`, `netstandard2.0`, and `net462`. Tests target `net10.0`, `net9.0`, `net8.0`, and optionally `net462`. Use `-p:SkipNetFrameworkTests=true` when the environment cannot run .NET Framework tests.
+The library targets `net11.0`, `net10.0`, `netstandard2.0`, and `net472`. Tests target `net11.0`, `net10.0`, and optionally `net472`. Use `-p:SkipNetFrameworkTests=true` when the environment cannot run .NET Framework tests.
 
 ## Shared coding rules
 

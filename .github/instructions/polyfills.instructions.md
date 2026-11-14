@@ -6,7 +6,7 @@ applyTo: "src/Xtate.Core/Common/Polyfills/**/*.cs"
 
 ## Purpose
 
-This area provides compatibility shims for lower target frameworks (netstandard2.0/net462 and older runtime feature gaps).
+This area provides compatibility shims for lower target frameworks (netstandard2.0/net472 and older runtime feature gaps).
 
 ## Follow existing patterns
 

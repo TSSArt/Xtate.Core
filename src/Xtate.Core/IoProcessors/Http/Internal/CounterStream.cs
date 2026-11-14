@@ -102,6 +102,61 @@ internal class CounterStream(Stream stream) : DelegatedStream(stream)
 		PostWrite(1);
 	}
 
+	// The APM methods go through the counting Task-based methods; the base class forwards them straight to the inner stream.
+	// .NET Framework's HttpContent writes the request body with BeginWrite/EndWrite.
+	public override IAsyncResult BeginRead(byte[] buffer,
+										   int offset,
+										   int count,
+										   AsyncCallback? callback,
+										   object? state) =>
+		ToAsyncResult(ReadAsync(buffer, offset, count, CancellationToken.None), callback, state);
+
+	public override int EndRead(IAsyncResult asyncResult) => ((Task<int>) asyncResult).GetAwaiter().GetResult();
+
+	public override IAsyncResult BeginWrite(byte[] buffer,
+											int offset,
+											int count,
+											AsyncCallback? callback,
+											object? state) =>
+		ToAsyncResult(WriteAsyncWithResult(buffer, offset, count), callback, state);
+
+	public override void EndWrite(IAsyncResult asyncResult) => ((Task<int>) asyncResult).GetAwaiter().GetResult();
+
+	private async Task<int> WriteAsyncWithResult(byte[] buffer, int offset, int count)
+	{
+		await WriteAsync(buffer, offset, count, CancellationToken.None).ConfigureAwait(false);
+
+		return count;
+	}
+
+	private static Task<T> ToAsyncResult<T>(Task<T> task, AsyncCallback? callback, object? state)
+	{
+		var tcs = new TaskCompletionSource<T>(state);
+
+		task.ContinueWith(
+			static (completedTask, arg) =>
+			{
+				var (taskCompletionSource, asyncCallback) = ((TaskCompletionSource<T>, AsyncCallback?)) arg!;
+
+				if (completedTask.IsFaulted)
+				{
+					taskCompletionSource.TrySetException(completedTask.Exception!.InnerExceptions);
+				}
+				else if (completedTask.IsCanceled)
+				{
+					taskCompletionSource.TrySetCanceled();
+				}
+				else
+				{
+					taskCompletionSource.TrySetResult(completedTask.Result);
+				}
+
+				asyncCallback?.Invoke(taskCompletionSource.Task);
+			}, (tcs, callback), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+
+		return tcs.Task;
+	}
+
 	public override int Read(Span<byte> buffer) => PostReadInt(base.Read(buffer[..PreReadInt(buffer.Length)]));
 
 	public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = new()) =>

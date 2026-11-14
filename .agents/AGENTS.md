@@ -12,7 +12,7 @@ Xtate.Core is the core C# implementation of the Xtate SCXML state-machine framew
 | `test/Xtate.Core.Test/Xtate.Core.Test.csproj` | Unit, integration, hosted, persistence, and SCXML behavior tests |
 | `Xtate.Core.sln` | Repository solution |
 
-The library targets `net11.0`, `net10.0`, `net9.0`, `net8.0`, `netstandard2.0`, and `net462`. The test project targets `net10.0`, `net9.0`, `net8.0`, and, unless `SkipNetFrameworkTests=true`, `net462`.
+The library targets `net11.0`, `net10.0`, `netstandard2.0`, and `net472`. The test project targets `net11.0`, `net10.0`, and, unless `SkipNetFrameworkTests=true`, `net472`.
 
 ## Architecture
 
@@ -80,7 +80,7 @@ For a focused loop:
 dotnet test test/Xtate.Core.Test/Xtate.Core.Test.csproj -f net10.0 --filter "FullyQualifiedName~InterpreterTest"
 ```
 
-Use `-p:SkipNetFrameworkTests=true` when the local environment cannot run `net462`. Build legacy targets when changing polyfills or compatibility-sensitive APIs.
+Use `-p:SkipNetFrameworkTests=true` when the local environment cannot run `net472`. Build legacy targets when changing polyfills or compatibility-sensitive APIs.
 
 The other Markdown files in `.agents` are focused coverage plans and trackers. Update them only when the associated test-planning task or recorded coverage changes.
 
