@@ -151,6 +151,8 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 		{
 			await ReadStream(rollbackLevel: 0, shrink: true).ConfigureAwait(false);
 
+			_stream.Seek(offset: 0, SeekOrigin.End);
+
 			_canShrink = false;
 		}
 	}

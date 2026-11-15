@@ -129,7 +129,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 		try
 		{
-			controller = await Start(serviceProvider, stateMachineClass.SessionId).ConfigureAwait(false);
+			controller = await Start(serviceProvider, stateMachineClass).ConfigureAwait(false);
 
 			return new StateMachineResult(resultTcs.Task);
 		}
@@ -217,14 +217,14 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 			yield return entry.Value.Result;
 		}
 	}
-	
-	private async ValueTask<IStateMachineController> Start(IServiceProvider serviceProvider, SessionId sessionId)
+
+	protected virtual async ValueTask<IStateMachineController> Start(IServiceProvider serviceProvider, StateMachineClass stateMachineClass)
 	{
-		StateMachineCollection.Register(sessionId);
+		StateMachineCollection.Register(stateMachineClass.SessionId);
 
 		var stateMachineController = await serviceProvider.GetRequiredService<IStateMachineController>().ConfigureAwait(false);
 
-		StateMachineCollection.SetController(sessionId, stateMachineController);
+		StateMachineCollection.SetController(stateMachineClass.SessionId, stateMachineController);
 
 		return stateMachineController;
 	}

@@ -228,6 +228,25 @@ public class StreamStorageTest
 	}
 
 	[TestMethod]
+	public async Task CheckPointAfterShrinkTest()
+	{
+		var streamStorage = await _streamStorageFactory(_stream);
+		var bucket = new Bucket(streamStorage);
+		bucket.Add(key: "k", value: "v0");
+		await streamStorage.CheckPoint(level: 0);
+		bucket.Add(key: "k", value: "v1");
+		await streamStorage.CheckPoint(level: 0);
+		await streamStorage.Shrink();
+		bucket.Add(key: "k2", value: "v2");
+		await streamStorage.CheckPoint(level: 0);
+
+		await using var streamStorage2 = await _streamStorageFactory(new ProxyMemoryStream(_streamCaptureMock2.Object, _stream));
+		var bucket2 = new Bucket(streamStorage2);
+		Assert.AreEqual(expected: "v1", bucket2.TryGet(key: "k", out string? value) ? value : null);
+		Assert.AreEqual(expected: "v2", bucket2.TryGet(key: "k2", out string? value2) ? value2 : null);
+	}
+
+	[TestMethod]
 	public async Task ShrinkFailure1Test()
 	{
 		var streamStorage = await _streamStorageFactory(_stream);

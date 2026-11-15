@@ -96,14 +96,14 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 
 	private bool IsAutoResumeOnInit(StateMachineClass stateMachineClass) => stateMachineClass is not IInvokedStateMachine;
 
-	protected override async ValueTask<StateMachineResult> Run(StateMachineClass stateMachineClass)
+	protected override async ValueTask<IStateMachineController> Start(IServiceProvider serviceProvider, StateMachineClass stateMachineClass)
 	{
-		if (IsAutoResumeOnInit(stateMachineClass))
+		if (IsAutoResumeOnInit(stateMachineClass) && stateMachineClass is not ResumedStateMachine)
 		{
 			await Register(stateMachineClass).ConfigureAwait(false);
 		}
 
-		return await base.Run(stateMachineClass).ConfigureAwait(false);
+		return await base.Start(serviceProvider, stateMachineClass).ConfigureAwait(false);
 	}
 
 	protected override async ValueTask Cleanup(StateMachineClass stateMachineClass, Exception? exception)
