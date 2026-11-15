@@ -33,25 +33,32 @@ public class ResumedStateMachineGetter
 
 	public ResumedStateMachineGetter(IStateMachineSessionId sessionId, IStorage storage, Func<ReadOnlyMemory<byte>, InMemoryStorage> storageFactory)
 	{
-		var bucket = new Bucket(storage);
-
-		if (bucket.TryGet(Key.Version, out int version) && version != 1)
+		try
 		{
-			throw new PersistenceException(Resources.Exception_PersistedStateCantBeReadUnsupportedVersion);
+			var bucket = new Bucket(storage);
+
+			if (bucket.TryGet(Key.Version, out int version) && version != 1)
+			{
+				throw new PersistenceException(Resources.Exception_PersistedStateCantBeReadUnsupportedVersion);
+			}
+
+			var storedSessionId = bucket.GetSessionId(Key.SessionId);
+
+			if (storedSessionId is not null && storedSessionId != sessionId.SessionId)
+			{
+				throw new PersistenceException(Resources.Exception_PersistedStateCantBeReadStoredAndProvidedSessionIdsDoesNotMatch);
+			}
+
+			_stateMachineLocation = new Location(bucket.GetUri(Key.Location));
+
+			_stateMachineArguments = new Arguments(bucket.GetDataModelValue(Key.Arguments));
+
+			_stateMachine = bucket.TryGet(Key.StateMachineDefinition, out var memory) ? new StateMachineReader().Build(new Bucket(storageFactory(memory))) : null;
 		}
-
-		var storedSessionId = bucket.GetSessionId(Key.SessionId);
-
-		if (storedSessionId is not null && storedSessionId != sessionId.SessionId)
+		finally
 		{
-			throw new PersistenceException(Resources.Exception_PersistedStateCantBeReadStoredAndProvidedSessionIdsDoesNotMatch);
+			storage.Dispose();
 		}
-
-		_stateMachineLocation = new Location(bucket.GetUri(Key.Location));
-
-		_stateMachineArguments = new Arguments(bucket.GetDataModelValue(Key.Arguments));
-
-		_stateMachine = bucket.TryGet(Key.StateMachineDefinition, out var memory) ? new StateMachineReader().Build(new Bucket(storageFactory(memory))) : null;
 	}
 
 	[CalledByIoC]

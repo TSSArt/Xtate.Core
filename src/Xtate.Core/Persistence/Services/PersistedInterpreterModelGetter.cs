@@ -33,11 +33,11 @@ public class PersistedInterpreterModelGetter
 
 	public required IStateMachineArguments? StateMachineArguments { private get; [SetByIoC] init; }
 
-	public required ITransactionalStorage TransactionalStorage { private get; [SetByIoC] init; }
-
 	public required InterpreterModelBuilder InterpreterModelBuilder { private get; [SetByIoC] init; }
 
 	public required IErrorProcessor ErrorProcessor { private get; [SetByIoC] init; }
+
+	public required ITransactionalStorage TransactionalStorage { private get; [SetByIoC] init; }
 
 	[CalledByIoC]
 	public async ValueTask<IInterpreterModel> GetInterpreterModel()

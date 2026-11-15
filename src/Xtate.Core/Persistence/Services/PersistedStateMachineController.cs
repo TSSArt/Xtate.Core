@@ -22,7 +22,7 @@ using Xtate.StateMachineHost.Services;
 namespace Xtate.Persistence.Services;
 
 [InstantiatedByIoC]
-public class PersistedStateMachineController : StateMachineControllerBase, IPersistedStateMachineController
+public class PersistedStateMachineController : StateMachineRuntimeController, IPersistedStateMachineController
 {
 	public required Deferred<IEventScheduler> EventScheduler { get; init; }
 

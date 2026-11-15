@@ -33,4 +33,6 @@ public interface IStateMachineScopeManager
 	ValueTask DestroyAll();
 
 	ValueTask Terminate(SessionId sessionId);
+
+	ValueTask WaitAll();
 }

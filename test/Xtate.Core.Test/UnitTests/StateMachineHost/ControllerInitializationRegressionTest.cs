@@ -136,5 +136,5 @@ public class ControllerInitializationRegressionTest
 			   };
 	}
 
-	private sealed class TestController : StateMachineControllerBase;
+	private sealed class TestController : StateMachineRuntimeController;
 }

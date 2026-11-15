@@ -56,7 +56,6 @@ public class PersistenceModule : Module<StateMachineInterpreterModule, Persisten
 		Services.AddFactory<StorageManager>().For<ITransactionalStorage, StorageType>();
 
 		Services.ForService<ITransactionalStorage, StorageType>().UseArgValue(StorageType.StateMachineDefinition).IfAncestor<PersistedInterpreterModelGetter>();
-		Services.ForService<ITransactionalStorage, StorageType>().UseArgValue(StorageType.StateMachineDefinition).IfAncestor<ResumedStateMachineGetter>();
 		Services.ForService<ITransactionalStorage, StorageType>().UseArgValue(StorageType.StateMachineContext).IfAncestor<StateMachinePersistedContext>();
 		Services.ForService<ITransactionalStorage, StorageType>().UseArgValue(StorageType.StateMachineIncomingEvents).IfAncestor<PersistentEventQueue>();
 		Services.ForService<ITransactionalStorage, StorageType>().UseArgValue(StorageType.StateMachineScheduledEvents).IfAncestor<PersistentEventScheduler>();
@@ -74,9 +73,9 @@ public class PersistenceModule : Module<StateMachineInterpreterModule, Persisten
 		Services.AddImplementation<PersistedStateMachineExternalService>().For<StateMachineExternalService>();
 
 		Services.AddSharedTypeSync<SharedMemoryStreams<Any>>(SharedWithin.Container);
-		Services.AddImplementation<InMemoryStorageProvider>().For<IStorageProvider>();
+		Services.AddImplementation<InMemoryStorageProvider>().For<IStorageProvider>(Option.IfNotRegistered);
 
-		Services.AddImplementation<PersistedStateMachineController>().For<IPersistedStateMachineController>().For<IStateMachineController>();
+		Services.AddSharedImplementation<PersistedStateMachineController>(SharedWithin.Scope).For<IPersistedStateMachineController>().For<IStateMachineController>();
 
 		Services.AddImplementation<PersistedStateMachineHost>().For<IPersistedStateMachineHost>().For<IStateMachineHost>();
 	}

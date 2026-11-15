@@ -132,7 +132,7 @@ public class StateMachineControllerBaseCoverageTest
 			TaskMonitor = monitor
 		};
 
-	private sealed class TestStateMachineController : StateMachineControllerBase
+	private sealed class TestStateMachineController : StateMachineRuntimeController
 	{
 		// ReSharper disable once RedundantOverriddenMember
 		protected override ValueTask Start() => base.Start();

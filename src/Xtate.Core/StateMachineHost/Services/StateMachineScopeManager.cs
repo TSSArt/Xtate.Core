@@ -17,6 +17,7 @@
 
 using Xtate.Class;
 using Xtate.DataTypes;
+using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.StateMachine;
 using Xtate.TaskMonitor;
@@ -26,7 +27,7 @@ namespace Xtate.StateMachineHost.Services;
 [InstantiatedByIoC]
 public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, IAsyncDisposable
 {
-	private ConcurrentDictionary<SessionId, IServiceScope>? _scopes = new();
+	private ConcurrentDictionary<SessionId, (IServiceScope Scope, Task<DataModelValue> Result)>? _scopes = new();
 
 	public required IServiceScopeFactory ServiceScopeFactory { private get; [SetByIoC] init; }
 
@@ -78,20 +79,53 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		return await Run(stateMachineClass).ConfigureAwait(false);
 	}
 
-	public virtual ValueTask Destroy(SessionId sessionId) => TryGetScope(sessionId, out var serviceScope) ? Destroy(serviceScope) : ValueTask.CompletedTask;
+	public virtual async ValueTask Destroy(SessionId sessionId)
+	{
+		if (_scopes?.TryGetValue(sessionId, out var entry) == true)
+		{
+			try
+			{
+				var machineController = await entry.Scope.ServiceProvider.GetRequiredService<IStateMachineController>().ConfigureAwait(false);
+				
+				await machineController.Destroy().ConfigureAwait(false);
+			}
+			catch (ObjectDisposedException) { }
+
+			try
+			{
+				await entry.Result.ConfigureAwait(false);
+			}
+			catch (StateMachineDestroyedException) { }
+		}
+	}
+
+	public virtual async ValueTask Terminate(SessionId sessionId)
+	{
+		if (_scopes?.TryRemove(sessionId, out var entry) == true)
+		{
+			await entry.Scope.DisposeAsync().ConfigureAwait(false);
+			
+			try
+			{
+				await entry.Result.ConfigureAwait(false);
+			}
+			catch (OperationCanceledException) { }
+		}
+	}
 
 	public virtual ValueTask DestroyAll() => new(Task.WhenAll(DestroyTasks()));
 
-	public virtual ValueTask Terminate(SessionId sessionId) => _scopes?.TryRemove(sessionId, out var serviceScope) == true ? serviceScope.DisposeAsync() : ValueTask.CompletedTask;
+	public virtual ValueTask WaitAll() => new(Task.WhenAll(WaitTasks()));
 
 #endregion
 
 	protected virtual async ValueTask<StateMachineResult> Run(StateMachineClass stateMachineClass)
 	{
-		var serviceProvider = CreateServiceScope(stateMachineClass).ServiceProvider;
+		var resultTcs = new TaskCompletionSource<DataModelValue>();
+		var serviceProvider = CreateServiceScope(stateMachineClass, resultTcs.Task).ServiceProvider;
 
 		IStateMachineController? controller = null;
-		var resultTcs = new TaskCompletionSource<DataModelValue>();
+		Exception? exception = null;
 
 		try
 		{
@@ -99,20 +133,26 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 			return new StateMachineResult(resultTcs.Task);
 		}
+		catch (Exception ex)
+		{
+			exception = ex;
+
+			throw;
+		}
 		finally
 		{
 			if (controller is not null)
 			{
-				WaitAndCleanup(stateMachineClass.SessionId, controller, resultTcs).Forget(TaskMonitor);
+				WaitAndCleanup(stateMachineClass, controller, resultTcs).Forget(TaskMonitor);
 			}
 			else
 			{
-				await Cleanup(stateMachineClass.SessionId).ConfigureAwait(false);
+				await Cleanup(stateMachineClass, exception).ConfigureAwait(false);
 			}
 		}
 	}
 
-	private async ValueTask WaitAndCleanup(SessionId sessionId, IStateMachineController controller, TaskCompletionSource<DataModelValue> resultTcs)
+	private async ValueTask WaitAndCleanup(StateMachineClass stateMachineClass, IStateMachineController controller, TaskCompletionSource<DataModelValue> resultTcs)
 	{
 		Exception? exception = null;
 		Exception? cleanupException = null;
@@ -129,7 +169,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 		try
 		{
-			await Cleanup(sessionId).ConfigureAwait(false);
+			await Cleanup(stateMachineClass, exception).ConfigureAwait(false);
 		}
 		catch (Exception ex)
 		{
@@ -154,62 +194,30 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 	private IEnumerable<Task> DestroyTasks()
 	{
-		foreach (var scope in Scopes)
+		if (_scopes is not { } scopes)
 		{
-			if (Destroy(scope) is { IsCompletedSuccessfully: false } valueTask)
-			{
-				yield return valueTask.AsTask();
-			}
+			yield break;
+		}
+
+		foreach (var entry in scopes)
+		{
+			yield return Destroy(entry.Key).AsTask();
 		}
 	}
-
-	private bool TryGetScope(SessionId sessionId, [MaybeNullWhen(false)] out IServiceScope scope)
-	{
-		scope = null;
-
-		return _scopes?.TryGetValue(sessionId, out scope) == true;
-	}
-
-	private IEnumerable<IServiceScope> Scopes
-	{
-		get
-		{
-			if (_scopes is not { } scopes)
-			{
-				yield break;
-			}
-
-			foreach (var scope in scopes)
-			{
-				yield return scope.Value;
-			}
-		}
-	}
-
-	protected ValueTask WaitAll() => new(Task.WhenAll(WaitTasks()));
 
 	private IEnumerable<Task> WaitTasks()
 	{
-		foreach (var scope in Scopes)
+		if (_scopes is not { } scopes)
 		{
-			yield return Wait(scope).AsTask();
+			yield break;
+		}
+
+		foreach (var entry in scopes)
+		{
+			yield return entry.Value.Result;
 		}
 	}
-
-	private async ValueTask Wait(IServiceScope serviceScope)
-	{
-		var stateMachineController = await serviceScope.ServiceProvider.GetRequiredService<IStateMachineController>().ConfigureAwait(false);
-
-		await stateMachineController.GetResult().ConfigureAwait(false);
-	}
-
-	private static async ValueTask Destroy(IServiceScope serviceScope)
-	{
-		var stateMachineController = await serviceScope.ServiceProvider.GetRequiredService<IStateMachineController>().ConfigureAwait(false);
-
-		await stateMachineController.Destroy().ConfigureAwait(false);
-	}
-
+	
 	private async ValueTask<IStateMachineController> Start(IServiceProvider serviceProvider, SessionId sessionId)
 	{
 		StateMachineCollection.Register(sessionId);
@@ -221,14 +229,14 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		return stateMachineController;
 	}
 
-	private IServiceScope CreateServiceScope(StateMachineClass stateMachineClass)
+	private IServiceScope CreateServiceScope(StateMachineClass stateMachineClass, Task<DataModelValue> resultTask)
 	{
 		var scopes = _scopes;
 		Infra.EnsureNotDisposed(scopes is not null, this);
 
 		var serviceScope = ServiceScopeFactory.CreateScope(stateMachineClass.AddServices);
 
-		if (scopes.TryAdd(stateMachineClass.SessionId, serviceScope))
+		if (scopes.TryAdd(stateMachineClass.SessionId, (serviceScope, resultTask)))
 		{
 			return serviceScope;
 		}
@@ -238,13 +246,13 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		throw Infra.Fail<Exception>(Resources.Exception_MoreThanOneStateMachineWithSameSessionId);
 	}
 
-	private async ValueTask Cleanup(SessionId sessionId)
+	protected virtual async ValueTask Cleanup(StateMachineClass stateMachineClass, Exception? exception)
 	{
-		StateMachineCollection.Unregister(sessionId);
+		StateMachineCollection.Unregister(stateMachineClass.SessionId);
 
-		if (_scopes?.TryRemove(sessionId, out var serviceScope) == true)
+		if (_scopes?.TryRemove(stateMachineClass.SessionId, out var entry) == true)
 		{
-			await serviceScope.DisposeAsync().ConfigureAwait(false);
+			await entry.Scope.DisposeAsync().ConfigureAwait(false);
 		}
 	}
 
@@ -254,9 +262,9 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		{
 			_scopes = null;
 
-			while (scopes.TryTake(out _, out var serviceScope))
+			while (scopes.TryTake(out _, out var entry))
 			{
-				serviceScope.Dispose();
+				entry.Scope.Dispose();
 			}
 		}
 	}
@@ -267,9 +275,9 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		{
 			_scopes = null;
 
-			while (scopes.TryTake(out _, out var serviceScope))
+			while (scopes.TryTake(out _, out var entry))
 			{
-				await serviceScope.DisposeAsync().ConfigureAwait(false);
+				await entry.Scope.DisposeAsync().ConfigureAwait(false);
 			}
 		}
 	}

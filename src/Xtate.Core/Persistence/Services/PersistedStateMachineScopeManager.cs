@@ -16,7 +16,6 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.Class;
-using Xtate.DataTypes;
 using Xtate.IoC;
 using Xtate.Persistence.Extensions;
 using Xtate.StateMachine;
@@ -56,11 +55,11 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 		}
 	}
 
-	public required StorageManager StorageManager { private get; [SetByIoC] init; }
-
 	public required ITaskMonitor PersistedTaskMonitor { private get; [SetByIoC] init; }
 
 	public required SuspendEventDispatcher SuspendEventDispatcher { private get; [SetByIoC] init; }
+
+	public required StorageManager StorageManager { private get; [SetByIoC] init; }
 
 #region Interface IAsyncInitialization
 
@@ -92,37 +91,34 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 	{
 		var stateMachineResult = await base.Run(stateMachine).ConfigureAwait(false);
 
-		GetResultAndRemoveStorage(stateMachine.SessionId, unregister: true, stateMachineResult).Forget(PersistedTaskMonitor);
+		stateMachineResult.GetResult().Forget(PersistedTaskMonitor);
 	}
 
 	private bool IsAutoResumeOnInit(StateMachineClass stateMachineClass) => stateMachineClass is not IInvokedStateMachine;
 
 	protected override async ValueTask<StateMachineResult> Run(StateMachineClass stateMachineClass)
 	{
-		var autoResumeOnInit = IsAutoResumeOnInit(stateMachineClass);
-
-		if (autoResumeOnInit)
+		if (IsAutoResumeOnInit(stateMachineClass))
 		{
 			await Register(stateMachineClass).ConfigureAwait(false);
 		}
 
-		var stateMachineResult = await base.Run(stateMachineClass).ConfigureAwait(false);
-
-		return new StateMachineResult(GetResultAndRemoveStorage(stateMachineClass.SessionId, autoResumeOnInit, stateMachineResult));
+		return await base.Run(stateMachineClass).ConfigureAwait(false);
 	}
 
-	private async Task<DataModelValue> GetResultAndRemoveStorage(SessionId sessionId, bool unregister, StateMachineResult stateMachineResult)
+	protected override async ValueTask Cleanup(StateMachineClass stateMachineClass, Exception? exception)
 	{
-		var resultValue = await stateMachineResult.GetResult().ConfigureAwait(false);
+		await base.Cleanup(stateMachineClass, exception).ConfigureAwait(false);
 
-		if (unregister)
+		if (exception is not StateMachineSuspendedException)
 		{
-			await Unregister(sessionId).ConfigureAwait(false);
+			if (IsAutoResumeOnInit(stateMachineClass))
+			{
+				await Unregister(stateMachineClass.SessionId).ConfigureAwait(false);
+			}
+
+			await StorageManager.RemoveStorage(stateMachineClass.SessionId).ConfigureAwait(false);
 		}
-
-		await StorageManager.RemoveStorage(sessionId).ConfigureAwait(false);
-
-		return resultValue;
 	}
 
 	private async ValueTask Init()

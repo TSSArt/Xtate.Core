@@ -418,7 +418,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 
 		public void Forget(ValueTask valueTask) => ForgottenTasks.Add(valueTask.AsTask());
 
-		public void Forget<TResult>(ValueTask<TResult> valueTask) => ForgottenTasks.Add(valueTask.AsTask());
+		public void Forget<TResult>(ValueTask<TResult> valueTask) => Forget(valueTask.AsTask());
 
 	#endregion
 	}

@@ -20,6 +20,7 @@
 using System.Threading;
 using Xtate.Class;
 using Xtate.DataTypes;
+using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
@@ -152,10 +153,14 @@ public class StateMachineScopeManagerCoverageTest
 	public async Task DuplicateSessionDestroyDestroyAllAndTerminateCoverActiveAndMissingScopes()
 	{
 		var sessionId = SessionId.FromString("managed-session");
+		var terminatedSessionId = SessionId.FromString("terminated-session");
 		var resultCompletion = new TaskCompletionSource<DataModelValue>(TaskCreationOptions.RunContinuationsAsynchronously);
+		var terminatedResultCompletion = new TaskCompletionSource<DataModelValue>(TaskCreationOptions.RunContinuationsAsynchronously);
 		var destroyCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var controller = new Mock<IStateMachineController>();
-		controller.Setup(static value => value.GetResult()).Returns(new ValueTask<DataModelValue>(resultCompletion.Task));
+		controller.SetupSequence(static value => value.GetResult())
+				  .Returns(new ValueTask<DataModelValue>(resultCompletion.Task))
+				  .Returns(new ValueTask<DataModelValue>(terminatedResultCompletion.Task));
 		controller.Setup(static value => value.Destroy()).Returns(new ValueTask(destroyCompletion.Task));
 		var collection = new Mock<IStateMachineCollection>();
 		var monitor = new CapturingTaskMonitor();
@@ -166,23 +171,39 @@ public class StateMachineScopeManagerCoverageTest
 		await Assert.ThrowsExactlyAsync<InvalidOperationException>([ExcludeFromCodeCoverage] async () =>
 																	   await manager.Start(stateMachine, SecurityContextType.NewTrustedStateMachine));
 		await manager.Destroy(SessionId.FromString("missing-session"));
+
+		// Destroy waits for the controller and then for the state machine result, which a destroyed machine ends with StateMachineDestroyedException.
 		IStateMachineScopeManager scopeManager = manager;
 		var destroyAll = scopeManager.DestroyAll();
-		Assert.IsFalse(destroyAll.IsCompletedSuccessfully);
+		Assert.IsFalse(destroyAll.IsCompleted);
 		destroyCompletion.SetResult();
+		await Task.Yield();
+		Assert.IsFalse(destroyAll.IsCompleted);
+		resultCompletion.SetException(new StateMachineDestroyedException("destroyed") { Owner = sessionId, Reason = DestroyReason.DestroySignal });
 		await destroyAll;
-		await scopeManager.DestroyAll();
-		controller.Verify(static value => value.Destroy(), Times.Exactly(2));
+		await Assert.ThrowsExactlyAsync<StateMachineDestroyedException>([ExcludeFromCodeCoverage] async () => await result.GetResult());
 
-		await manager.Terminate(sessionId);
+		// The destroyed scope is already cleaned up: these calls are no-ops.
+		await scopeManager.DestroyAll();
 		await manager.Terminate(sessionId);
 		await manager.Destroy(sessionId);
-		resultCompletion.SetResult(DataModelValue.Null);
-		Assert.AreEqual(DataModelValue.Null, await result.GetResult());
+		controller.Verify(static value => value.Destroy(), Times.Once);
+
+		// Terminate disposes an active scope and waits for its result, which a disposed machine ends as canceled.
+		var terminatedResult = await manager.Start(CreateStateMachine(terminatedSessionId), SecurityContextType.NewTrustedStateMachine);
+		var terminate = manager.Terminate(terminatedSessionId);
+		Assert.IsFalse(terminate.IsCompleted);
+		terminatedResultCompletion.SetCanceled();
+		await terminate;
+		await manager.Terminate(terminatedSessionId);
+		await Assert.ThrowsAsync<OperationCanceledException>([ExcludeFromCodeCoverage] async () => await terminatedResult.GetResult());
+
 		var cts = new CancellationTokenSource();
 		cts.CancelAfter(TimeSpan.FromSeconds(10));
-		await monitor.ForgottenTasks.Single().WaitAsync(cts.Token);
+		await Task.WhenAll(monitor.ForgottenTasks).WaitAsync(cts.Token);
+		Assert.HasCount(expected: 2, monitor.ForgottenTasks);
 		collection.Verify(value => value.Unregister(sessionId), Times.Once);
+		collection.Verify(value => value.Unregister(terminatedSessionId), Times.Once);
 		manager.Dispose();
 	}
 
