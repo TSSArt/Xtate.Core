@@ -242,15 +242,16 @@ public class PersistingInterpreterReplayCoverageTest
 	}
 
 	[TestMethod]
-	[DataRow(PersistenceLevel.StableState, 1, 1)]
-	[DataRow(PersistenceLevel.Event, 0, 0)]
-	public async Task CheckpointRespectsConfiguredLevelAndShrinksOnlyAtStableState(PersistenceLevel level, int checkpointCount, int shrinkCount)
+	[DataRow(PersistenceLevel.StableState, 0, 1, 1)] // a stable state is storage level 0, the level Shrink compacts
+	[DataRow(PersistenceLevel.Event, 2, 0, 0)]
+	public async Task CheckpointRespectsConfiguredLevelAndShrinksOnlyAtStableState(PersistenceLevel level, int storageLevel, int checkpointCount, int shrinkCount)
 	{
 		using var storage = new InMemoryStorage(false);
 		var context = new Mock<IStateMachinePersistenceContext>();
 		context.Setup(value => value.GetStateBucket()).Returns(new Bucket(storage));
 		await Invoke(Create(context.Object), method: "CheckPoint", level);
-		context.Verify(value => value.CheckPoint((int)level), Times.Exactly(checkpointCount));
+		context.Verify(value => value.CheckPoint(storageLevel), Times.Exactly(checkpointCount));
+		context.Verify(value => value.CheckPoint(It.IsAny<int>()), Times.Exactly(checkpointCount));
 		context.Verify(value => value.Shrink(), Times.Exactly(shrinkCount));
 	}
 

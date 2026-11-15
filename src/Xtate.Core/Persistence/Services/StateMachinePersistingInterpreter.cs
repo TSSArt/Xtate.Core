@@ -291,11 +291,15 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 	{
 		if (level <= _persistenceLevel)
 		{
-			await StateMachinePersistenceContext.CheckPoint((int)level).ConfigureAwait(false);
-
 			if (level == PersistenceLevel.StableState)
 			{
+				await StateMachinePersistenceContext.CheckPoint(0).ConfigureAwait(false);
+				
 				await StateMachinePersistenceContext.Shrink().ConfigureAwait(false);
+			}
+			else
+			{
+				await StateMachinePersistenceContext.CheckPoint((int)level).ConfigureAwait(false);
 			}
 		}
 	}
