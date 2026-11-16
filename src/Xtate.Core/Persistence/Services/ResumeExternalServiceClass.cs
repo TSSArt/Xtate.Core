@@ -18,6 +18,7 @@
 using Xtate.DataModel;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
 
 namespace Xtate.Persistence.Services;
@@ -28,7 +29,9 @@ public class ResumeExternalServiceClass(
 	IEventDispatcher eventDispatcher,
 	IStateMachineSessionId stateMachineSessionId,
 	IStateMachineLocation stateMachineLocation,
-	ICaseSensitivity caseSensitivity) : ExternalServiceClass(invokeData, eventDispatcher, stateMachineSessionId, stateMachineLocation, caseSensitivity), IResumeExternalService
+	ICaseSensitivity caseSensitivity,
+	IEventScheduler eventScheduler)
+	: ExternalServiceClass(invokeData, eventDispatcher, stateMachineSessionId, stateMachineLocation, caseSensitivity, eventScheduler), IResumeExternalService
 {
 	public override void AddServices(IServiceCollection services)
 	{

@@ -51,6 +51,7 @@ public class StateMachineInterpreterModule : Module<InterpreterModelBuilderModul
 		Services.AddImplementation<InvokeIdEntityParser>().For<IEntityParserHandler>();
 		Services.AddImplementation<SendIdEntityParser>().For<IEntityParserHandler>();
 		Services.AddImplementation<InterpreterStateParser>().For<IEntityParserHandler>();
+		Services.AddImplementation<DataModelValueEntityParser>().For<IEntityParserHandler>();
 
 		Services.AddSharedImplementationSync<AssemblyTypeInfo, Type>(SharedWithin.Scope).For<IAssemblyTypeInfo>();
 

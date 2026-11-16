@@ -27,6 +27,7 @@ using Xtate.DataModel.Services;
 using Xtate.DataTypes;
 using Xtate.ExternalServices;
 using Xtate.Interpreter;
+using Xtate.IoC;
 using Xtate.IoC.ServiceArray.Internal;
 using Xtate.IoC.ServiceArray.Services;
 using Xtate.IoC.Tools;
@@ -75,6 +76,58 @@ public class CommunicationAndUtilityCoverageTest
 
 		var invalidEvent = CreateOutgoingEvent(type: "unknown", target: "external", delayMs: 0);
 		Assert.ThrowsExactly<ProcessorException>([ExcludeFromCodeCoverage]() => communication.TrySend(invalidEvent).AsTask().GetAwaiter().GetResult());
+	}
+
+	[TestMethod]
+	public async Task ExternalServiceScopeSchedulesThroughParentSchedulerWithoutCreatingAnother()
+	{
+		var schedulerResolutions = 0;
+		var scheduler = new Mock<IEventScheduler>();
+		var router = new Mock<IEventRouter>();
+		var immediateEvent = CreateOutgoingEvent(target: "external");
+		var delayedEvent = CreateOutgoingEvent(target: "external", delayMs: 5);
+		var routerEvent = new RouterEvent(immediateEvent) { SenderServiceId = InvokeId.FromString("sender") };
+		var sendId = SendId.FromString("send");
+		router.Setup(r => r.CanHandle(new FullUri("processor"))).Returns(true);
+		router.Setup(r => r.IsInternalTarget(new FullUri("internal"))).Returns(true);
+		router.Setup(r => r.GetRouterEvent(It.IsAny<IOutgoingEvent>(), It.IsAny<CancellationToken>())).ReturnsAsync(routerEvent);
+
+		var services = new ServiceCollection();
+		services.AddTransient<IEventScheduler>(_ =>
+		{
+			schedulerResolutions++;
+			return scheduler.Object;
+		});
+		services.AddConstant<IReadOnlyCollection<IEventRouter>>([router.Object]);
+		services.AddConstant<DisposeToken>(default(DisposeToken));
+		services.AddImplementation<ExternalCommunication>().For<IExternalCommunication>();
+		var provider = services.BuildProvider();
+		await using var providerLifetime = (IAsyncDisposable)provider;
+		var parentScheduler = await provider.GetRequiredService<IEventScheduler>();
+		Assert.AreEqual(expected: 1, schedulerResolutions);
+		var serviceClass = new ExternalServiceClass(
+			new InvokeData(InvokeId.FromString("service"), new FullUri("urn:service"), null, null, default, default),
+			Mock.Of<IEventDispatcher>(), Mock.Of<IStateMachineSessionId>(), Mock.Of<IStateMachineLocation>(), Mock.Of<ICaseSensitivity>(), parentScheduler);
+		var scopeFactory = await provider.GetRequiredService<IServiceScopeFactory>();
+		await using (var scope = scopeFactory.CreateScope(serviceClass.AddServices))
+		{
+			// The service scope has its own communication, but it schedules through the scheduler of the parent session.
+			var communication = await scope.ServiceProvider.GetRequiredService<IExternalCommunication>();
+
+			Assert.AreSame(parentScheduler, await scope.ServiceProvider.GetRequiredService<IEventScheduler>());
+			Assert.IsNull(await scope.ServiceProvider.GetService<IStateMachineContext>());
+			Assert.AreEqual(SendStatus.Sent, await communication.TrySend(immediateEvent));
+			Assert.AreEqual(SendStatus.Scheduled, await communication.TrySend(delayedEvent));
+			Assert.AreEqual(SendStatus.ToInternalQueue, await communication.TrySend(CreateOutgoingEvent(target: "internal", delayMs: 5)));
+			await communication.Cancel(sendId);
+			Assert.AreEqual(expected: 1, schedulerResolutions);
+			router.Verify(r => r.GetRouterEvent(It.IsAny<IOutgoingEvent>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+			router.Verify(r => r.Dispatch(routerEvent, It.IsAny<CancellationToken>()), Times.Once);
+		}
+
+		scheduler.Verify(s => s.ScheduleEvent(routerEvent, It.IsAny<CancellationToken>()), Times.Once);
+		scheduler.Verify(s => s.CancelEvent(sendId, It.IsAny<CancellationToken>()), Times.Once);
+		scheduler.VerifyNoOtherCalls();
 	}
 
 	[TestMethod]

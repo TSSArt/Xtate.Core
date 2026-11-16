@@ -21,7 +21,8 @@ using Xtate.Interpreter.Services;
 namespace Xtate.Persistence.Services;
 
 [InstantiatedByIoC]
-public class PersistentEventQueue(ITransactionalStorage storage) : EventQueue(new PersistentChannel<IIncomingEvent>(storage, Store, Restore)), IAsyncDisposable
+public class PersistentEventQueue(ITransactionalStorage storage)
+	: EventQueue(new PersistentChannel<IIncomingEvent>(storage, PersistedIncomingEvent.Store, PersistedIncomingEvent.Restore)), IAsyncDisposable
 {
 #region Interface IAsyncDisposable
 
@@ -36,16 +37,6 @@ public class PersistentEventQueue(ITransactionalStorage storage) : EventQueue(ne
 
 #endregion
 
-	private static void Store(Bucket bucket, IIncomingEvent incomingEvent)
-	{
-		if (incomingEvent is not PersistedIncomingEvent persistedIncomingEvent)
-		{
-			persistedIncomingEvent = new PersistedIncomingEvent(incomingEvent);
-		}
-
-		persistedIncomingEvent.Store(bucket);
-	}
-
 	protected override void Dispose(bool disposing)
 	{
 		if (disposing)
@@ -57,6 +48,4 @@ public class PersistentEventQueue(ITransactionalStorage storage) : EventQueue(ne
 	}
 
 	protected virtual ValueTask DisposeAsyncCore() => storage.DisposeAsync();
-
-	private static PersistedIncomingEvent Restore(Bucket bucket) => new(bucket);
 }

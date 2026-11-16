@@ -114,7 +114,8 @@ public class StateMachinePersistedContext : StateMachineContext, IStateMachinePe
 		_dataModelReferenceTracker = new DataModelReferenceTracker(bucket.Nested(StorageSection.DataModelReferences));
 		_dataModelPersistingController = new DataModelListPersistingController(bucket.Nested(StorageSection.DataModel), _dataModelReferenceTracker, DataModel);
 		_historyValuePersistingController = new KeyListPersistingController<StateEntityNode>(bucket.Nested(StorageSection.HistoryValue), HistoryValue, entityMap);
-		_internalQueuePersistingController = new EntityQueuePersistingController<IIncomingEvent>(bucket.Nested(StorageSection.InternalQueue), InternalQueue, EventCreator);
+		_internalQueuePersistingController = new EntityQueuePersistingController<IIncomingEvent>(
+			bucket.Nested(StorageSection.InternalQueue), InternalQueue, PersistedIncomingEvent.Restore, PersistedIncomingEvent.Store);
 
 		return ValueTask.CompletedTask;
 	}
@@ -122,8 +123,6 @@ public class StateMachinePersistedContext : StateMachineContext, IStateMachinePe
 	private static void StoreItemAction(Bucket bucket, InvokeNode invokeNode) => bucket.AddId(Bucket.RootKey, invokeNode.CurrentInvokeId);
 
 	private static void RestoreItemAction(Bucket bucket, InvokeNode invokeNode) => invokeNode.CurrentInvokeId = bucket.GetInvokeId(Bucket.RootKey);
-
-	private static IIncomingEvent EventCreator(Bucket bucket) => new PersistedIncomingEvent(bucket);
 
 	protected virtual async ValueTask DisposeAsyncCore()
 	{

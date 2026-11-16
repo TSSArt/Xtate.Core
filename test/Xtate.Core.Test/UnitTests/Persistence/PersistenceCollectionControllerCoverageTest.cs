@@ -34,7 +34,7 @@ public class PersistenceCollectionControllerCoverageTest
 		var bucket = new Bucket(storage);
 		var source = new EntityQueue<StoredEntity>();
 
-		using (new EntityQueuePersistingController<StoredEntity>(bucket, source, CreateStoredEntity))
+		using (new EntityQueuePersistingController<StoredEntity>(bucket, source, CreateStoredEntity, StoreStoredEntity))
 		{
 			source.Enqueue(new StoredEntity("first"));
 			source.Enqueue(new StoredEntity("second"));
@@ -44,7 +44,7 @@ public class PersistenceCollectionControllerCoverageTest
 
 		var restored = new EntityQueue<StoredEntity>();
 
-		using (new EntityQueuePersistingController<StoredEntity>(bucket, restored, CreateStoredEntity))
+		using (new EntityQueuePersistingController<StoredEntity>(bucket, restored, CreateStoredEntity, StoreStoredEntity))
 		{
 			Assert.HasCount(expected: 2, restored);
 			Assert.AreEqual(expected: "second", restored.Dequeue().Value);
@@ -52,7 +52,7 @@ public class PersistenceCollectionControllerCoverageTest
 		}
 
 		var empty = new EntityQueue<StoredEntity>();
-		using var emptyController = new EntityQueuePersistingController<StoredEntity>(bucket, empty, CreateStoredEntity);
+		using var emptyController = new EntityQueuePersistingController<StoredEntity>(bucket, empty, CreateStoredEntity, StoreStoredEntity);
 		Assert.IsEmpty(empty);
 	}
 
@@ -182,6 +182,8 @@ public class PersistenceCollectionControllerCoverageTest
 	}
 
 	private static StoredEntity CreateStoredEntity(Bucket bucket) => new(bucket.GetString(key: 0)!);
+
+	private static void StoreStoredEntity(Bucket bucket, StoredEntity entity) => entity.Store(bucket);
 
 	private sealed class StoredEntity(string value) : IStoreSupport
 	{

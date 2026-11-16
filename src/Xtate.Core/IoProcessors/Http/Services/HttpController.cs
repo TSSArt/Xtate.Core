@@ -20,6 +20,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Mime;
 using System.Text;
+using Xtate.DataModel;
 using Xtate.DataModel.Services;
 using Xtate.DataTypes;
 using Xtate.Http;
@@ -31,6 +32,7 @@ using Xtate.StateMachineHost;
 
 namespace Xtate.IoProcessors.Http.Services;
 
+[InstantiatedByIoC]
 public class HttpController
 {
 	private const string EventNameParameterName = @"_scxmleventname";
@@ -256,22 +258,32 @@ public class HttpController
 	{
 		var context = await httpListener.GetContextAsync().WaitAsync(token).ConfigureAwait(false);
 
+		await ProcessRequest(context, token).ConfigureAwait(false);
+	}
+
+	protected virtual async ValueTask<IIncomingEvent> CreateIncomingEvent(HttpListenerRequest request, CancellationToken token)
+	{
+		var (eventName, data) = await GetEventNameAndData(request, token).ConfigureAwait(false);
+
+		return new IncomingEvent
+			   {
+				   Name = EventName.FromString(eventName),
+				   Type = EventType.External,
+				   Data = data,
+				   Origin = request.Headers[Origin] is { } origin ? new FullUri(origin) : null,
+				   OriginType = HttpIoProcessorOriginType,
+				   InvokeId = request.Headers[ScxmlInvokeid] is { } invokeId ? InvokeId.FromString(invokeId) : null,
+				   SendId = request.Headers[ScxmlSendid] is { } sendId ? SendId.FromString(sendId) : null
+			   };
+	}
+
+	protected virtual async ValueTask ProcessRequest(HttpListenerContext context, CancellationToken token)
+	{
 		try
 		{
 			var request = context.Request;
 
-			var (eventName, data) = await GetEventNameAndData(request, token).ConfigureAwait(false);
-
-			var eventMessage = new IncomingEvent
-							   {
-								   Name = EventName.FromString(eventName),
-								   Type = EventType.External,
-								   Data = data,
-								   Origin = request.Headers[Origin] is { } origin ? new FullUri(origin) : null,
-								   OriginType = HttpIoProcessorOriginType,
-								   InvokeId = request.Headers[ScxmlInvokeid] is { } invokeId ? InvokeId.FromString(invokeId) : null,
-								   SendId = request.Headers[ScxmlSendid] is { } sendId ? SendId.FromString(sendId) : null
-							   };
+			var eventMessage = await CreateIncomingEvent(request, token).ConfigureAwait(false);
 
 			Infra.NotNull(request.Url);
 
@@ -300,7 +312,7 @@ public class HttpController
 		}
 	}
 
-	private async ValueTask<(string EventName, DataModelValue Data)> GetEventNameAndData(HttpListenerRequest request, CancellationToken token)
+	protected async ValueTask<(string EventName, DataModelValue Data)> GetEventNameAndData(HttpListenerRequest request, CancellationToken token)
 	{
 		static string? Normalize(string? name) => string.IsNullOrWhiteSpace(name) ? null : name;
 

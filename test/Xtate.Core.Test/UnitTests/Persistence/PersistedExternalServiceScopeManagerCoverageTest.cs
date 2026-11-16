@@ -677,7 +677,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 			Mock.Of<IEventDispatcher>(),
 			Mock.Of<IStateMachineSessionId>(service => service.SessionId == SessionId.FromString("parent")),
 			Mock.Of<IStateMachineLocation>(),
-			Mock.Of<ICaseSensitivity>());
+			Mock.Of<ICaseSensitivity>(),
+			Mock.Of<IEventScheduler>());
 
 	private static ResumeExternalServiceClass CreateResumeExternalServiceClass(InvokeData invokeData, IExternalServiceCollection _) =>
 		new(
@@ -685,7 +686,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 			Mock.Of<IEventDispatcher>(),
 			Mock.Of<IStateMachineSessionId>(service => service.SessionId == SessionId.FromString("parent")),
 			Mock.Of<IStateMachineLocation>(),
-			Mock.Of<ICaseSensitivity>());
+			Mock.Of<ICaseSensitivity>(),
+			Mock.Of<IEventScheduler>());
 
 	[ExcludeFromCodeCoverage]
 	private sealed class CapturingTaskMonitor : ITaskMonitor

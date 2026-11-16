@@ -15,7 +15,6 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using Xtate.Ancestor.Extensions;
 using Xtate.Interpreter.Internal;
 
 namespace Xtate.Persistence.Services;
@@ -30,16 +29,19 @@ internal sealed class EntityQueuePersistingController<T> : IDisposable where T :
 
 	private readonly EntityQueue<T> _entityQueue;
 
+	private readonly Action<Bucket, T> _store;
+
 	private int _headIndex;
 
 	private int _tailIndex;
 
-	public EntityQueuePersistingController(in Bucket bucket, EntityQueue<T> entityQueue, Func<Bucket, T> creator)
+	public EntityQueuePersistingController(in Bucket bucket, EntityQueue<T> entityQueue, Func<Bucket, T> creator, Action<Bucket, T> store)
 	{
 		if (creator is null) throw new ArgumentNullException(nameof(creator));
 
 		_bucket = bucket;
 		_entityQueue = entityQueue ?? throw new ArgumentNullException(nameof(entityQueue));
+		_store = store ?? throw new ArgumentNullException(nameof(store));
 
 		bucket.TryGet(Head, out _headIndex);
 		bucket.TryGet(Tail, out _tailIndex);
@@ -68,7 +70,7 @@ internal sealed class EntityQueuePersistingController<T> : IDisposable where T :
 			case EntityQueue<T>.ChangedAction.Enqueue:
 				var bucket = _bucket.Nested(_tailIndex++);
 				_bucket.Add(Tail, _tailIndex);
-				entity!.UseAncestor.As<IStoreSupport>().Store(bucket);
+				_store(bucket, entity!);
 
 				break;
 

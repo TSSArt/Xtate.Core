@@ -1398,6 +1398,15 @@ namespace Xtate {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Event scheduling is not supported..
+        /// </summary>
+        internal static string Exception_EventSchedulingIsNotSupported {
+            get {
+                return ResourceManager.GetString("Exception_EventSchedulingIsNotSupported", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Events for external services can&apos;t be delayed..
         /// </summary>
         internal static string Exception_EventsForExternalServicesCantBeDelayed {
@@ -1594,16 +1603,7 @@ namespace Xtate {
                 return ResourceManager.GetString("Exception_IndexValueMustBeNonNegativeInteger", resourceCulture);
             }
         }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Operation would exceed the maximum number of items in the list..
-        /// </summary>
-        internal static string Exception_ListSizeLimitExceeded {
-            get {
-                return ResourceManager.GetString("Exception_ListSizeLimitExceeded", resourceCulture);
-            }
-        }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to XIncludeReader does not support in-document references..
         /// </summary>
@@ -1799,6 +1799,15 @@ namespace Xtate {
         internal static string Exception_ListOfLocationsCannotBeEmpty {
             get {
                 return ResourceManager.GetString("Exception_ListOfLocationsCannotBeEmpty", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Operation would exceed the maximum number of items in the list..
+        /// </summary>
+        internal static string Exception_ListSizeLimitExceeded {
+            get {
+                return ResourceManager.GetString("Exception_ListSizeLimitExceeded", resourceCulture);
             }
         }
         

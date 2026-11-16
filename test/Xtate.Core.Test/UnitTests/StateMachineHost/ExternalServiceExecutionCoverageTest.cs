@@ -22,6 +22,7 @@ using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.Logging;
+using Xtate.Persistence;
 using Xtate.Scxml;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
@@ -46,12 +47,14 @@ public class ExternalServiceExecutionCoverageTest
 		var targetDispatcher = new Mock<IEventDispatcher>();
 		var sessionId = SessionId.FromString("session");
 		var location = new Uri("https://example.test/parent.scxml");
+		var parentScheduler = Mock.Of<IEventScheduler>();
 		var serviceClass = new ExternalServiceClass(
 			invokeData,
 			targetDispatcher.Object,
 			Mock.Of<IStateMachineSessionId>(s => s.SessionId == sessionId),
 			Mock.Of<IStateMachineLocation>(l => l.Location == location),
-			Mock.Of<ICaseSensitivity>(c => c.CaseInsensitive));
+			Mock.Of<ICaseSensitivity>(c => c.CaseInsensitive),
+			parentScheduler);
 
 		Assert.AreSame(invokeId, ((IExternalServiceInvokeId)serviceClass).InvokeId);
 		Assert.AreEqual(invokeData.Type, ((IExternalServiceType)serviceClass).Type);
@@ -67,6 +70,7 @@ public class ExternalServiceExecutionCoverageTest
 		var services = new ServiceCollection();
 		serviceClass.AddServices(services);
 		var provider = services.BuildProvider();
+		await using var providerLifetime = (IAsyncDisposable)provider;
 		Assert.AreSame(serviceClass, await provider.GetRequiredService<IStateMachineSessionId>());
 		Assert.AreSame(serviceClass, await provider.GetRequiredService<IStateMachineLocation>());
 		Assert.AreSame(serviceClass, await provider.GetRequiredService<ICaseSensitivity>());
@@ -75,6 +79,9 @@ public class ExternalServiceExecutionCoverageTest
 		Assert.AreSame(serviceClass, await provider.GetRequiredService<IExternalServiceSource>());
 		Assert.AreSame(serviceClass, await provider.GetRequiredService<IExternalServiceParameters>());
 		Assert.AreSame(serviceClass, await provider.GetRequiredService<IParentStateMachineSessionId>());
+		Assert.AreSame(parentScheduler, await provider.GetRequiredService<IEventScheduler>());
+		Assert.IsNull(await provider.GetService<IStateMachineContext>());
+		Assert.IsNull(await provider.GetService<IStateMachinePersistenceContext>());
 		var dispatched = new List<IIncomingEvent>();
 		targetDispatcher.Setup(value => value.Dispatch(It.IsAny<IIncomingEvent>(), CancellationToken.None))
 						.Callback<IIncomingEvent, CancellationToken>((message, _) => dispatched.Add(message))

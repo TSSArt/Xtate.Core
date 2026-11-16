@@ -17,7 +17,6 @@
 
 // ReSharper disable MethodHasAsyncOverload
 
-using System.Reflection;
 using Xtate.DataModel;
 using Xtate.DataModel.Services;
 using Xtate.Interpreter;
@@ -94,18 +93,63 @@ public class StateMachinePersistedContextCoverageTest
 	}
 
 	[TestMethod]
-	public void EventCreatorRestoresPersistedIncomingEvent()
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task InternalQueueNormalizesIncomingEventsToItsOwnPersistenceFormat(bool incompatibleStoreSupport)
+	{
+		var storage = new RecordingTransactionalStorage();
+		var source = CreateContext(storage);
+		await source.InitializeAsync();
+		IIncomingEvent expected = new IncomingEvent
+		{
+			Name = EventName.ErrorExecution,
+			Type = EventType.Platform,
+			SendId = SendId.FromString("failed-send"),
+			Origin = new FullUri("urn:origin"),
+			OriginType = new FullUri("urn:processor"),
+			InvokeId = InvokeId.FromString("model", "unique-model"),
+			Data = "original failure",
+			Ancestor = new InvalidOperationException("original failure")
+		};
+		if (incompatibleStoreSupport)
+		{
+			expected = new IncompatiblePersistedIncomingEvent(expected);
+		}
+
+		source.InternalQueue.Enqueue(expected);
+		source.InternalQueue.Enqueue(new IncomingEvent { Name = EventName.FromString("raised.event"), Type = EventType.Internal });
+		Assert.AreSame(expected, source.InternalQueue.Peek());
+
+		var restored = CreateContext(storage);
+		await restored.InitializeAsync();
+
+		Assert.HasCount(expected: 2, restored.InternalQueue);
+		var actual = restored.InternalQueue.Dequeue();
+		Assert.IsInstanceOfType<PersistedIncomingEvent>(actual);
+		Assert.AreEqual(expected.Name, actual.Name);
+		Assert.AreEqual(expected.Type, actual.Type);
+		Assert.AreEqual(expected.SendId, actual.SendId);
+		Assert.AreEqual(expected.Origin, actual.Origin);
+		Assert.AreEqual(expected.OriginType, actual.OriginType);
+		Assert.AreEqual(expected.InvokeId, actual.InvokeId);
+		Assert.AreEqual(expected.Data, actual.Data);
+
+		var resumed = CreateContext(storage);
+		await resumed.InitializeAsync();
+		Assert.HasCount(expected: 1, resumed.InternalQueue);
+		Assert.AreEqual(EventName.FromString("raised.event"), resumed.InternalQueue.Dequeue().Name);
+	}
+
+	[TestMethod]
+	public void RestoreRestoresPersistedIncomingEvent()
 	{
 		var bucket = new Bucket(new InMemoryStorage(writeOnly: false));
 		bucket.Add(Key.TypeInfo, TypeInfo.EventObject);
 		bucket.AddEventName(Key.Name, EventName.FromString("persisted.event"));
 		bucket.Add(Key.Type, EventType.External);
 
-		var restored = typeof(StateMachinePersistedContext)
-					   .GetMethod(name: "EventCreator", BindingFlags.Static | BindingFlags.NonPublic)!
-					   .Invoke(obj: null, [bucket]);
+		var incomingEvent = PersistedIncomingEvent.Restore(bucket);
 
-		var incomingEvent = Assert.IsInstanceOfType<PersistedIncomingEvent>(restored);
 		Assert.AreEqual(expected: "persisted.event", incomingEvent.Name.ToString());
 		Assert.AreEqual(EventType.External, incomingEvent.Type);
 	}
@@ -136,6 +180,11 @@ public class StateMachinePersistedContextCoverageTest
 		documentIds.Last!.Value = documentId;
 
 		return invoke;
+	}
+
+	private sealed class IncompatiblePersistedIncomingEvent(IIncomingEvent incomingEvent) : IncomingEvent(incomingEvent), IStoreSupport
+	{
+		void IStoreSupport.Store(Bucket bucket) => throw new AssertFailedException("The internal queue must use its own persistence format.");
 	}
 
 	private sealed class SingleEntityMap(IEntity entity) : IEntityMap

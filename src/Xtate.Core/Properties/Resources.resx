@@ -1101,4 +1101,7 @@ Exception: {3}</value>
   <data name="Exception_TheUnderlyingTaskIsAlreadyInFinalState" xml:space="preserve">
 	  <value>The underlying task is already in a final state.</value>
   </data>
+  <data name="Exception_EventSchedulingIsNotSupported" xml:space="preserve">
+	  <value>Event scheduling is not supported.</value>
+  </data>
 </root>

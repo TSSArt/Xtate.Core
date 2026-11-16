@@ -30,7 +30,8 @@ public class ExternalServiceClass(
 	IEventDispatcher eventDispatcher,
 	IStateMachineSessionId stateMachineSessionId,
 	IStateMachineLocation stateMachineLocation,
-	ICaseSensitivity caseSensitivity)
+	ICaseSensitivity caseSensitivity,
+	IEventScheduler eventScheduler)
 	: IExternalServiceInvokeId,
 	  IExternalServiceType,
 	  IExternalServiceSource,
@@ -127,5 +128,8 @@ public class ExternalServiceClass(
 		services.AddForwarding<IExternalServiceParameters>(self);
 		services.AddForwarding<IParentEventDispatcher>(self);
 		services.AddForwarding<IParentStateMachineSessionId>(self);
+
+		services.AddForwarding<IEventScheduler>(_ => eventScheduler);
+		services.AddConstant<IStateMachineContext?>(null);
 	}
 }

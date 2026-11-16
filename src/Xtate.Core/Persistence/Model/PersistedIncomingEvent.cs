@@ -26,7 +26,7 @@ namespace Xtate.Persistence;
 
 public class PersistedIncomingEvent : IncomingEvent, IStoreSupport
 {
-	public PersistedIncomingEvent(IIncomingEvent incomingEvent) : base(incomingEvent) { }
+	private PersistedIncomingEvent(IIncomingEvent incomingEvent) : base(incomingEvent) { }
 
 	public PersistedIncomingEvent(in Bucket bucket)
 	{
@@ -59,4 +59,16 @@ public class PersistedIncomingEvent : IncomingEvent, IStoreSupport
 	}
 
 #endregion
+
+	public static void Store(Bucket bucket, IIncomingEvent incomingEvent)
+	{
+		if (incomingEvent is not PersistedIncomingEvent persistedIncomingEvent)
+		{
+			persistedIncomingEvent = new PersistedIncomingEvent(incomingEvent);
+		}
+
+		persistedIncomingEvent.Store(bucket);
+	}
+
+	public static PersistedIncomingEvent Restore(Bucket bucket) => new(bucket);
 }
