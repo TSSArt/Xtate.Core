@@ -103,6 +103,11 @@ internal sealed class DataModelListPersistingController : DataModelPersistingCon
 		if (_list.Count > 0)
 		{
 			_shrink = true;
+
+			if (_bucket.Nested(0).TryGet(Key.Operation, out Key _))
+			{
+				RemoveWritableEntries();
+			}
 		}
 
 		while (true)
@@ -203,6 +208,35 @@ internal sealed class DataModelListPersistingController : DataModelPersistingCon
 			}
 
 			_record++;
+		}
+	}
+
+	/// <summary>
+	///     The log describes the whole list: its non-writable entries are written by index and its writable entries are
+	///     appended (see <see cref="Shrink" />). A list that is restored over a prefilled one (for example, the state
+	///     machine arguments, which are read from their own record on resume) keeps the entries the log sets by index and
+	///     drops its writable entries, which the log appends again.
+	/// </summary>
+	private void RemoveWritableEntries()
+	{
+		if (_list.Access != DataModelAccess.Writable)
+		{
+			return;
+		}
+
+		if (!_list.HasItemAccess)
+		{
+			_list.SetLengthInternal(length: 0, throwOnDeny: false);
+
+			return;
+		}
+
+		for (var index = _list.Count - 1; index >= 0; index--)
+		{
+			if (_list.TryGet(index, out var entry) && entry.Access == DataModelAccess.Writable)
+			{
+				_list.RemoveInternal(index, throwOnDeny: false);
+			}
 		}
 	}
 

@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.Class;
+using Xtate.DataTypes;
 using Xtate.IoC;
 using Xtate.Persistence.Extensions;
 using Xtate.StateMachine;
@@ -91,7 +92,23 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 	{
 		var stateMachineResult = await base.Run(stateMachine).ConfigureAwait(false);
 
-		stateMachineResult.GetResult().Forget(PersistedTaskMonitor);
+		IgnoreSuspension(stateMachineResult.GetResult()).Forget(PersistedTaskMonitor);
+	}
+
+	/// <summary>
+	///     Nobody waits for the result of a resumed state machine, so the task monitor observes it. Suspending the machine
+	///     again (when the host is suspended) is the expected way for it to end and is not reported as a failure.
+	/// </summary>
+	private static async ValueTask<DataModelValue> IgnoreSuspension(ValueTask<DataModelValue> result)
+	{
+		try
+		{
+			return await result.ConfigureAwait(false);
+		}
+		catch (StateMachineSuspendedException)
+		{
+			return DataModelValue.Undefined;
+		}
 	}
 
 	private bool IsAutoResumeOnInit(StateMachineClass stateMachineClass) => stateMachineClass is not IInvokedStateMachine;

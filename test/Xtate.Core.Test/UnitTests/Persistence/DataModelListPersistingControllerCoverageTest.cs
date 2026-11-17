@@ -61,6 +61,75 @@ public class DataModelListPersistingControllerCoverageTest
 	}
 
 	[TestMethod]
+	public void RestoreIntoPrefilledListDoesNotDuplicateEntries()
+	{
+		// A resumed state machine gets its arguments from the persisted arguments and then restores the same list
+		// from the data model's log: the replayed Append records must replace the prefilled entries, not add to them.
+		using var storage = new InMemoryStorage(writeOnly: false);
+		var root = new Bucket(storage);
+		var listBucket = root.Nested("list");
+		var referencesBucket = root.Nested("references");
+
+		using (var tracker = new DataModelReferenceTracker(referencesBucket))
+		using (new DataModelListPersistingController(listBucket, tracker, CreateArgs())) { }
+
+		for (var resume = 0; resume < 3; resume++)
+		{
+			var restored = CreateArgs();
+
+			using var tracker = new DataModelReferenceTracker(referencesBucket);
+			using var controller = new DataModelListPersistingController(listBucket, tracker, restored);
+
+			Assert.AreEqual(expected: 2, restored.Count);
+			Assert.AreEqual(expected: "What is SCXML?", restored["prompt"].AsString());
+			Assert.AreEqual(expected: 1, restored.GetMetadata()!.Count);
+		}
+
+		static DataModelList CreateArgs()
+		{
+			var list = new DataModelList { ["prompt"] = "What is SCXML?", ["count"] = 1 };
+			list.SetMetadata(new DataModelList { ["__type"] = "obj" });
+
+			return list;
+		}
+	}
+
+	[TestMethod]
+	public void RestoreIntoPrefilledListKeepsNonWritableBaseEntries()
+	{
+		using var storage = new InMemoryStorage(writeOnly: false);
+		var root = new Bucket(storage);
+		var listBucket = root.Nested("list");
+		var referencesBucket = root.Nested("references");
+
+		var source = CreateBase();
+
+		using (var tracker = new DataModelReferenceTracker(referencesBucket))
+		using (new DataModelListPersistingController(listBucket, tracker, source))
+		{
+			source["answer"] = "42";
+		}
+
+		var restored = CreateBase();
+
+		using (var tracker = new DataModelReferenceTracker(referencesBucket))
+		using (new DataModelListPersistingController(listBucket, tracker, restored))
+		{
+			Assert.AreEqual(expected: 2, restored.Count);
+			Assert.AreEqual(expected: "constant", restored["_name"].AsString());
+			Assert.AreEqual(expected: "42", restored["answer"].AsString());
+		}
+
+		static DataModelList CreateBase()
+		{
+			var list = new DataModelList();
+			list.AddInternal(key: "_name", "constant", DataModelAccess.ReadOnly);
+
+			return list;
+		}
+	}
+
+	[TestMethod]
 	public void ConstructorRejectsNullTrackerAndList()
 	{
 		using var storage = new InMemoryStorage(writeOnly: false);
