@@ -48,8 +48,8 @@ public class InvokedStateMachineEventInvokeIdTest
 		       {finalize}
 		     </invoke>
 		     {transitions}
-		     <transition event="done.invoke.child.ok" target="passed"/>
-		     <transition event="done.invoke.child.error" target="failed"/>
+		     <transition event="done.invoke.child" target="passed"/>
+		     <transition event="error.invoke.child" target="failed"/>
 		     <transition event="error" target="failed"/>
 		   </state>
 		   <final id="passed"><donedata><content>passed</content></donedata></final>

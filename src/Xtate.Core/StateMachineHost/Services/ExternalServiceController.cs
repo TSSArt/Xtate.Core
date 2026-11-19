@@ -97,5 +97,5 @@ public class ExternalServiceController : IExternalServiceController
 		new() { Name = EventName.GetDoneInvokeName(ExternalServiceInvokeId.InvokeId), Data = result, Type = Const.ScxmlIoProcessorId, Target = Const.ParentTarget };
 
 	private EventEntity CreateEventFromException(Exception ex) =>
-		new() { Name = EventName.GetDoneInvokeErrorName(ExternalServiceInvokeId.InvokeId), Data = DataConverter.FromException(ex), Type = Const.ScxmlIoProcessorId, Target = Const.ParentTarget };
+		new() { Name = EventName.GetErrorInvokeName(ExternalServiceInvokeId.InvokeId), Data = DataConverter.FromException(ex), Type = Const.ScxmlIoProcessorId, Target = Const.ParentTarget };
 }

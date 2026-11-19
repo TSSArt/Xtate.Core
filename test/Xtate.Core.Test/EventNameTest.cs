@@ -95,7 +95,21 @@ public class EventNameTest
 		var eventName = EventName.GetDoneInvokeName(invokeId);
 
 		// Assert
-		Assert.AreEqual(expected: "done.invoke.testInvoke.ok", eventName.ToString());
+		Assert.AreEqual(expected: "done.invoke.testInvoke", eventName.ToString());
+	}
+
+	[TestMethod]
+	public void EventName_GetErrorInvokeName_ShouldReturnCorrectEventName()
+	{
+		// Arrange
+		var invokeId = InvokeId.FromString("testInvoke");
+
+		// Act
+		var eventName = EventName.GetErrorInvokeName(invokeId);
+
+		// Assert
+		Assert.AreEqual(expected: "error.invoke.testInvoke", eventName.ToString());
+		Assert.IsTrue(eventName.IsError());
 	}
 
 	[TestMethod]

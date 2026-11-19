@@ -42,7 +42,7 @@ public class InlineContentInvokeIntegrationTest
 						         <content>{content}</content>
 						       </invoke>
 						       <transition event="from.child" target="passed"/>
-						       <transition event="done.invoke" target="failed"/>
+						       <transition event="done.invoke error.invoke" target="failed"/>
 						     </state>
 						     <final id="passed">
 						       <donedata><content>passed</content></donedata>

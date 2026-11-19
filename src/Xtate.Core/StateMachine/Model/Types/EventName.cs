@@ -39,8 +39,6 @@ public readonly struct EventName : IReadOnlyList<IIdentifier>, IEquatable<EventN
 
 	private static readonly IIdentifier StateIdentifier = Identifier.FromString("state");
 
-	private static readonly IIdentifier OkIdentifier = Identifier.FromString("ok");
-
 	private static readonly IIdentifier ErrorIdentifier = Identifier.FromString("error");
 
 	private static readonly IIdentifier InvokeIdentifier = Identifier.FromString("invoke");
@@ -210,9 +208,9 @@ public readonly struct EventName : IReadOnlyList<IIdentifier>, IEquatable<EventN
 
 	internal static EventName GetDoneStateName(IIdentifier id) => GetEventName(DoneIdentifier, StateIdentifier, id.Value);
 
-	internal static EventName GetDoneInvokeName(InvokeId invokeId) => GetEventName(DoneIdentifier, InvokeIdentifier, invokeId.Value, OkIdentifier);
+	internal static EventName GetDoneInvokeName(InvokeId invokeId) => GetEventName(DoneIdentifier, InvokeIdentifier, invokeId.Value);
 
-	internal static EventName GetDoneInvokeErrorName(InvokeId invokeId) => GetEventName(DoneIdentifier, InvokeIdentifier, invokeId.Value, ErrorIdentifier);
+	internal static EventName GetErrorInvokeName(InvokeId invokeId) => GetEventName(ErrorIdentifier, InvokeIdentifier, invokeId.Value);
 
 	public void WriteTo(XmlWriter writer)
 	{

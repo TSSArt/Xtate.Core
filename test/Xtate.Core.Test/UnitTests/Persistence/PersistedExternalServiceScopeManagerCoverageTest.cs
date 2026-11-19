@@ -173,7 +173,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 
 		await controller.WaitForCompletion();
 
-		Assert.AreEqual(EventName.GetDoneInvokeErrorName(invokeId), sentEvents.Single().Name);
+		Assert.AreEqual(EventName.GetErrorInvokeName(invokeId), sentEvents.Single().Name);
 		service.VerifyNoOtherCalls();
 	}
 
@@ -321,7 +321,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		await scopeManager.InitializeAsync();
 		await Task.WhenAll(taskMonitor.ForgottenTasks);
 
-		Assert.AreEqual(EventName.GetDoneInvokeErrorName(invokeData.InvokeId), sentEvents.Single().Name);
+		Assert.AreEqual(EventName.GetErrorInvokeName(invokeData.InvokeId), sentEvents.Single().Name);
 		collection.Verify(value => value.Unregister(invokeData.InvokeId), Times.Once);
 		externalService.Verify(static service => service.GetResult(), Times.Never);
 	}
@@ -366,7 +366,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 
 		Assert.HasCount(expected: 2, sentEvents);
 		CollectionAssert.AreEquivalent(
-			new[] { EventName.GetDoneInvokeErrorName(firstInvoke.InvokeId), EventName.GetDoneInvokeErrorName(secondInvoke.InvokeId) },
+			new[] { EventName.GetErrorInvokeName(firstInvoke.InvokeId), EventName.GetErrorInvokeName(secondInvoke.InvokeId) },
 			sentEvents.Select(outgoingEvent => outgoingEvent.Name).ToArray());
 		resumedCollection.Verify(value => value.Unregister(firstInvoke.InvokeId), Times.Once);
 		resumedCollection.Verify(value => value.Unregister(secondInvoke.InvokeId), Times.Once);
@@ -409,7 +409,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		await resumedManager.InitializeAsync();
 		await Task.WhenAll(taskMonitor.ForgottenTasks);
 
-		Assert.AreEqual(EventName.GetDoneInvokeErrorName(invokeData.InvokeId), sentEvents.Single().Name);
+		Assert.AreEqual(EventName.GetErrorInvokeName(invokeData.InvokeId), sentEvents.Single().Name);
 		resumableService.Verify(static service => service.RestoreExecutionState(), Times.Once);
 		externalService.Verify(static service => service.GetResult(), Times.Never);
 		collection.Verify(value => value.Unregister(invokeData.InvokeId), Times.Once);
