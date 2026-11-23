@@ -88,12 +88,6 @@ public class InterpreterModelStateWrapperCoverageTest
 		CollectionAssert.AreEqual(new StateEntityNode[] { state, missingState }, node.TargetState.ToArray());
 		node.SetSource(state);
 		Assert.AreSame(state, node.Source);
-
-		node.Deconstruct(out var self, out var type, out var target, out var descriptors);
-		Assert.AreSame(node, self);
-		Assert.AreEqual(TransitionType.External, type);
-		Assert.AreEqual(expected: 2, target.Count);
-		Assert.AreEqual(expected: "event", descriptors[0].Value);
 	}
 
 	[TestMethod]

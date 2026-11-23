@@ -105,15 +105,4 @@ public class TransitionNode : ITransition, IAncestorProvider, IDocumentId, IDebu
 	}
 
 	public void SetSource(StateEntityNode source) => Source = source;
-
-	public void Deconstruct(out TransitionNode self,
-							out TransitionType type,
-							out Target target,
-							out EventDescriptors eventDescriptors)
-	{
-		self = this;
-		type = Type;
-		target = Target;
-		eventDescriptors = EventDescriptors;
-	}
 }

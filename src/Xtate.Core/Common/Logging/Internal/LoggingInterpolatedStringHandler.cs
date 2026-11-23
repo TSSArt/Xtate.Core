@@ -65,6 +65,8 @@ public readonly struct LoggingInterpolatedStringHandler
 
 	public void AppendFormatted(object? value, string? format = null, [CallerArgumentExpression(nameof(value))] string? expression = null)
 	{
+		var name = ParseNameAndFormat(ref format) ?? expression!;
+
 		Span<char> buf = stackalloc char[StackSpan<char>.MaxLengthInStack];
 
 		if (value is ISpanFormattable spanFormattable && spanFormattable.TryFormat(buf, out var charsWritten, format.AsSpan(), _provider))
@@ -80,7 +82,28 @@ public readonly struct LoggingInterpolatedStringHandler
 			_stringBuilder!.Append(value);
 		}
 
-		_parametersBuilder!.Add(new LoggingParameter(expression!, value, format));
+		_parametersBuilder!.Add(new LoggingParameter(name, value, format));
+	}
+
+	/// <summary>
+	///     Splits a <c>@name|format</c> format clause into the parameter name and the actual format string.
+	///     Returns <see langword="null" /> when the clause does not start with <c>@</c> (format is left untouched) or
+	///     the name part is empty (format is still replaced by the part after <c>|</c>).
+	/// </summary>
+	private static string? ParseNameAndFormat(ref string? format)
+	{
+		if (format is not { Length: > 0 } || format[0] != '@')
+		{
+			return null;
+		}
+
+		var pipeIndex = format.IndexOf('|');
+		var nameLength = (pipeIndex < 0 ? format.Length : pipeIndex) - 1;
+		var name = nameLength > 0 ? format.Substring(startIndex: 1, nameLength) : null;
+
+		format = pipeIndex >= 0 && pipeIndex < format.Length - 1 ? format[(pipeIndex + 1)..] : null;
+
+		return name;
 	}
 
 	public void AppendFormatted(object? value,

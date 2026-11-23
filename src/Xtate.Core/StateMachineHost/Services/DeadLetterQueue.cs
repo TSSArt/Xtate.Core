@@ -28,7 +28,7 @@ public class DeadLetterQueue<TSource> : IDeadLetterQueue<TSource>
 #region Interface IDeadLetterQueue<TSource>
 
 	public ValueTask Enqueue(ServiceId recipientServiceId, IIncomingEvent incomingEvent) =>
-		Logger.Write(Level.Warning, eventId: 1, $@"Event can't be delivered to {recipientServiceId.ServiceType} [{recipientServiceId}].", incomingEvent);
+		Logger.Write(Level.Warning, eventId: 1, $@"Event can't be delivered to {recipientServiceId.ServiceType:@serviceType} [{recipientServiceId:@serviceId}].", incomingEvent);
 
 #endregion
 }

@@ -179,8 +179,7 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 			{
 				if (Logger.IsEnabled(Level.Error))
 				{
-					var sendId = scheduledEvent.SendId;
-					await Logger.Write(Level.Error, eventId: 1, $@"Error on dispatching event. SendId: [{sendId}].", ex).ConfigureAwait(false);
+					await Logger.Write(Level.Error, eventId: 1, $@"Error on dispatching event. SendId: [{scheduledEvent.SendId:@sendId}].", ex).ConfigureAwait(false);
 				}
 			}
 		}

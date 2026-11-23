@@ -173,6 +173,44 @@ public class LoggerCoverageTest
 		Assert.IsTrue(disabledParameters.IsDefault);
 	}
 
+	[TestMethod]
+	public async Task LoggerInterpolatedWritesHonorExplicitParameterNamesInFormatClause()
+	{
+		var generic = new CapturingGenericProvider(Level.Info);
+		var logger = new Logger<TestSource>
+					 {
+						 LogWriters = [generic],
+						 NonGenericLogWriters = [],
+						 LogEnrichers = EmptyAsync<ILogEnricher<TestSource>>(),
+						 EntityParserHandlers = EmptyAsync<IEntityParserHandler>()
+					 };
+		var method = new KeyValuePair<string, string>(key: "k", value: "POST");
+		const double elapsedMs = 12.3456;
+		const int count = 7;
+
+		await logger.Write(Level.Info, eventId: 33, $"HTTP {method.Value:@method} in {elapsedMs:@elapsedMs|F2} ms; {count,5:@cnt|D3}; {count:@|D2}; {count:@n|}");
+
+		var entry = generic.Entries.Single();
+		Assert.AreEqual(expected: "HTTP POST in 12.35 ms;   007; 07; 7", entry.Message);
+		Assert.HasCount(expected: 5, entry.Parameters);
+
+		Assert.AreEqual(expected: "method", entry.Parameters[0].Name);
+		Assert.AreEqual(expected: "POST", entry.Parameters[0].Value);
+		Assert.IsNull(entry.Parameters[0].Format);
+
+		Assert.AreEqual(expected: "elapsedMs", entry.Parameters[1].Name);
+		Assert.AreEqual(expected: "F2", entry.Parameters[1].Format);
+
+		Assert.AreEqual(expected: "cnt", entry.Parameters[2].Name);
+		Assert.AreEqual(expected: "D3", entry.Parameters[2].Format);
+
+		Assert.AreEqual(nameof(count), entry.Parameters[3].Name);
+		Assert.AreEqual(expected: "D2", entry.Parameters[3].Format);
+
+		Assert.AreEqual(expected: "n", entry.Parameters[4].Name);
+		Assert.IsNull(entry.Parameters[4].Format);
+	}
+
 	private static Logger<TestSource> CreateLogger(ILogProvider<TestSource> generic, ILogProvider nonGeneric) =>
 		new()
 		{
