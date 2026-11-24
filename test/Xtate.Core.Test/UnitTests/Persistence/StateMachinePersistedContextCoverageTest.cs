@@ -101,16 +101,17 @@ public class StateMachinePersistedContextCoverageTest
 		var source = CreateContext(storage);
 		await source.InitializeAsync();
 		IIncomingEvent expected = new IncomingEvent
-		{
-			Name = EventName.ErrorExecution,
-			Type = EventType.Platform,
-			SendId = SendId.FromString("failed-send"),
-			Origin = new FullUri("urn:origin"),
-			OriginType = new FullUri("urn:processor"),
-			InvokeId = InvokeId.FromString("model", "unique-model"),
-			Data = "original failure",
-			Ancestor = new InvalidOperationException("original failure")
-		};
+								  {
+									  Name = EventName.ErrorExecution,
+									  Type = EventType.Platform,
+									  SendId = SendId.FromString("failed-send"),
+									  Origin = new FullUri("urn:origin"),
+									  OriginType = new FullUri("urn:processor"),
+									  InvokeId = InvokeId.FromString(invokeId: "model", uniqueInvokeId: "unique-model"),
+									  Data = "original failure",
+									  Ancestor = new InvalidOperationException("original failure")
+								  };
+
 		if (incompatibleStoreSupport)
 		{
 			expected = new IncompatiblePersistedIncomingEvent(expected);
@@ -184,7 +185,11 @@ public class StateMachinePersistedContextCoverageTest
 
 	private sealed class IncompatiblePersistedIncomingEvent(IIncomingEvent incomingEvent) : IncomingEvent(incomingEvent), IStoreSupport
 	{
+	#region Interface IStoreSupport
+
 		void IStoreSupport.Store(Bucket bucket) => throw new AssertFailedException("The internal queue must use its own persistence format.");
+
+	#endregion
 	}
 
 	private sealed class SingleEntityMap(IEntity entity) : IEntityMap

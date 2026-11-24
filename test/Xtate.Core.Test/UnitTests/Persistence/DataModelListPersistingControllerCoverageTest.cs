@@ -123,7 +123,7 @@ public class DataModelListPersistingControllerCoverageTest
 		static DataModelList CreateBase()
 		{
 			var list = new DataModelList();
-			list.AddInternal(key: "_name", "constant", DataModelAccess.ReadOnly);
+			list.AddInternal(key: "_name", value: "constant", DataModelAccess.ReadOnly);
 
 			return list;
 		}

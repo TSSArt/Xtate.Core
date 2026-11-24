@@ -29,7 +29,6 @@ using Xtate.IoC.Tools;
 using Xtate.Logging.Services;
 using Xtate.NameTable;
 using Xtate.ResourceLoaders;
-using Xtate.Scxml;
 using Xtate.Scxml.Services;
 
 namespace Xtate.Core.Test.UnitTests.Scxml;

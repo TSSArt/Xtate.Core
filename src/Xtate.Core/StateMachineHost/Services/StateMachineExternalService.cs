@@ -139,7 +139,7 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 	// Markup with an element (an inline <scxml>) is used as is.
 	private static string GetTextContent(string rawContent)
 	{
-		if (rawContent.IndexOf('&') < 0 && rawContent.IndexOf(@"<![CDATA[", StringComparison.Ordinal) < 0)
+		if (rawContent.IndexOf('&') < 0 && rawContent.IndexOf(value: @"<![CDATA[", StringComparison.Ordinal) < 0)
 		{
 			return rawContent;
 		}

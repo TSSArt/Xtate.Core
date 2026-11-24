@@ -77,7 +77,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		Assert.HasCount(expected: 2, snapshots.Items);
 		Assert.AreEqual(sessionId, snapshots.Items[1]);
 		Assert.HasCount(expected: 1, secondMonitor.ForgottenResultTasks);
-		Assert.IsTrue((await secondMonitor.ForgottenResultTasks[0]).IsUndefined, "A resumed machine that is suspended again is not a failure.");
+		Assert.IsTrue((await secondMonitor.ForgottenResultTasks[0]).IsUndefined, message: "A resumed machine that is suspended again is not a failure.");
 	}
 
 	[TestMethod]
@@ -146,7 +146,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 			new[] { parentSessionId, child.SessionId, parentSessionId },
 			snapshots.Items);
 		Assert.HasCount(expected: 1, secondMonitor.ForgottenResultTasks);
-		Assert.IsTrue((await secondMonitor.ForgottenResultTasks.Single()).IsUndefined, "A resumed machine that is suspended again is not a failure.");
+		Assert.IsTrue((await secondMonitor.ForgottenResultTasks.Single()).IsUndefined, message: "A resumed machine that is suspended again is not a failure.");
 	}
 
 	[TestMethod]
@@ -182,7 +182,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 
 		foreach (var task in secondMonitor.ForgottenResultTasks)
 		{
-			Assert.IsTrue((await task).IsUndefined, "A resumed machine that is suspended again is not a failure.");
+			Assert.IsTrue((await task).IsUndefined, message: "A resumed machine that is suspended again is not a failure.");
 		}
 	}
 

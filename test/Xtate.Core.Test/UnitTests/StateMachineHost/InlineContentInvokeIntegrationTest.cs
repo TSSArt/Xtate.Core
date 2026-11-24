@@ -23,13 +23,15 @@ using Xtate.StateMachineHost.DependencyInjection;
 namespace Xtate.Core.Test.UnitTests.StateMachineHost;
 
 /// <summary>
-///     An &lt;invoke type="scxml"&gt; runs the child machine written inside &lt;content&gt;, whether it is written as child
+///     An &lt;invoke type="scxml"&gt; runs the child machine written inside &lt;content&gt;, whether it is written as
+///     child
 ///     elements, as escaped text or as a CDATA section.
 /// </summary>
 [TestClass]
 public class InlineContentInvokeIntegrationTest
 {
-	private const string ChildScxml = """<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" initial="sending"><state id="sending"><onentry><send event="from.child" target="#_parent"/></onentry></state></scxml>""";
+	private const string ChildScxml =
+		"""<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" initial="sending"><state id="sending"><onentry><send event="from.child" target="#_parent"/></onentry></state></scxml>""";
 
 	private static string EscapedChildScxml => ChildScxml.Replace(oldValue: "<", newValue: "&lt;").Replace(oldValue: ">", newValue: "&gt;");
 

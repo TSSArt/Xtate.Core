@@ -24,8 +24,7 @@ public class StateMachineHost : IStateMachineHost
 	public required IAsyncEnumerable<IIoProcessorHost> IoProcessorHosts { private get; [SetByIoC] init; }
 
 	public required IStateMachineScopeManager StateMachineScopeManager { private get; [SetByIoC] init; }
-	
-	
+
 #region Interface IStateMachineHost
 
 	ValueTask IStateMachineHost.Start() => Start();

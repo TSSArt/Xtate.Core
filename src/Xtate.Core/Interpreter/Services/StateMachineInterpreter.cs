@@ -1037,11 +1037,15 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 			{
 				if (transition.EventDescriptors.IsDefault)
 				{
-					await Logger.Write(Level.Trace, ExecutingTransitionEventId, $@"Executing eventless {transition.Type:@type} transition to '{transition.Target:@target}'", transition).ConfigureAwait(false);
+					await Logger.Write(Level.Trace, ExecutingTransitionEventId, $@"Executing eventless {transition.Type:@type} transition to '{transition.Target:@target}'", transition)
+								.ConfigureAwait(false);
 				}
 				else
 				{
-					await Logger.Write(Level.Trace, ExecutingTransitionEventId, $@"Executing {transition.Type:@type} transition to '{transition.Target:@target}'. Event descriptor '{transition.EventDescriptors:@event}'", transition).ConfigureAwait(false);
+					await Logger.Write(
+									Level.Trace, ExecutingTransitionEventId,
+									$@"Executing {transition.Type:@type} transition to '{transition.Target:@target}'. Event descriptor '{transition.EventDescriptors:@event}'", transition)
+								.ConfigureAwait(false);
 				}
 			}
 
@@ -1051,11 +1055,15 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 			{
 				if (transition.EventDescriptors.IsDefault)
 				{
-					await Logger.Write(Level.Trace, ExecutedTransitionEventId, $@"Executed eventless {transition.Type:@type} transition to '{transition.Target:@target}'", transition).ConfigureAwait(false);
+					await Logger.Write(Level.Trace, ExecutedTransitionEventId, $@"Executed eventless {transition.Type:@type} transition to '{transition.Target:@target}'", transition)
+								.ConfigureAwait(false);
 				}
 				else
 				{
-					await Logger.Write(Level.Trace, ExecutedTransitionEventId, $@"Executed {transition.Type:@type} transition to '{transition.Target:@target}'. Event descriptor '{transition.EventDescriptors:@event}'", transition).ConfigureAwait(false);
+					await Logger.Write(
+									Level.Trace, ExecutedTransitionEventId,
+									$@"Executed {transition.Type:@type} transition to '{transition.Target:@target}'. Event descriptor '{transition.EventDescriptors:@event}'", transition)
+								.ConfigureAwait(false);
 				}
 			}
 		}

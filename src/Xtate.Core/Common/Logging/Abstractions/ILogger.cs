@@ -49,15 +49,20 @@ public interface ILogger
 ///             </description>
 ///         </item>
 ///         <item>
-///             <term><c>{item.Name:@name}</c></term>
+///             <term>
+///                 <c>{item.Name:@name}</c>
+///             </term>
 ///             <description>
 ///                 A clause that starts with <c>@</c> sets the name explicitly (<c>name</c>) and the format is
-///                 <see langword="null" />. Use it when the expression is not a good parameter name, such as a member access,
+///                 <see langword="null" />. Use it when the expression is not a good parameter name, such as a member
+///                 access,
 ///                 a method call or a cast.
 ///             </description>
 ///         </item>
 ///         <item>
-///             <term><c>{value:@amount|F2}</c></term>
+///             <term>
+///                 <c>{value:@amount|F2}</c>
+///             </term>
 ///             <description>
 ///                 Text between <c>@</c> and the first <c>|</c> is the name (<c>amount</c>); everything after the
 ///                 <c>|</c> is the real format (<c>F2</c>), used for the message text and stored in
@@ -65,13 +70,16 @@ public interface ILogger
 ///             </description>
 ///         </item>
 ///         <item>
-///             <term><c>{value:@|F2}</c></term>
+///             <term>
+///                 <c>{value:@|F2}</c>
+///             </term>
 ///             <description>An empty name falls back to the expression text; the format after <c>|</c> still applies.</description>
 ///         </item>
 ///     </list>
 ///     <para>
 ///         Values are formatted with <see cref="ILogger.FormatProvider" /> (invariant culture by default). Alignment
-///         works as in ordinary interpolation, e.g. <c>{index,5:@position|D3}</c>. A format clause cannot contain <c>}</c>,
+///         works as in ordinary interpolation, e.g. <c>{index,5:@position|D3}</c>. A format clause cannot contain <c>}</c>
+///         ,
 ///         and a name cannot contain <c>|</c>. Pick stable names: structured log sinks use them as property keys.
 ///     </para>
 ///     <example>

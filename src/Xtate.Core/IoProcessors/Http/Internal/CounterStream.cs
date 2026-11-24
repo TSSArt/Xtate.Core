@@ -111,7 +111,7 @@ internal class CounterStream(Stream stream) : DelegatedStream(stream)
 										   object? state) =>
 		ToAsyncResult(ReadAsync(buffer, offset, count, CancellationToken.None), callback, state);
 
-	public override int EndRead(IAsyncResult asyncResult) => ((Task<int>) asyncResult).GetAwaiter().GetResult();
+	public override int EndRead(IAsyncResult asyncResult) => ((Task<int>)asyncResult).GetAwaiter().GetResult();
 
 	public override IAsyncResult BeginWrite(byte[] buffer,
 											int offset,
@@ -120,7 +120,7 @@ internal class CounterStream(Stream stream) : DelegatedStream(stream)
 											object? state) =>
 		ToAsyncResult(WriteAsyncWithResult(buffer, offset, count), callback, state);
 
-	public override void EndWrite(IAsyncResult asyncResult) => ((Task<int>) asyncResult).GetAwaiter().GetResult();
+	public override void EndWrite(IAsyncResult asyncResult) => ((Task<int>)asyncResult).GetAwaiter().GetResult();
 
 	private async Task<int> WriteAsyncWithResult(byte[] buffer, int offset, int count)
 	{
@@ -136,7 +136,7 @@ internal class CounterStream(Stream stream) : DelegatedStream(stream)
 		task.ContinueWith(
 			static (completedTask, arg) =>
 			{
-				var (taskCompletionSource, asyncCallback) = ((TaskCompletionSource<T>, AsyncCallback?)) arg!;
+				var (taskCompletionSource, asyncCallback) = ((TaskCompletionSource<T>, AsyncCallback?))arg!;
 
 				if (completedTask.IsFaulted)
 				{

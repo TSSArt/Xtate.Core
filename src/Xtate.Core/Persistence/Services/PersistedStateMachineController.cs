@@ -28,7 +28,7 @@ public class PersistedStateMachineController : StateMachineRuntimeController, IP
 
 	public required SuspendEventDispatcher SuspendEventDispatcher { get; init; }
 
-#region Interface IStateMachinePersistenceController
+#region Interface IPersistedStateMachineController
 
 	public async ValueTask Suspend()
 	{

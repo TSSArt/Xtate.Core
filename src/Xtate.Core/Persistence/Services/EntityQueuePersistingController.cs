@@ -35,7 +35,10 @@ internal sealed class EntityQueuePersistingController<T> : IDisposable where T :
 
 	private int _tailIndex;
 
-	public EntityQueuePersistingController(in Bucket bucket, EntityQueue<T> entityQueue, Func<Bucket, T> creator, Action<Bucket, T> store)
+	public EntityQueuePersistingController(in Bucket bucket,
+										   EntityQueue<T> entityQueue,
+										   Func<Bucket, T> creator,
+										   Action<Bucket, T> store)
 	{
 		if (creator is null) throw new ArgumentNullException(nameof(creator));
 

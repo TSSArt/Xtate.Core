@@ -86,7 +86,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 			try
 			{
 				var machineController = await entry.Scope.ServiceProvider.GetRequiredService<IStateMachineController>().ConfigureAwait(false);
-				
+
 				await machineController.Destroy().ConfigureAwait(false);
 			}
 			catch (ObjectDisposedException) { }
@@ -104,7 +104,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		if (_scopes?.TryRemove(sessionId, out var entry) == true)
 		{
 			await entry.Scope.DisposeAsync().ConfigureAwait(false);
-			
+
 			try
 			{
 				await entry.Result.ConfigureAwait(false);

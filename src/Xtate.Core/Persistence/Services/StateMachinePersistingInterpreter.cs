@@ -294,7 +294,7 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 			if (level == PersistenceLevel.StableState)
 			{
 				await StateMachinePersistenceContext.CheckPoint(0).ConfigureAwait(false);
-				
+
 				await StateMachinePersistenceContext.Shrink().ConfigureAwait(false);
 			}
 			else

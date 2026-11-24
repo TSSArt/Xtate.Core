@@ -94,21 +94,23 @@ public class CommunicationAndUtilityCoverageTest
 
 		var services = new ServiceCollection();
 		services.AddTransient<IEventScheduler>(_ =>
-		{
-			schedulerResolutions++;
-			return scheduler.Object;
-		});
+											   {
+												   schedulerResolutions++;
+
+												   return scheduler.Object;
+											   });
 		services.AddConstant<IReadOnlyCollection<IEventRouter>>([router.Object]);
-		services.AddConstant<DisposeToken>(default(DisposeToken));
+		services.AddConstant(default(DisposeToken));
 		services.AddImplementation<ExternalCommunication>().For<IExternalCommunication>();
 		var provider = services.BuildProvider();
 		await using var providerLifetime = (IAsyncDisposable)provider;
 		var parentScheduler = await provider.GetRequiredService<IEventScheduler>();
 		Assert.AreEqual(expected: 1, schedulerResolutions);
 		var serviceClass = new ExternalServiceClass(
-			new InvokeData(InvokeId.FromString("service"), new FullUri("urn:service"), null, null, default, default),
+			new InvokeData(InvokeId.FromString("service"), new FullUri("urn:service"), Source: null, RawContent: null, Content: default, Parameters: default),
 			Mock.Of<IEventDispatcher>(), Mock.Of<IStateMachineSessionId>(), Mock.Of<IStateMachineLocation>(), Mock.Of<ICaseSensitivity>(), parentScheduler);
 		var scopeFactory = await provider.GetRequiredService<IServiceScopeFactory>();
+
 		await using (var scope = scopeFactory.CreateScope(serviceClass.AddServices))
 		{
 			// The service scope has its own communication, but it schedules through the scheduler of the parent session.
