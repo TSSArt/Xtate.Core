@@ -154,6 +154,30 @@ public class InterpreterParallelTransitionCoverageTest
 	}
 
 	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task TargetlessTransitionOnParallelOrItsAncestorIsTakenOncePerEvent(bool onAncestor)
+	{
+		// The targetless 'ping' transition raises 'tick'. Region 'counter' moves c0 -> c1 on the first 'tick'
+		// and to 'wrong' on a second one; c1 raises 'check' after the ticks that are already queued.
+		const string ping = "<transition event='ping'><raise event='tick'/></transition>";
+		const string regions = """
+							   <state id="a"><state id="a1"/></state>
+							   <state id="b"><state id="b1"/></state>
+							   <state id="counter">
+							     <state id="c0"><transition event="tick" target="c1"/></state>
+							     <state id="c1"><onentry><raise event="check"/></onentry><transition event="tick" target="wrong"/><transition event="check" target="correct"/></state>
+							   </state>
+							   """;
+		var parallel = "<parallel id='parallel'><onentry><raise event='ping'/></onentry>" + (onAncestor ? "" : ping) + regions + "</parallel>";
+		var source = "<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'>" +
+					 (onAncestor ? "<state id='outer'>" + ping + parallel + "</state>" : parallel) +
+					 "<final id='wrong'><donedata><content>wrong</content></donedata></final>" +
+					 "<final id='correct'><donedata><content>correct</content></donedata></final></scxml>";
+		Assert.AreEqual(expected: "correct", (await Execute(source)).AsString());
+	}
+
+	[TestMethod]
 	public async Task TargetingOneParallelDescendantEntersOtherRegionsUsingTheirInitialStates()
 	{
 		const string source = """

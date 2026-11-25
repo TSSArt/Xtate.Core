@@ -499,7 +499,10 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 		{
 			if (EventMatch(transition.EventDescriptors, incomingEvent) && await ConditionMatch(transition).ConfigureAwait(false))
 			{
-				transitionNodes.Add(transition);
+				if (!transitionNodes.Contains(transition))
+				{
+					transitionNodes.Add(transition);
+				}
 
 				return;
 			}
