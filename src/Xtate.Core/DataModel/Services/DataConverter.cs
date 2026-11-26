@@ -17,6 +17,7 @@
 
 using Xtate.Ancestor.Extensions;
 using Xtate.DataTypes;
+using Xtate.IoC;
 using Xtate.ResourceLoaders;
 using Xtate.StateMachine;
 
@@ -160,7 +161,7 @@ public class DataConverter(ICaseSensitivity? caseSensitivity)
 		{
 			var exceptionData = new DataModelList(caseInsensitive)
 								{
-									{ @"message", exception.Message },
+									{ @"message", Message(exception) },
 									{ @"typeName", exception.GetType().Name },
 									{ @"source", exception.Source },
 									{ @"typeFullName", exception.GetType().FullName },
@@ -173,6 +174,11 @@ public class DataConverter(ICaseSensitivity? caseSensitivity)
 			return exceptionData;
 		}
 	}
+
+	// A failed factory of the container (a state machine that cannot be built, a service whose start failed) is wrapped in
+	// DependencyInjectionException, whose message names only the type: the message gives the cause after it.
+	private static string Message(Exception exception) =>
+		exception is DependencyInjectionException && exception.GetBaseException() is { } cause && cause != exception ? exception.Message + @": " + cause.Message : exception.Message;
 
 	public readonly struct Param(IParam param)
 	{

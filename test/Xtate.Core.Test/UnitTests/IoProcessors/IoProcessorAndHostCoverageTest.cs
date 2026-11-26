@@ -144,11 +144,10 @@ public class IoProcessorAndHostCoverageTest
 
 	/// <summary>
 	///     A listener that failed to start (its address taken) is closed by <see cref="HttpListener" /> itself; disposing the
-	///     host then calls <c>Stop</c> on the closed listener and throws <see cref="ObjectDisposedException" />. Seen in the
-	///     Xtx suite: an application whose free port was taken by a parallel test failed its disposal with it.
+	///     host must not call <c>Stop</c> on it (that threw <see cref="ObjectDisposedException" />; seen in the Xtx suite, where
+	///     an application whose free port was taken by a parallel test failed its disposal with it).
 	/// </summary>
 	[TestMethod]
-	[Ignore("Defect (engine, HttpIoProcessorHost.Dispose): after a failed start of the listener the disposal throws ObjectDisposedException from HttpListener.Stop.")]
 	public void HttpIoProcessorHost_ListenerThatFailedToStart_IsDisposedWithoutError()
 	{
 		var reservation = new TcpListener(IPAddress.Loopback, port: 0);

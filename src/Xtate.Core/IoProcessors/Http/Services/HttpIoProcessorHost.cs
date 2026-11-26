@@ -82,5 +82,12 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 
 	protected virtual void StartListener() => Listener.Start();
 
-	protected virtual void StopListener() => Listener.Stop();
+	// A listener whose start failed has closed itself (HttpListener does that), and Stop on a closed listener throws.
+	protected virtual void StopListener()
+	{
+		if (Listener.IsListening)
+		{
+			Listener.Stop();
+		}
+	}
 }

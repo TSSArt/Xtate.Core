@@ -50,6 +50,22 @@ public class DataConverterAndForEachCoverageTest
 		Assert.IsTrue(undefinedResult.IsUndefined);
 	}
 
+	/// <summary>
+	///     The error event of a service whose factory failed (a state machine that cannot be built) says why: the message of
+	///     <see cref="Xtate.IoC.DependencyInjectionException" /> names only the type, so the cause follows it. Other exceptions keep their message.
+	/// </summary>
+	[TestMethod]
+	public void DataConverterGivesTheCauseOfAFailedFactoryInTheMessage()
+	{
+		var converter = new DataConverter(caseSensitivity: null);
+
+		var wrapped = converter.FromException(new Xtate.IoC.DependencyInjectionException("[Controller] factory exception", new InvalidOperationException("Target Id does not exist.")));
+		var plain = converter.FromException(new InvalidOperationException("outer", new IOException("inner")));
+
+		Assert.AreEqual(expected: "[Controller] factory exception: Target Id does not exist.", wrapped.AsList()["message"].AsString());
+		Assert.AreEqual(expected: "outer", plain.AsList()["message"].AsString());
+	}
+
 	[TestMethod]
 	public async Task DataConverterBuildsParameterObjectFromNameEvaluatorsAndParamAncestors()
 	{
