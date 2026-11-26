@@ -432,15 +432,6 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Event, EventExpression and Content can&apos;t be used at the same time in Send element..
-        /// </summary>
-        internal static string ErrorMessage_EvenExpressionContentInSend {
-            get {
-                return ResourceManager.GetString("ErrorMessage_EvenExpressionContentInSend", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Event and EventExpression can&apos;t be used at the same time in Send element..
         /// </summary>
         internal static string ErrorMessage_EventExpressionInSend {

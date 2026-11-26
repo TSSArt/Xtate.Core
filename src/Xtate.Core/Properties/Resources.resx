@@ -285,9 +285,6 @@
   <data name="ErrorMessage_SourceAndBodyCantBeUsedAtTheSameTimeInAssignElement" xml:space="preserve">
     <value>Source and Body can't be used at the same time in Assign element.</value>
   </data>
-  <data name="ErrorMessage_EvenExpressionContentInSend" xml:space="preserve">
-    <value>Event, EventExpression and Content can't be used at the same time in Send element.</value>
-  </data>
   <data name="ErrorMessage_TargetAndTargetExpressionCantBeUsedAtTheSameTimeInSendElement" xml:space="preserve">
     <value>Target and TargetExpression can't be used at the same time in Send element.</value>
   </data>

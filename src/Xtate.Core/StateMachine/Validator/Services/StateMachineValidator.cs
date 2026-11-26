@@ -345,11 +345,10 @@ public class StateMachineValidator : StateMachineVisitor, IStateMachineValidator
 
 	protected override void Visit(ref ISend entity)
 	{
-		if ((entity.EventName is not null && entity.EventExpression is not null) ||
-			(entity.EventName is not null && entity.Content is not null) ||
-			(entity.EventExpression is not null && entity.Content is not null))
+		// SCXML 1.0, 6.2: <content> may go with 'event' or 'eventexpr' (it is the data of the event); it excludes 'namelist' and <param> only (checked below).
+		if (entity.EventName is not null && entity.EventExpression is not null)
 		{
-			ErrorProcessorService.AddError(entity, Resources.ErrorMessage_EvenExpressionContentInSend);
+			ErrorProcessorService.AddError(entity, Resources.ErrorMessage_EventExpressionInSend);
 		}
 
 		if (entity.Target is not null && entity.TargetExpression is not null)

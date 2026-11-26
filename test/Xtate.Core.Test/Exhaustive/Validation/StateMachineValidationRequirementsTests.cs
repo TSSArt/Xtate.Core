@@ -783,7 +783,8 @@ public sealed class StateMachineValidationRequirementsTests
 					Content = new ContentEntity()
 				}));
 
-		Assert.AreEqual(expected: 2, diagnostics.Count, string.Join(separator: " | ", diagnostics));
+		// Only the empty content: a named event may carry content (SCXML 1.0, 6.2).
+		Assert.AreEqual(expected: 1, diagnostics.Count, string.Join(separator: " | ", diagnostics));
 	}
 
 	/*
