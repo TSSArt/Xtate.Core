@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -95,6 +95,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 						  ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(value => value.InvokeId == invokeId),
 						  ExternalServiceType = Mock.Of<IExternalServiceType>(value => value.Type == Const.ScxmlServiceTypeId),
 						  TaskMonitor = taskMonitor,
+						  SuspendEventDispatcher = Mock.Of<ISuspendEventDispatcher>(),
 						  ExternalServiceSourceBase = Mock.Of<IExternalServiceSource>(value => value.Content == DataModelValue.Undefined),
 						  ExternalServiceParametersBase = Mock.Of<IExternalServiceParameters>(value => value.Parameters == DataModelValue.Undefined),
 						  TaskMonitorBase = taskMonitor,
@@ -137,6 +138,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 						  ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(value => value.InvokeId == invokeId),
 						  ExternalServiceType = Mock.Of<IExternalServiceType>(value => value.Type == Const.ScxmlServiceTypeId),
 						  TaskMonitor = taskMonitor,
+						  SuspendEventDispatcher = Mock.Of<ISuspendEventDispatcher>(),
 						  ExternalServiceSourceBase = Mock.Of<IExternalServiceSource>(value => value.Content == DataModelValue.Undefined),
 						  ExternalServiceParametersBase = Mock.Of<IExternalServiceParameters>(value => value.Parameters == DataModelValue.Undefined),
 						  TaskMonitorBase = taskMonitor,

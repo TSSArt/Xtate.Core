@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -140,6 +140,39 @@ public class IoProcessorAndHostCoverageTest
 		await monitor.LastTask!.WaitAsync(timeout.Token);
 		Assert.IsFalse(host.IsListening);
 		dispatcher.Verify(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()), Times.Once);
+	}
+
+	/// <summary>
+	///     A listener that failed to start (its address taken) is closed by <see cref="HttpListener" /> itself; disposing the
+	///     host then calls <c>Stop</c> on the closed listener and throws <see cref="ObjectDisposedException" />. Seen in the
+	///     Xtx suite: an application whose free port was taken by a parallel test failed its disposal with it.
+	/// </summary>
+	[TestMethod]
+	[Ignore("Defect (engine, HttpIoProcessorHost.Dispose): after a failed start of the listener the disposal throws ObjectDisposedException from HttpListener.Stop.")]
+	public void HttpIoProcessorHost_ListenerThatFailedToStart_IsDisposedWithoutError()
+	{
+		var reservation = new TcpListener(IPAddress.Loopback, port: 0);
+		reservation.Start();
+		var port = ((IPEndPoint)reservation.LocalEndpoint).Port;
+		reservation.Stop();
+		var address = $"http://localhost:{port}/";
+
+		using var taken = new HttpListener();
+		taken.Prefixes.Add(address);
+		taken.Start();
+
+		var options = new HttpIoProcessorOptions { ListenUrl = address, PublicBaseUrl = address };
+		var host = new StartableHttpHost(Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options))
+				   {
+					   HttpController = CreateHttpController(new CapturingHttpMessageHandler()),
+					   DisposeTokenBase = new DisposeToken(CancellationToken.None),
+					   TaskMonitorBase = new CapturingTaskMonitor(),
+					   LoggerBase = Mock.Of<ILogger<ResilientIoProcessorHostBase>>()
+				   };
+
+		Assert.ThrowsExactly<HttpListenerException>(host.TryStart);
+
+		host.Dispose();
 	}
 
 	[TestMethod]
@@ -646,6 +679,11 @@ public class IoProcessorAndHostCoverageTest
 				throw new InvalidOperationException("retry");
 			}
 		}
+	}
+
+	private sealed class StartableHttpHost(IOptions<HttpIoProcessorOptions> options) : HttpIoProcessorHost(options)
+	{
+		public void TryStart() => StartListener();
 	}
 
 	private sealed class TestHttpIoProcessorHost(IOptions<HttpIoProcessorOptions> options) : HttpIoProcessorHost(options)

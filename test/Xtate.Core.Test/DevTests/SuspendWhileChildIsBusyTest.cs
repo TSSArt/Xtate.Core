@@ -1,0 +1,204 @@
+﻿// Copyright © 2019-2026 Sergii Artemenko
+// 
+// This file is part of the Xtate project. <https://xtate.net/>
+// 
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published
+// by the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+// 
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+// 
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+using System.Threading;
+using Xtate.Class;
+using Xtate.DataModel;
+using Xtate.DataTypes;
+using Xtate.Interpreter;
+using Xtate.IoC;
+using Xtate.Persistence;
+using Xtate.Persistence.DependencyInjection;
+using Xtate.StateMachine;
+using Xtate.StateMachineHost;
+using Xtate.StateMachineHost.DependencyInjection;
+
+namespace Xtate.Core.Test.DevTests;
+
+/// <summary>
+///     A host is suspended while an invoked child machine is in the middle of a macrostep. The parent suspends first and
+///     disposes its invoke; that destroyed the child (and removed its persisted state) instead of letting it suspend itself,
+///     so the suspend of the host failed with "State Machine has been destroyed" and the child could not be resumed.
+/// </summary>
+[TestClass]
+public class SuspendWhileChildIsBusyTest
+{
+	private const string Machine = """
+								   <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="p">
+								     <state id="p">
+								       <invoke id="c" type="scxml">
+								         <content>
+								           <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="s1">
+								             <state id="s1">
+								               <transition event="work" target="s2"><log label="busy" /></transition>
+								             </state>
+								             <state id="s2">
+								               <onentry><log label="s2" /></onentry>
+								               <transition event="next" target="f" />
+								             </state>
+								             <final id="f" />
+								           </scxml>
+								         </content>
+								       </invoke>
+								       <transition event="go"><send event="work" target="#_c" /></transition>
+								       <transition event="next"><send event="next" target="#_c" /></transition>
+								       <transition event="done.invoke.c" target="fin" />
+								       <transition event="error" target="failed" />
+								     </state>
+								     <final id="fin"><onentry><log label="fin" /></onentry></final>
+								     <final id="failed"><onentry><log label="failed" /></onentry></final>
+								   </scxml>
+								   """;
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task ChildBusyAtTheSuspend_SuspendsItselfAndIsResumed()
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var persistenceOptions = Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState);
+		var sessionId = SessionId.FromString(@"suspend-while-child-is-busy");
+		var labels = new Labels();
+
+		await using (var firstContainer = CreateContainer(storageProvider, persistenceOptions, labels))
+		{
+			var host = await firstContainer.GetRequiredService<IPersistedStateMachineHost>();
+			await host.Start();
+
+			var scopeManager = await firstContainer.GetRequiredService<IStateMachineScopeManager>();
+			var collection = await firstContainer.GetRequiredService<IStateMachineCollection>();
+			await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContextType.NewStateMachine);
+
+			// The child takes "work" and stays in the middle of that macrostep (its log waits) while the host is suspended.
+			labels.Hold(@"busy");
+			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"go")) { Type = EventType.External }, CancellationToken.None);
+			await labels.WaitFor(@"busy", count: 1);
+
+			var suspend = host.Suspend().AsTask();
+
+			// The parent suspends in the meantime and disposes its invoke.
+			await Task.Delay(millisecondsDelay: 500);
+
+			labels.Release();
+
+			await suspend;
+		}
+
+		await using (var secondContainer = CreateContainer(storageProvider, persistenceOptions, labels))
+		{
+			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
+			await host.Start();
+
+			var collection = await secondContainer.GetRequiredService<IStateMachineCollection>();
+			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"next")) { Type = EventType.External }, CancellationToken.None);
+
+			await labels.WaitFor(@"fin", count: 1);
+
+			Assert.AreEqual(expected: 0, labels.Count(@"failed"));
+
+			await host.Stop();
+		}
+	}
+
+	private static Container CreateContainer(IStorageProvider storageProvider, IPersistenceOptions persistenceOptions, Labels labels) =>
+		Container.Create<StateMachineProcessorModule, PersistenceModule>(services =>
+																		 {
+																			 services.AddConstant(storageProvider);
+																			 services.AddConstant(persistenceOptions);
+																			 services.AddConstant<ILogController>(labels);
+																		 });
+
+	private sealed class Labels : ILogController
+	{
+		private readonly List<string> _labels = [];
+
+		private TaskCompletionSource? _gate;
+
+		private string? _held;
+
+	#region Interface ILogController
+
+		public async ValueTask Log(string? message, DataModelValue arguments)
+		{
+			Task? wait = null;
+
+			lock (_labels)
+			{
+				_labels.Add(message ?? "");
+
+				if (message == _held && _gate is { } gate)
+				{
+					wait = gate.Task;
+				}
+			}
+
+			if (wait is not null)
+			{
+				await wait;
+			}
+		}
+
+		public bool IsEnabled => true;
+
+	#endregion
+
+		public void Hold(string label)
+		{
+			lock (_labels)
+			{
+				_held = label;
+				_gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			}
+		}
+
+		public void Release()
+		{
+			lock (_labels)
+			{
+				_held = null;
+				_gate?.TrySetResult();
+				_gate = null;
+			}
+		}
+
+		public int Count(string label)
+		{
+			lock (_labels)
+			{
+				return _labels.Count(item => item == label);
+			}
+		}
+
+		public async Task WaitFor(string label, int count)
+		{
+			var deadline = DateTime.UtcNow.AddSeconds(10);
+
+			while (Count(label) < count)
+			{
+				if (DateTime.UtcNow > deadline)
+				{
+					lock (_labels)
+					{
+						throw new AssertFailedException($"No '{label}' #{count}. Labels: {string.Join(", ", _labels)}");
+					}
+				}
+
+				await Task.Delay(millisecondsDelay: 10);
+			}
+		}
+	}
+}

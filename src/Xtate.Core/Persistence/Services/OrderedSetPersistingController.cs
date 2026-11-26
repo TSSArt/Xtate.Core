@@ -55,6 +55,10 @@ internal sealed class OrderedSetPersistingController<T> : IDisposable where T : 
 
 		var shrink = !orderedSet.IsEmpty;
 
+		// The state of an item (for an invoke: its invoke id) is restored from its last Added record, and only for an item that
+		// is still in the set at the end: an item that was deleted later keeps no state of the record that added it.
+		var restored = restoreItemAction is not null ? new Dictionary<T, Bucket>() : null;
+
 		while (true)
 		{
 			var recordBucket = bucket.Nested(_record);
@@ -73,17 +77,30 @@ internal sealed class OrderedSetPersistingController<T> : IDisposable where T : 
 
 				if (operation == Added)
 				{
-					restoreItemAction?.Invoke(recordBucket.Nested(Item), item);
+					if (restored is not null)
+					{
+						restored[item] = recordBucket.Nested(Item);
+					}
+
 					orderedSet.Add(item);
 				}
 				else
 				{
 					orderedSet.Delete(item);
+					restored?.Remove(item);
 					shrink = true;
 				}
 			}
 
 			_record++;
+		}
+
+		if (restored is not null)
+		{
+			foreach (var (item, itemBucket) in restored)
+			{
+				restoreItemAction!(itemBucket, item);
+			}
 		}
 
 		if (shrink)

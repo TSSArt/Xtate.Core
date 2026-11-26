@@ -31,9 +31,11 @@ using Xtate.StateMachineHost.DependencyInjection;
 namespace Xtate.Core.Test.DevTests;
 
 /// <summary>
-///     Known defect: a state whose invoke ran and ended before a suspend cannot start that invoke again after the resume.
-///     <c>StateMachineInterpreter.StartInvoke</c> asserts <c>invoke.CurrentInvokeId is null</c>, and the restored
-///     <c>InvokeNode</c> still carries the id of the earlier run (<c>StateMachinePersistedContext</c>, the active invokes).
+///     A state whose invoke ran and ended before a suspend starts that invoke again after the resume.
+///     <c>StateMachineInterpreter.StartInvoke</c> asserts <c>invoke.CurrentInvokeId is null</c>; the restored
+///     <c>InvokeNode</c> carried the id of the earlier run. Two causes: the cancel of an invoke removed it from the active
+///     invokes without the persisting controller seeing it (<c>List.Remove</c> instead of <c>OrderedSet.Delete</c>), and the
+///     restore of the active invokes set the invoke id of every added invoke, also of one that was deleted later.
 /// </summary>
 [TestClass]
 public class InvokeAfterResumeDefectTest
@@ -57,20 +59,58 @@ public class InvokeAfterResumeDefectTest
 								   </scxml>
 								   """;
 
+	/// <summary>
+	///     The same, while another invoke stays active the whole time (a parallel region): the end of the first invoke is then
+	///     persisted as a "deleted" record after its "added" one, instead of an empty set.
+	/// </summary>
+	private const string MachineWithAnotherActiveInvoke = """
+														  <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="p">
+														    <parallel id="p">
+														      <state id="long">
+														        <invoke id="l" type="scxml">
+														          <content><scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="w"><state id="w" /></scxml></content>
+														        </invoke>
+														      </state>
+														      <state id="r" initial="a">
+														        <state id="a">
+														          <invoke id="k" type="scxml">
+														            <content><scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="f"><final id="f" /></scxml></content>
+														          </invoke>
+														          <transition event="done.invoke.k" target="b" />
+														        </state>
+														        <state id="b">
+														          <onentry><log label="b" /></onentry>
+														          <transition event="again" target="a" />
+														        </state>
+														      </state>
+														      <transition event="finish" target="fin" />
+														      <transition event="error" target="failed" />
+														    </parallel>
+														    <final id="fin"><onentry><log label="fin" /></onentry></final>
+														    <final id="failed"><onentry><log label="failed" /></onentry></final>
+														  </scxml>
+														  """;
+
 	[TestMethod]
 	[DoNotParallelize]
-	[Ignore("Defect: after a resume, re-entering a state starts its invoke again and StateMachineInterpreter.StartInvoke fails at Infra.Assert(invoke.CurrentInvokeId is null): StateMachinePersistedContext restores a stale CurrentInvokeId.")]
-	public async Task StateStartsItsInvokeAgainAfterTheResume()
+	public Task StateStartsItsInvokeAgainAfterTheResume() => StartsItsInvokeAgainAfterTheResume(Machine, @"invoke-after-resume");
+
+	[TestMethod]
+	[DoNotParallelize]
+	public Task StateStartsItsInvokeAgainAfterTheResume_WhileAnotherInvokeIsActive() =>
+		StartsItsInvokeAgainAfterTheResume(MachineWithAnotherActiveInvoke, @"invoke-after-resume-other-active");
+
+	private static async Task StartsItsInvokeAgainAfterTheResume(string machine, string session)
 	{
 		var storageProvider = new StateMachinePersistenceTest.TestStorage();
 		var persistenceOptions = Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState);
 		var labels = new Labels();
-		var sessionId = SessionId.FromString("invoke-after-resume");
+		var sessionId = SessionId.FromString(session);
 
 		await using (var firstContainer = CreateContainer(storageProvider, persistenceOptions, labels))
 		{
 			var scopeManager = await firstContainer.GetRequiredService<IStateMachineScopeManager>();
-			var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContextType.NewStateMachine);
+			var result = await scopeManager.Start(new ScxmlStringStateMachine(machine) { SessionId = sessionId }, SecurityContextType.NewStateMachine);
 
 			// In `b`: the invoke of `a` ran and ended.
 			await labels.WaitFor("b", count: 1);

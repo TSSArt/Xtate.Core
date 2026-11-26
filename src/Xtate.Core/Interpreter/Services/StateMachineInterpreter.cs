@@ -1236,7 +1236,7 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 			var tmpInvokeId = invoke.CurrentInvokeId;
 			Infra.NotNull(tmpInvokeId);
 
-			StateMachineContext.ActiveInvokes.Remove(invoke);
+			StateMachineContext.ActiveInvokes.Delete(invoke);
 
 			invoke.CurrentInvokeId = null;
 

@@ -100,7 +100,8 @@ internal sealed class DataModelListPersistingController : DataModelPersistingCon
 
 	private void Restore()
 	{
-		if (_list.Count > 0)
+		// A list with entries, or with metadata only (an empty array is marked as an array), is written as a whole first.
+		if (_list.Count > 0 || _list.GetMetadata() is not null)
 		{
 			_shrink = true;
 

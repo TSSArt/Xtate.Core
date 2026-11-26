@@ -59,6 +59,14 @@ public sealed class DataModelReferenceTracker : IDisposable
 
 	public object GetValue(int refId, DataModelValueType type, DataModelList? baseList)
 	{
+		// A base list is a list that was there before the restore (it gets the stored content). A list the restore has already
+		// mapped to another reference is not one: it is the value a property had before it was set to another object, and it
+		// may be referenced elsewhere, so it must keep its own content.
+		if (baseList is not null && _lists.TryGetValue(baseList, out var baseEntry) && baseEntry.RefId != refId)
+		{
+			baseList = null;
+		}
+
 		if (_refIds.TryGetValue(refId, out var list))
 		{
 			Infra.Assert(baseList is null || baseList == list, Resources.Assertion_ObjectsStructureMismatch);
