@@ -17,6 +17,7 @@
 
 using Xtate.Class;
 using Xtate.IoC;
+using Xtate.Security;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
 
@@ -57,7 +58,7 @@ public class SendContentTest
 					 </scxml>
 					 """;
 
-		var result = await _stateMachineScopeManager.Execute(new ScxmlStringStateMachine(scxml), SecurityContextType.NewStateMachine);
+		var result = await _stateMachineScopeManager.Execute(new ScxmlStringStateMachine(scxml), SecurityContext.Standard);
 
 		return result.AsStringOrDefault();
 	}

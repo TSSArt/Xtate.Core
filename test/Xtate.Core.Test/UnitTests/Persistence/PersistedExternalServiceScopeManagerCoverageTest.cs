@@ -29,6 +29,7 @@ using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
 using Xtate.Persistence.Services;
 using Xtate.Scxml;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
@@ -80,8 +81,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var childResult = new TaskCompletionSource<DataModelValue>(TaskCreationOptions.RunContinuationsAsynchronously);
 		StateMachineClass? resumedChild = null;
 		var scopeManager = new Mock<IStateMachineScopeManager>();
-		scopeManager.Setup(manager => manager.Execute(It.IsAny<StateMachineClass>(), SecurityContextType.InvokedService))
-					.Callback<StateMachineClass, SecurityContextType>((stateMachineClass, _) => resumedChild = stateMachineClass)
+		scopeManager.Setup(manager => manager.Execute(It.IsAny<StateMachineClass>(), It.IsAny<SecurityContext>()))
+					.Callback<StateMachineClass, SecurityContext>((stateMachineClass, _) => resumedChild = stateMachineClass)
 					.Returns(new ValueTask<DataModelValue>(childResult.Task));
 		var stateMachineCollection = new Mock<IStateMachineCollection>();
 		var taskMonitor = new CapturingTaskMonitor();
@@ -95,6 +96,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 						  ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(value => value.InvokeId == invokeId),
 						  ExternalServiceType = Mock.Of<IExternalServiceType>(value => value.Type == Const.ScxmlServiceTypeId),
 						  TaskMonitor = taskMonitor,
+						  SecurityContext = SecurityContext.Standard,
 						  SuspendEventDispatcher = Mock.Of<ISuspendEventDispatcher>(),
 						  ExternalServiceSourceBase = Mock.Of<IExternalServiceSource>(value => value.Content == DataModelValue.Undefined),
 						  ExternalServiceParametersBase = Mock.Of<IExternalServiceParameters>(value => value.Parameters == DataModelValue.Undefined),
@@ -124,7 +126,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var childFailure = new InvalidOperationException("resumed child failed");
 		var childResult = new TaskCompletionSource<DataModelValue>(TaskCreationOptions.RunContinuationsAsynchronously);
 		var scopeManager = new Mock<IStateMachineScopeManager>();
-		scopeManager.Setup(manager => manager.Execute(It.IsAny<StateMachineClass>(), SecurityContextType.InvokedService))
+		scopeManager.Setup(manager => manager.Execute(It.IsAny<StateMachineClass>(), It.IsAny<SecurityContext>()))
 					.Returns(new ValueTask<DataModelValue>(childResult.Task));
 		var stateMachineCollection = new Mock<IStateMachineCollection>();
 		var taskMonitor = new CapturingTaskMonitor();
@@ -138,6 +140,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 						  ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(value => value.InvokeId == invokeId),
 						  ExternalServiceType = Mock.Of<IExternalServiceType>(value => value.Type == Const.ScxmlServiceTypeId),
 						  TaskMonitor = taskMonitor,
+						  SecurityContext = SecurityContext.Standard,
 						  SuspendEventDispatcher = Mock.Of<ISuspendEventDispatcher>(),
 						  ExternalServiceSourceBase = Mock.Of<IExternalServiceSource>(value => value.Content == DataModelValue.Undefined),
 						  ExternalServiceParametersBase = Mock.Of<IExternalServiceParameters>(value => value.Parameters == DataModelValue.Undefined),
@@ -649,7 +652,6 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		services.AddConstant(Mock.Of<ILogger<ExternalServiceController>>());
 		services.AddSharedImplementation<PersistedExternalServiceController>(SharedWithin.Scope).For<IExternalServiceController>();
 		var provider = services.BuildProvider();
-		var securityContextFactory = new SecurityContextFactory();
 
 		var scopeManager = new PersistedExternalServiceScopeManager
 						   {
@@ -664,7 +666,6 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 																			   collection));
 																   },
 							   ServiceScopeFactory = await provider.GetRequiredService<IServiceScopeFactory>(),
-							   SecurityContextRegistrationFactory = securityContextFactory.GetRegistration,
 							   ExternalServiceCollection = collection,
 							   TaskMonitor = taskMonitor,
 							   DisposeToken = new DisposeToken()

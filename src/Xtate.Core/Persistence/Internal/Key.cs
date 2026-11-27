@@ -141,10 +141,6 @@ internal enum Key
 
 	Script,
 
-	SecurityContextType,
-
-	SecurityContextPermissions,
-
 	Sender,
 
 	SenderServiceId,

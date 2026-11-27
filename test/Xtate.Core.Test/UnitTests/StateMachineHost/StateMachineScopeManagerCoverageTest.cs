@@ -22,6 +22,7 @@ using Xtate.Class;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
@@ -53,9 +54,9 @@ public class StateMachineScopeManagerCoverageTest
 		var monitor = new CapturingTaskMonitor();
 		var manager = await CreateManager(controller.Object, collection.Object, monitor);
 		var session = SessionId.FromString("dispose-active");
-		var result = await manager.Start(CreateStateMachine(session), SecurityContextType.NewStateMachine);
+		var result = await manager.Start(CreateStateMachine(session), SecurityContext.Standard);
 		await manager.DisposeAsync();
-		await Assert.ThrowsExactlyAsync<ObjectDisposedException>(async () => await manager.Start(CreateStateMachine(SessionId.FromString("after-dispose")), SecurityContextType.NewStateMachine));
+		await Assert.ThrowsExactlyAsync<ObjectDisposedException>(async () => await manager.Start(CreateStateMachine(SessionId.FromString("after-dispose")), SecurityContext.Standard));
 		completion.SetResult(new DataModelValue("completed"));
 		Assert.AreEqual(expected: "completed", (await result.GetResult()).AsString());
 		await Task.WhenAll(monitor.ForgottenTasks);
@@ -71,7 +72,7 @@ public class StateMachineScopeManagerCoverageTest
 		var collection = new Mock<IStateMachineCollection>();
 		var manager = await CreateManager(controller.Object, collection.Object, new CapturingTaskMonitor());
 
-		var result = await manager.Execute(CreateStateMachine(sessionId), SecurityContextType.NewTrustedStateMachine);
+		var result = await manager.Execute(CreateStateMachine(sessionId), SecurityContext.FullAccess);
 
 		Assert.AreEqual(expected: "execute-result", result.AsString());
 		collection.Verify(value => value.Register(sessionId), Times.Once);
@@ -92,7 +93,7 @@ public class StateMachineScopeManagerCoverageTest
 		var manager = await CreateManager(controller.Object, collection.Object, new CapturingTaskMonitor());
 
 		var thrown = await Assert.ThrowsExactlyAsync<InvalidOperationException>([ExcludeFromCodeCoverage] async () =>
-																					await manager.Execute(CreateStateMachine(sessionId), SecurityContextType.NewStateMachine));
+																					await manager.Execute(CreateStateMachine(sessionId), SecurityContext.Standard));
 
 		Assert.AreSame(failure, thrown);
 		collection.Verify(value => value.Unregister(sessionId), Times.Once);
@@ -111,7 +112,7 @@ public class StateMachineScopeManagerCoverageTest
 		var monitor = new CapturingTaskMonitor();
 		var manager = await CreateManager(controller.Object, collection.Object, monitor);
 
-		var stateMachineResult = await manager.Start(CreateStateMachine(sessionId), SecurityContextType.NewTrustedStateMachine);
+		var stateMachineResult = await manager.Start(CreateStateMachine(sessionId), SecurityContext.FullAccess);
 		Assert.HasCount(expected: 1, monitor.ForgottenTasks);
 		Assert.IsFalse(monitor.ForgottenTasks[0].IsCompleted);
 
@@ -135,7 +136,7 @@ public class StateMachineScopeManagerCoverageTest
 		var collection = new Mock<IStateMachineCollection>();
 		var monitor = new CapturingTaskMonitor();
 		var manager = await CreateManager(controller.Object, collection.Object, monitor);
-		var stateMachineResult = await manager.Start(CreateStateMachine(sessionId), SecurityContextType.NewStateMachine);
+		var stateMachineResult = await manager.Start(CreateStateMachine(sessionId), SecurityContext.Standard);
 
 		completion.SetException(failure);
 		var thrown = await Assert.ThrowsExactlyAsync<InvalidOperationException>([ExcludeFromCodeCoverage] async () =>
@@ -166,10 +167,10 @@ public class StateMachineScopeManagerCoverageTest
 		var monitor = new CapturingTaskMonitor();
 		var manager = await CreateManager(controller.Object, collection.Object, monitor);
 		var stateMachine = CreateStateMachine(sessionId);
-		var result = await manager.Start(stateMachine, SecurityContextType.NewTrustedStateMachine);
+		var result = await manager.Start(stateMachine, SecurityContext.FullAccess);
 
 		await Assert.ThrowsExactlyAsync<InvalidOperationException>([ExcludeFromCodeCoverage] async () =>
-																	   await manager.Start(stateMachine, SecurityContextType.NewTrustedStateMachine));
+																	   await manager.Start(stateMachine, SecurityContext.FullAccess));
 		await manager.Destroy(SessionId.FromString("missing-session"));
 
 		// Destroy waits for the controller and then for the state machine result, which a destroyed machine ends with StateMachineDestroyedException.
@@ -190,7 +191,7 @@ public class StateMachineScopeManagerCoverageTest
 		controller.Verify(static value => value.Destroy(), Times.Once);
 
 		// Terminate disposes an active scope and waits for its result, which a disposed machine ends as canceled.
-		var terminatedResult = await manager.Start(CreateStateMachine(terminatedSessionId), SecurityContextType.NewTrustedStateMachine);
+		var terminatedResult = await manager.Start(CreateStateMachine(terminatedSessionId), SecurityContext.FullAccess);
 		var terminate = manager.Terminate(terminatedSessionId);
 		Assert.IsFalse(terminate.IsCompleted);
 		terminatedResultCompletion.SetCanceled();
@@ -216,7 +217,7 @@ public class StateMachineScopeManagerCoverageTest
 		syncManager.Dispose();
 		CollectionAssert.AreEqual(new[] { true, true }, syncManager.DisposeArguments);
 		await Assert.ThrowsExactlyAsync<ObjectDisposedException>([ExcludeFromCodeCoverage] async () =>
-																	 await syncManager.Start(CreateStateMachine(SessionId.FromString("sync-disposed")), SecurityContextType.NewTrustedStateMachine));
+																	 await syncManager.Start(CreateStateMachine(SessionId.FromString("sync-disposed")), SecurityContext.FullAccess));
 
 		var asyncManager = await CreateManager(controller, Mock.Of<IStateMachineCollection>(), new CapturingTaskMonitor());
 		await asyncManager.DisposeAsync();
@@ -225,7 +226,7 @@ public class StateMachineScopeManagerCoverageTest
 		CollectionAssert.AreEqual(new[] { false, false }, asyncManager.DisposeArguments);
 		await Assert.ThrowsExactlyAsync<ObjectDisposedException>([ExcludeFromCodeCoverage] async () =>
 																	 await asyncManager.Execute(
-																		 CreateStateMachine(SessionId.FromString("async-disposed")), SecurityContextType.NewTrustedStateMachine));
+																		 CreateStateMachine(SessionId.FromString("async-disposed")), SecurityContext.FullAccess));
 	}
 
 	private static RuntimeStateMachine CreateStateMachine(SessionId sessionId) => new(Mock.Of<IStateMachine>(static value => value.Name == "coverage-machine")) { SessionId = sessionId };
@@ -237,13 +238,11 @@ public class StateMachineScopeManagerCoverageTest
 		var services = new ServiceCollection();
 		services.AddConstant(controller);
 		var provider = services.BuildProvider();
-		var securityContextFactory = new SecurityContextFactory();
 
 		return new TestStateMachineScopeManager
 			   {
 				   ServiceScopeFactory = await provider.GetRequiredService<IServiceScopeFactory>(),
 				   StateMachineCollection = collection,
-				   SecurityContextRegistrationFactory = securityContextFactory.GetRegistration,
 				   TaskMonitor = taskMonitor
 			   };
 	}

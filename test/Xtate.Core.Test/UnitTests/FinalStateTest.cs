@@ -19,6 +19,7 @@ using Xtate.Class;
 using Xtate.DataModel.Runtime;
 using Xtate.DataTypes;
 using Xtate.IoC;
+using Xtate.Security;
 using Xtate.StateMachineFluentBuilder.DependencyInjection;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
@@ -52,7 +53,7 @@ public class FinalStateTest
 		//await stateMachineHost.StartHost();
 
 		// Act
-		var result = await stateMachineScopeManager.Execute(new RuntimeStateMachine(stateMachine), SecurityContextType.NewStateMachine);
+		var result = await stateMachineScopeManager.Execute(new RuntimeStateMachine(stateMachine), SecurityContext.Standard);
 
 		//Assert
 		Assert.AreEqual(expected: 22, result.AsNumber());
@@ -88,7 +89,7 @@ public class FinalStateTest
 		//await stateMachineHost.StartHost();
 
 		// Act
-		var result = await stateMachineScopeManager.Execute(smc, SecurityContextType.NewStateMachine);
+		var result = await stateMachineScopeManager.Execute(smc, SecurityContext.Standard);
 
 		//Assert
 		Assert.AreEqual(expected: 33, result.AsNumber());

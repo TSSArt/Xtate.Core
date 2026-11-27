@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
@@ -27,6 +28,12 @@ public class NamedPipeIoProcessor() : IoProcessorBase(ioProcessorId: @"http://ww
 	public required NamedPipeController NamedPipeController { private get; [SetByIoC] init; }
 
 	public required IInternalEventDispatcher<NamedPipeIoProcessor> InternalEventDispatcher { private get; [SetByIoC] init; }
+
+	/// <summary>A target of this process is delivered inside the process; any other needs <see cref="SecurityPermissions.SendExternalEvents" />.</summary>
+	protected override SecurityPermissions GetRequiredPermissions(IOutgoingEvent outgoingEvent) =>
+		outgoingEvent.Target is { } target && NamedPipeController.TryParseTarget(target, out var host, out var name, out var serviceId) && host is null && name is null
+			? GetInProcessPermissions(serviceId)
+			: SecurityPermissions.SendExternalEvents;
 
 	protected override ValueTask Dispatch(IRouterEvent routerEvent, CancellationToken token)
 	{

@@ -17,6 +17,7 @@
 
 using Xtate.Class;
 using Xtate.IoC;
+using Xtate.Security;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
 
@@ -54,7 +55,7 @@ public class ParentEventDispatchIntegrationTest
 		await using var container = Container.Create<StateMachineProcessorModule>();
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 
-		var result = await scopeManager.Execute(new ScxmlStringStateMachine(parentScxml), SecurityContextType.NewStateMachine);
+		var result = await scopeManager.Execute(new ScxmlStringStateMachine(parentScxml), SecurityContext.Standard);
 
 		Assert.AreEqual(expected: "parent-received-child-event", result.AsString());
 	}

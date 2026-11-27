@@ -19,6 +19,7 @@ using System.Collections.Specialized;
 using System.IO;
 using System.Net.Mime;
 using Xtate.IoBoundTask;
+using Xtate.Security;
 
 namespace Xtate.ResourceLoaders.File.Services;
 
@@ -30,17 +31,22 @@ public class FileResourceLoader : IResourceLoader
 
 	private const FileOptions OpenFileOptions = FileOptions.Asynchronous | FileOptions.SequentialScan;
 
-	public required IIoBoundTask ExternalResources { private get; [SetByIoC] init; }
+	public required IIoBoundTask IoBoundTask { private get; [SetByIoC] init; }
 
 	public required Func<Stream, ContentType?, ValueTask<Resource>> ResourceFactory { private get; [SetByIoC] init; }
 
+	public required SecurityContext SecurityContext { private get; [SetByIoC] init; }
+
 #region Interface IResourceLoader
 
+	/// <exception cref="StateMachineSecurityException">The state machine has no <see cref="SecurityPermissions.LoadExternalResources" />.</exception>
 	public virtual async ValueTask<Resource> Request(Uri uri, NameValueCollection? headers)
 	{
+		SecurityContext.Demand(SecurityPermissions.LoadExternalResources);
+
 		var path = uri.IsAbsoluteUri ? uri.LocalPath : uri.OriginalString;
 
-		var fileStream = await ExternalResources.Factory.StartNew(() => CreateFileStream(path)).ConfigureAwait(false);
+		var fileStream = await IoBoundTask.Factory.StartNew(() => CreateFileStream(path)).ConfigureAwait(false);
 
 		return await ResourceFactory(fileStream, arg2: null).ConfigureAwait(false);
 	}

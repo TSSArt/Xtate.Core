@@ -24,6 +24,7 @@ using Xtate.IoC;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
 using Xtate.Persistence.Services;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
@@ -45,7 +46,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		var firstManager = await CreateManager(storage, new CapturingTaskMonitor(), snapshots, behavior);
 		await firstManager.InitializeAsync();
 
-		var result = await firstManager.Start(new TestStateMachineClass { SessionId = sessionId }, SecurityContextType.NewStateMachine);
+		var result = await firstManager.Start(new TestStateMachineClass { SessionId = sessionId }, SecurityContext.Standard);
 		await result.GetResult();
 
 		var secondManager = await CreateManager(storage, new CapturingTaskMonitor(), snapshots, behavior);
@@ -67,7 +68,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		var firstManager = await CreateManager(storage, firstMonitor, snapshots);
 		await firstManager.InitializeAsync();
 
-		var suspendedResult = await firstManager.Start(original, SecurityContextType.NewStateMachine);
+		var suspendedResult = await firstManager.Start(original, SecurityContext.Standard);
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await suspendedResult.GetResult());
 
 		var secondMonitor = new CapturingTaskMonitor();
@@ -90,7 +91,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		var firstManager = await CreateInvokedManager(storage, new CapturingTaskMonitor(), snapshots, ControllerBehavior.Completed);
 		await firstManager.InitializeAsync();
 
-		var result = await firstManager.Start(original, SecurityContextType.InvokedService);
+		var result = await firstManager.Start(original, SecurityContext.FullAccess);
 		await result.GetResult();
 
 		var secondManager = await CreateInvokedManager(storage, new CapturingTaskMonitor(), snapshots, ControllerBehavior.Completed);
@@ -110,7 +111,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		var firstManager = await CreateInvokedManager(storage, new CapturingTaskMonitor(), snapshots, ControllerBehavior.Suspended);
 		await firstManager.InitializeAsync();
 
-		var result = await firstManager.Start(original, SecurityContextType.InvokedService);
+		var result = await firstManager.Start(original, SecurityContext.FullAccess);
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
 
 		var secondMonitor = new CapturingTaskMonitor();
@@ -133,8 +134,8 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		var firstManager = await CreateManager(storage, new CapturingTaskMonitor(), snapshots, behavior);
 		await firstManager.InitializeAsync();
 
-		var parentResult = await firstManager.Start(new TestStateMachineClass { SessionId = parentSessionId }, SecurityContextType.NewStateMachine);
-		var childResult = await firstManager.Start(child, SecurityContextType.InvokedService);
+		var parentResult = await firstManager.Start(new TestStateMachineClass { SessionId = parentSessionId }, SecurityContext.Standard);
+		var childResult = await firstManager.Start(child, SecurityContext.FullAccess);
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await parentResult.GetResult());
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await childResult.GetResult());
 
@@ -164,9 +165,9 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		var firstManager = await CreateManager(storage, new CapturingTaskMonitor(), snapshots, behavior);
 		await firstManager.InitializeAsync();
 
-		var completedResult = await firstManager.Start(new TestStateMachineClass { SessionId = completedSessionId }, SecurityContextType.NewStateMachine);
-		var firstSuspendedResult = await firstManager.Start(new TestStateMachineClass { SessionId = firstSuspendedSessionId }, SecurityContextType.NewStateMachine);
-		var secondSuspendedResult = await firstManager.Start(new TestStateMachineClass { SessionId = secondSuspendedSessionId }, SecurityContextType.NewStateMachine);
+		var completedResult = await firstManager.Start(new TestStateMachineClass { SessionId = completedSessionId }, SecurityContext.Standard);
+		var firstSuspendedResult = await firstManager.Start(new TestStateMachineClass { SessionId = firstSuspendedSessionId }, SecurityContext.Standard);
+		var secondSuspendedResult = await firstManager.Start(new TestStateMachineClass { SessionId = secondSuspendedSessionId }, SecurityContext.Standard);
 		await completedResult.GetResult();
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await firstSuspendedResult.GetResult());
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await secondSuspendedResult.GetResult());
@@ -219,7 +220,6 @@ public class PersistedStateMachineScopeManagerCoverageTest
 																					ServiceCollection services)
 	{
 		var serviceProvider = services.BuildProvider();
-		var securityContextFactory = new SecurityContextFactory();
 
 		return new TestPersistedStateMachineScopeManager
 			   {
@@ -233,7 +233,6 @@ public class PersistedStateMachineScopeManagerCoverageTest
 				   SuspendEventDispatcher = new SuspendEventDispatcher(),
 				   ServiceScopeFactory = await serviceProvider.GetRequiredService<IServiceScopeFactory>(),
 				   StateMachineCollection = Mock.Of<IStateMachineCollection>(),
-				   SecurityContextRegistrationFactory = securityContextFactory.GetRegistration,
 				   TaskMonitor = taskMonitor
 			   };
 	}

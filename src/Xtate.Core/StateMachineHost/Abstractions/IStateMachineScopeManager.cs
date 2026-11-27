@@ -17,6 +17,7 @@
 
 using Xtate.Class;
 using Xtate.DataTypes;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost.Services;
 
@@ -24,9 +25,14 @@ namespace Xtate.StateMachineHost;
 
 public interface IStateMachineScopeManager
 {
-	ValueTask<StateMachineResult> Start(StateMachineClass stateMachineClass, SecurityContextType securityContextType);
+	/// <summary>
+	///     Starts the state machine with the permissions of <paramref name="securityContext" />: its scope, and the scope of
+	///     everything it invokes, holds that context.
+	/// </summary>
+	ValueTask<StateMachineResult> Start(StateMachineClass stateMachineClass, SecurityContext securityContext);
 
-	ValueTask<DataModelValue> Execute(StateMachineClass stateMachineClass, SecurityContextType securityContextType);
+	/// <summary>Starts the state machine as <see cref="Start" /> does and waits for its result.</summary>
+	ValueTask<DataModelValue> Execute(StateMachineClass stateMachineClass, SecurityContext securityContext);
 
 	ValueTask Destroy(SessionId sessionId);
 

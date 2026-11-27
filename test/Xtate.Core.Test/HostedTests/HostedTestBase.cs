@@ -24,6 +24,7 @@ using Xtate.IoC;
 using Xtate.Logging;
 using Xtate.Logging.Provider;
 using Xtate.Scxml;
+using Xtate.Security;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
 
@@ -68,6 +69,6 @@ public abstract class HostedTestBase
 		var uri = new Uri($"resx://{name}/{name}/HostedTests/Scxml/" + scxmlPath);
 		var locationStateMachine = new LocationStateMachine(uri);
 
-		await StateMachineScopeManager.Execute(locationStateMachine, SecurityContextType.NewTrustedStateMachine);
+		await StateMachineScopeManager.Execute(locationStateMachine, SecurityContext.FullAccess);
 	}
 }

@@ -25,7 +25,7 @@ using Xtate.IoBoundTask;
 namespace Xtate.ResourceLoaders.Resx.Services;
 
 [InstantiatedByIoC]
-public class ResxResourceLoader : IResourceLoader
+public class ResxResourceLoader : IInProcessResourceLoader
 {
 	[InstantiatedByIoC]
 	public class Provider() : ResourceLoaderProviderBase<ResxResourceLoader>(uri => uri is { IsAbsoluteUri: true, Scheme: @"res" or @"resx" });

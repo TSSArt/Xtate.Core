@@ -23,6 +23,7 @@ using Xtate.Interpreter;
 using Xtate.Interpreter.Services;
 using Xtate.IoC;
 using Xtate.Logging;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
@@ -48,7 +49,7 @@ internal static class ScxmlRuntimeHarness
 																				  });
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 
-		return await scopeManager.Execute(new ScxmlStringStateMachine(scxml), SecurityContextType.NewTrustedStateMachine);
+		return await scopeManager.Execute(new ScxmlStringStateMachine(scxml), SecurityContext.FullAccess);
 	}
 
 	public static ValueTask<DataModelValue> ExecuteWithExternalEventsAsync(string scxml, params string[] eventNames) => ExecuteWithExternalEventsAsync(scxml, logger: null, eventNames);
@@ -62,7 +63,7 @@ internal static class ScxmlRuntimeHarness
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 		var collection = await container.GetRequiredService<IStateMachineCollection>();
 		var stateMachine = new ScxmlStringStateMachine(scxml);
-		var result = await scopeManager.Start(stateMachine, SecurityContextType.NewTrustedStateMachine);
+		var result = await scopeManager.Start(stateMachine, SecurityContext.FullAccess);
 
 		foreach (var eventName in eventNames)
 		{

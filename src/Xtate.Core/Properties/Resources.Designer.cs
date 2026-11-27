@@ -965,6 +965,15 @@ namespace Xtate {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to [permissions] has a name that is not a permission: {0}..
+        /// </summary>
+        internal static string ErrorMessage_PermissionsHasUnknownName {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PermissionsHasUnknownName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to [url] has invalid URI format..
         /// </summary>
         internal static string ErrorMessage_UrlHasInvalidURIFormat {
@@ -1015,15 +1024,6 @@ namespace Xtate {
         internal static string Exception_AccessDeniedPermissionRequired {
             get {
                 return ResourceManager.GetString("Exception_AccessDeniedPermissionRequired", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Access to IO bound threads denied..
-        /// </summary>
-        internal static string Exception_AccessToIOBoundThreadsDenied {
-            get {
-                return ResourceManager.GetString("Exception_AccessToIOBoundThreadsDenied", resourceCulture);
             }
         }
         
@@ -1565,15 +1565,6 @@ namespace Xtate {
         internal static string Exception_IncorrectEncoding {
             get {
                 return ResourceManager.GetString("Exception_IncorrectEncoding", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Incorrect security context..
-        /// </summary>
-        internal static string Exception_IncorrectSecurityContext {
-            get {
-                return ResourceManager.GetString("Exception_IncorrectSecurityContext", resourceCulture);
             }
         }
         
@@ -2268,15 +2259,6 @@ namespace Xtate {
         internal static string Exception_StartActionExecuteSourceNotSpecified {
             get {
                 return ResourceManager.GetString("Exception_StartActionExecuteSourceNotSpecified", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Starting State Machine denied..
-        /// </summary>
-        internal static string Exception_StartingStateMachineDenied {
-            get {
-                return ResourceManager.GetString("Exception_StartingStateMachineDenied", resourceCulture);
             }
         }
         

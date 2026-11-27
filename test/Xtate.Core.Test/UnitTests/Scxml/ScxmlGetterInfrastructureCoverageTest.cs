@@ -46,7 +46,7 @@ public class ScxmlGetterInfrastructureCoverageTest
 		var context = getter.Context();
 
 		Assert.IsTrue(settings.Async);
-		Assert.AreEqual(DtdProcessing.Parse, settings.DtdProcessing);
+		Assert.AreEqual(DtdProcessing.Prohibit, settings.DtdProcessing);
 		Assert.AreSame(nameTable, context.NameTable);
 		Assert.AreEqual(expected: "https://example.test/machine.scxml", context.BaseURI);
 		Assert.AreEqual(XmlSpace.None, context.XmlSpace);
@@ -89,7 +89,7 @@ public class ScxmlGetterInfrastructureCoverageTest
 
 		Assert.IsTrue(settings.Async);
 		Assert.IsTrue(settings.CloseInput);
-		Assert.AreEqual(DtdProcessing.Parse, settings.DtdProcessing);
+		Assert.AreEqual(DtdProcessing.Prohibit, settings.DtdProcessing);
 		Assert.AreEqual(string.Empty, emptyContext.BaseURI);
 
 		var locatedGetter = CreateReaderGetter(

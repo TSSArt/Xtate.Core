@@ -15,15 +15,15 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using Xtate.IoBoundTask.DependencyInjection;
 using Xtate.IoC;
 using Xtate.ResourceLoaders.DependencyInjection;
 using Xtate.ResourceLoaders.File.Services;
+using Xtate.Security.DependencyInjection;
 
 namespace Xtate.ResourceLoaders.File.DependencyInjection;
 
 [InstantiatedByIoC]
-public class FileResourceLoaderModule : Module<ResourceModule, IoBoundTaskModule>
+public class FileResourceLoaderModule : Module<ResourceModule, SecurityModule>
 {
 	protected override void AddServices()
 	{

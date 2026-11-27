@@ -39,5 +39,6 @@ public class ExternalServiceModule : Module
 
 		Services.AddType<StateMachineExternalService>();
 		Services.AddImplementation<StateMachineExternalService.Provider>().For<IExternalServiceProvider>();
+		Services.AddImplementation<StateMachineExternalService.RestrictedProvider>().For<IExternalServiceProvider>();
 	}
 }

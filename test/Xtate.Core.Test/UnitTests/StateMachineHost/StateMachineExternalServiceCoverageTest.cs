@@ -24,6 +24,7 @@ using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC.Tools;
 using Xtate.Scxml;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
@@ -41,8 +42,8 @@ public class StateMachineExternalServiceCoverageTest
 		var scopeManager = new Mock<IStateMachineScopeManager>();
 		var collection = new Mock<IStateMachineCollection>();
 		StateMachineClass? child = null;
-		scopeManager.Setup(s => s.Execute(It.IsAny<StateMachineClass>(), SecurityContextType.InvokedService))
-					.Callback<StateMachineClass, SecurityContextType>((stateMachineClass, _) => child = stateMachineClass)
+		scopeManager.Setup(s => s.Execute(It.IsAny<StateMachineClass>(), It.IsAny<SecurityContext>()))
+					.Callback<StateMachineClass, SecurityContext>((stateMachineClass, _) => child = stateMachineClass)
 					.ReturnsAsync(new DataModelValue("result"));
 		var service = CreateService(scopeManager.Object, collection.Object, source: null, scxml, DataModelValue.Undefined);
 
@@ -69,8 +70,8 @@ public class StateMachineExternalServiceCoverageTest
 		var scopeManager = new Mock<IStateMachineScopeManager>();
 		var collection = new Mock<IStateMachineCollection>();
 		StateMachineClass? child = null;
-		scopeManager.Setup(s => s.Execute(It.IsAny<StateMachineClass>(), SecurityContextType.InvokedService))
-					.Callback<StateMachineClass, SecurityContextType>((stateMachineClass, _) => child = stateMachineClass)
+		scopeManager.Setup(s => s.Execute(It.IsAny<StateMachineClass>(), It.IsAny<SecurityContext>()))
+					.Callback<StateMachineClass, SecurityContext>((stateMachineClass, _) => child = stateMachineClass)
 					.ReturnsAsync(DataModelValue.Null);
 		var service = CreateService(
 			scopeManager.Object,
@@ -96,14 +97,14 @@ public class StateMachineExternalServiceCoverageTest
 	public async Task ContentStringIsUsedWhenRawContentIsMissingAndMissingSourceFails()
 	{
 		var scopeManager = new Mock<IStateMachineScopeManager>();
-		scopeManager.Setup(s => s.Execute(It.IsAny<ScxmlStringInvokedStateMachine>(), SecurityContextType.InvokedService))
+		scopeManager.Setup(s => s.Execute(It.IsAny<ScxmlStringInvokedStateMachine>(), It.IsAny<SecurityContext>()))
 					.ReturnsAsync(DataModelValue.Null);
 		var collection = Mock.Of<IStateMachineCollection>();
 		var fromContent = CreateService(scopeManager.Object, collection, source: null, rawContent: null, new DataModelValue("<scxml/>"));
 		var missing = CreateService(scopeManager.Object, collection, source: null, rawContent: null, DataModelValue.Undefined);
 
 		await ((IExternalService)fromContent).GetResult();
-		scopeManager.Verify(s => s.Execute(It.IsAny<ScxmlStringInvokedStateMachine>(), SecurityContextType.InvokedService), Times.Once);
+		scopeManager.Verify(s => s.Execute(It.IsAny<ScxmlStringInvokedStateMachine>(), It.IsAny<SecurityContext>()), Times.Once);
 		await Assert.ThrowsExactlyAsync<InvalidOperationException>([ExcludeFromCodeCoverage] async () => await ((IExternalService)missing).GetResult());
 	}
 
@@ -164,7 +165,17 @@ public class StateMachineExternalServiceCoverageTest
 
 		Assert.IsNotNull(provider.TryGetActivator(Const.ScxmlServiceTypeId));
 		Assert.IsNotNull(provider.TryGetActivator(Const.ScxmlServiceAliasTypeId));
+		Assert.IsNull(provider.TryGetActivator(Const.ScxmlRestrictedServiceAliasTypeId));
 		Assert.IsNull(provider.TryGetActivator(new FullUri("urn:other")));
+
+		IExternalServiceProvider restrictedProvider = new StateMachineExternalService.RestrictedProvider
+													  {
+														  ServiceFactoryFunc = static () => new ValueTask<StateMachineExternalService>((StateMachineExternalService)null!)
+													  };
+
+		Assert.IsNotNull(restrictedProvider.TryGetActivator(Const.ScxmlRestrictedServiceTypeId));
+		Assert.IsNotNull(restrictedProvider.TryGetActivator(Const.ScxmlRestrictedServiceAliasTypeId));
+		Assert.IsNull(restrictedProvider.TryGetActivator(Const.ScxmlServiceAliasTypeId));
 	}
 
 	private static SessionId CreateSessionId(InvokeId invokeId) =>
@@ -190,6 +201,7 @@ public class StateMachineExternalServiceCoverageTest
 				   ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(i => i.InvokeId == invokeId),
 				   ExternalServiceType = Mock.Of<IExternalServiceType>(t => t.Type == new FullUri("scxml")),
 				   TaskMonitor = taskMonitor,
+				   SecurityContext = SecurityContext.Standard,
 				   ExternalServiceSourceBase = new ExternalServiceSource(source, rawContent, content),
 				   ExternalServiceParametersBase = new ExternalServiceParameters(new DataModelValue("parameters")),
 				   TaskMonitorBase = taskMonitor,

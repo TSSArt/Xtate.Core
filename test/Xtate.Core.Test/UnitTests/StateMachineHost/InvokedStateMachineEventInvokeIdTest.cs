@@ -17,6 +17,7 @@
 
 using Xtate.Class;
 using Xtate.IoC;
+using Xtate.Security;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
 
@@ -34,7 +35,7 @@ public class InvokedStateMachineEventInvokeIdTest
 		await using var container = Container.Create<StateMachineProcessorModule>();
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 
-		var result = await scopeManager.Execute(new ScxmlStringStateMachine(scxml), SecurityContextType.NewStateMachine);
+		var result = await scopeManager.Execute(new ScxmlStringStateMachine(scxml), SecurityContext.Standard);
 
 		return result.AsStringOrDefault();
 	}

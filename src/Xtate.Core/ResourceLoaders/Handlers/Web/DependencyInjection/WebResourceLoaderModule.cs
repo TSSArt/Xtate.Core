@@ -20,11 +20,12 @@ using Xtate.IoC;
 using Xtate.IoC.DependencyInjection;
 using Xtate.ResourceLoaders.DependencyInjection;
 using Xtate.ResourceLoaders.Web.Services;
+using Xtate.Security.DependencyInjection;
 
 namespace Xtate.ResourceLoaders.Web.DependencyInjection;
 
 [InstantiatedByIoC]
-public class WebResourceLoaderModule : Module<ResourceModule, IoCModule, HttpModule>
+public class WebResourceLoaderModule : Module<ResourceModule, IoCModule, HttpModule, SecurityModule>
 {
 	protected override void AddServices()
 	{

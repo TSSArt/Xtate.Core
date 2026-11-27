@@ -20,6 +20,7 @@ using Xtate.Class;
 using Xtate.DataModel.Services;
 using Xtate.Interpreter;
 using Xtate.IoC.Tools;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Validator;
 using Xtate.StateMachineHost;
@@ -35,7 +36,7 @@ public class StartAction : AsyncAction
 
 	private readonly StringValue? _sessionIdValue;
 
-	private readonly bool _trusted;
+	private readonly SecurityContext _requested = SecurityContext.Restricted;
 
 	private readonly StringValue _urlValue;
 
@@ -84,7 +85,38 @@ public class StartAction : AsyncAction
 			_sessionIdLocation = new Location(sessionIdLocation);
 		}
 
-		_trusted = xmlReader.GetAttribute("trusted") is { } trusted && XmlConvert.ToBoolean(trusted);
+		// permissions: the names of SecurityPermissions the started machine is asked to have, separated by spaces ("All" for
+		// every one). Without the attribute the machine is restricted (SecurityContext.Restricted). It never gets more than
+		// the machine that starts it has.
+		if (xmlReader.GetAttribute("permissions") is { } permissions)
+		{
+			if (TryParsePermissions(permissions, out var value))
+			{
+				_requested = SecurityContext.Create(value);
+			}
+			else
+			{
+				errorProcessorService.AddError(this, Res.Format(Resources.ErrorMessage_PermissionsHasUnknownName, permissions));
+			}
+		}
+	}
+
+	private static bool TryParsePermissions(string names, out SecurityPermissions permissions)
+	{
+		permissions = SecurityPermissions.None;
+
+		foreach (var name in names.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+		{
+			// Names only: Enum.TryParse takes numbers and lists as well.
+			if (!char.IsLetter(name[0]) || name.IndexOf(',') >= 0 || !Enum.TryParse<SecurityPermissions>(name, out var permission))
+			{
+				return false;
+			}
+
+			permissions |= permission;
+		}
+
+		return true;
 	}
 
 	public required DisposeToken DisposeToken { private get; [SetByIoC] init; }
@@ -94,6 +126,9 @@ public class StartAction : AsyncAction
 	public required IStateMachineLocation StateMachineLocation { private get; [SetByIoC] init; }
 
 	public required Deferred<IStateMachineScopeManager> StateMachineScopeManager { private get; [SetByIoC] init; }
+
+	/// <summary>The security context of the state machine that executes the action.</summary>
+	public required SecurityContext SecurityContext { private get; [SetByIoC] init; }
 
 	protected override IEnumerable<Location> GetLocations()
 	{
@@ -117,13 +152,13 @@ public class StartAction : AsyncAction
 	{
 		var sessionId = await GetSessionId().ConfigureAwait(false);
 		var location = await GetLocation().ConfigureAwait(false);
-		var securityContextType = _trusted ? SecurityContextType.NewTrustedStateMachine : SecurityContextType.NewStateMachine;
+		var securityContext = SecurityContext.CreateForStartedStateMachine(_requested);
 
 		var locationStateMachine = new LocationStateMachine(StateMachineLocation.Location, location) { SessionId = sessionId };
 
 		var taskMonitor = await TaskMonitor().ConfigureAwait(false);
 		var stateMachineScopeManager = await StateMachineScopeManager().ConfigureAwait(false);
-		await stateMachineScopeManager.Start(locationStateMachine, securityContextType).WaitAsync(taskMonitor, DisposeToken).ConfigureAwait(false);
+		await stateMachineScopeManager.Start(locationStateMachine, securityContext).WaitAsync(taskMonitor, DisposeToken).ConfigureAwait(false);
 
 		if (_sessionIdLocation is not null)
 		{

@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.Interpreter;
+using Xtate.Security;
 using Xtate.StateMachine;
 
 namespace Xtate.StateMachineHost.Services;
@@ -25,6 +26,8 @@ public abstract class IoProcessorBase(FullUri ioProcessorId, FullUri? ioProcesso
 	public required IExternalServiceInvokeId? InvokeIdBase { private get; [SetByIoC] init; }
 
 	public required IStateMachineSessionId SessionIdBase { private get; [SetByIoC] init; }
+
+	public required SecurityContext SecurityContextBase { private get; [SetByIoC] init; }
 
 	protected virtual FullUri? Target => field ??= CreateTarget();
 
@@ -60,8 +63,29 @@ public abstract class IoProcessorBase(FullUri ioProcessorId, FullUri? ioProcesso
 
 	protected virtual bool IsParentSessionId(ServiceId? serviceId) => false;
 
+	/// <summary>
+	///     What the sender needs to send <paramref name="outgoingEvent" /> through this processor. The processor is taken to
+	///     leave the process unless it says otherwise: <see cref="SecurityPermissions.SendExternalEvents" />. A processor that
+	///     delivers inside the process returns <see cref="GetInProcessPermissions" /> of the target, or
+	///     <see cref="SecurityPermissions.None" /> when it reaches no session at all.
+	/// </summary>
+	protected virtual SecurityPermissions GetRequiredPermissions(IOutgoingEvent outgoingEvent) => SecurityPermissions.SendExternalEvents;
+
+	/// <summary>
+	///     What the sender needs to send to <paramref name="targetServiceId" /> of this process: nothing for itself, its parent
+	///     and a service it invoked; <see cref="SecurityPermissions.SendEventsToSessions" /> for any other session.
+	/// </summary>
+	protected SecurityPermissions GetInProcessPermissions(ServiceId? targetServiceId) =>
+		targetServiceId is SessionId sessionId && !sessionId.Equals(SessionIdBase.SessionId) && !IsParentSessionId(sessionId) ? SecurityPermissions.SendEventsToSessions : SecurityPermissions.None;
+
+	/// <summary>
+	///     The refusal is raised when the event is sent, also for a delayed one, so the state machine gets
+	///     <c>error.communication</c>.
+	/// </summary>
 	protected virtual ValueTask<IRouterEvent> GetRouterEvent(IOutgoingEvent outgoingEvent, CancellationToken token)
 	{
+		SecurityContextBase.Demand(GetRequiredPermissions(outgoingEvent));
+
 		var targetServiceId = GetTargetServiceId(outgoingEvent);
 
 		return new ValueTask<IRouterEvent>(

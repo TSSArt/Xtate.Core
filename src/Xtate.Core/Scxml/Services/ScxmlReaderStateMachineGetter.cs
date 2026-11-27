@@ -58,7 +58,7 @@ public class ScxmlReaderStateMachineGetter
 			Async = true,
 			CloseInput = true,
 			XmlResolver = XmlResolver,
-			DtdProcessing = DtdProcessing.Parse
+			DtdProcessing = DtdProcessing.Prohibit
 		};
 
 	protected virtual XmlParserContext GetXmlParserContext()

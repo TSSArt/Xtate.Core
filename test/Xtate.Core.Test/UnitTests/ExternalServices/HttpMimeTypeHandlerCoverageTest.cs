@@ -19,6 +19,7 @@ using System.Net.Http;
 using System.Net.Mime;
 using System.Text;
 using System.Threading;
+using Xtate.DataModel.Services;
 using Xtate.DataTypes;
 using Xtate.ExternalServices.HttpClient.Services;
 using Xtate.Http;
@@ -116,6 +117,37 @@ public class HttpMimeTypeHandlerCoverageTest
 		var parsed = await handler.TryParseResponseAsync(response, EmptyParameters, CancellationToken.None);
 		Assert.IsTrue(parsed.HasValue);
 		Assert.AreEqual(expected: "parsed", parsed!.Value.AsList()["name"].AsString());
+	}
+
+	/// <summary>
+	///     Defect: <see cref="HttpClientXmlHandler.TryParseResponseAsync" /> reads an XML response with
+	///     <c>DataModelConverter.FromJsonAsync</c>, so an <c>application/xml</c> or <c>text/xml</c> response of an
+	///     <c>&lt;invoke type="http"&gt;</c> ends in <c>error.invoke</c>. The handler must read back the XML it writes itself,
+	///     the way the HTTP event processor reads <c>text/xml</c> (<c>DataModelConverter.FromXmlAsync</c>). When this is fixed,
+	///     the end of <see cref="XmlHandlerRecognizesStandardAndStructuredXmlMediaTypes" />, which sends JSON as
+	///     <c>application/xml</c>, has to send XML instead.
+	/// </summary>
+	[TestMethod]
+	[Ignore("Defect: the XML handler parses an XML response as JSON. Remove when HttpClientXmlHandler reads XML.")]
+	public async Task XmlHandlerParsesTheXmlItWrites()
+	{
+		var handler = new HttpClientXmlHandler();
+		using var request = CreateHttpRequest();
+		var value = new DataModelList { ["name"] = "value" };
+
+		using var content = handler.TryCreateHttpContent(request, new ContentType("application/xml"), EmptyParameters, value);
+		Assert.IsNotNull(content);
+		var xml = await content.ReadAsStringAsync();
+
+		foreach (var mediaType in new[] { "application/xml", "text/xml; charset=utf-8" })
+		{
+			using var response = CreateHttpResponse(mediaType, xml);
+			var parsed = await handler.TryParseResponseAsync(response, EmptyParameters, CancellationToken.None);
+
+			Assert.IsTrue(parsed.HasValue, mediaType);
+			Assert.AreEqual(DataModelConverter.ToJson(DataModelConverter.FromXml(xml)), DataModelConverter.ToJson(parsed!.Value), mediaType);
+			Assert.AreEqual(expected: "value", parsed.Value.AsList()["name"].AsString(), mediaType);
+		}
 	}
 
 	[TestMethod]

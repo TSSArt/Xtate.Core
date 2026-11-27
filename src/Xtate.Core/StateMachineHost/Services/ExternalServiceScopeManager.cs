@@ -28,8 +28,6 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 
 	public required IServiceScopeFactory ServiceScopeFactory { private get; [SetByIoC] init; }
 
-	public required Func<SecurityContextType, SecurityContextRegistration> SecurityContextRegistrationFactory { private get; [SetByIoC] init; }
-
 	public required IExternalServiceCollection ExternalServiceCollection { private get; [SetByIoC] init; }
 
 	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
@@ -61,8 +59,6 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 
 	public virtual async ValueTask<ExternalServiceResult> Start(ExternalServiceClass externalServiceClass, CancellationToken token)
 	{
-		await using var registration = SecurityContextRegistrationFactory(SecurityContextType.InvokedService).ConfigureAwait(false);
-
 		var serviceProvider = CreateServiceScope(externalServiceClass).ServiceProvider;
 
 		IExternalServiceController? controller = null;

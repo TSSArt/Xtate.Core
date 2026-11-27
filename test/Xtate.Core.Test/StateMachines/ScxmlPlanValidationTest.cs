@@ -17,6 +17,7 @@
 
 using Xtate.Class;
 using Xtate.IoC;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Validator;
 using Xtate.StateMachineHost;
@@ -50,7 +51,7 @@ public class ScxmlPlanValidationTest
 
 		var stateMachineScopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 
-		await stateMachineScopeManager.Execute(smc, SecurityContextType.NewStateMachine);
+		await stateMachineScopeManager.Execute(smc, SecurityContext.Standard);
 	}
 
 	[TestMethod]

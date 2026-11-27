@@ -19,6 +19,7 @@ using Xtate.Class;
 using Xtate.DataTypes;
 using Xtate.IoC;
 using Xtate.Persistence.Extensions;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
@@ -36,6 +37,9 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 	private const int Remove = 2;
 
 	private const int SessionIdKey = 3;
+
+	/// <summary>The permissions (<see cref="SecurityPermissions" />) the state machine was started with: it is resumed with the same.</summary>
+	private const int PermissionsKey = 4;
 
 	private readonly AsyncInit<PersistedStateMachineScopeManager> _asyncInit = new(m => m.Init());
 
@@ -88,9 +92,9 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 
 #endregion
 
-	private async Task Resume(ResumedStateMachine stateMachine)
+	private async Task Resume(ResumedStateMachine stateMachine, SecurityContext securityContext)
 	{
-		var stateMachineResult = await base.Run(stateMachine).ConfigureAwait(false);
+		var stateMachineResult = await Run(stateMachine, securityContext).ConfigureAwait(false);
 
 		IgnoreSuspension(stateMachineResult.GetResult()).Forget(PersistedTaskMonitor);
 	}
@@ -117,7 +121,9 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 	{
 		if (IsAutoResumeOnInit(stateMachineClass) && stateMachineClass is not ResumedStateMachine)
 		{
-			await Register(stateMachineClass).ConfigureAwait(false);
+			var securityContext = await serviceProvider.GetRequiredService<SecurityContext>().ConfigureAwait(false);
+
+			await Register(stateMachineClass.SessionId, securityContext.Permissions).ConfigureAwait(false);
 		}
 
 		return await base.Start(serviceProvider, stateMachineClass).ConfigureAwait(false);
@@ -140,7 +146,7 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 
 	private async ValueTask Init()
 	{
-		var entries = new Dictionary<SessionId, ResumedStateMachine>();
+		var entries = new Dictionary<SessionId, SecurityPermissions>();
 
 		var shrink = false;
 
@@ -159,7 +165,8 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 
 			if (operation is Add)
 			{
-				entries.Add(sessionId, new ResumedStateMachine(sessionId));
+				// A record without permissions is not expected; its state machine gets none rather than more than it had.
+				entries.Add(sessionId, recordBucket.TryGet(PermissionsKey, out int permissions) ? (SecurityPermissions) permissions : SecurityPermissions.None);
 			}
 
 			if (operation is Remove)
@@ -178,11 +185,9 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 
 			_record = 0;
 
-			foreach (var entry in entries.Values)
+			foreach (var entry in entries)
 			{
-				var bucket = _bucket.Nested(_record++);
-				bucket.Add(Operation, Add);
-				bucket.AddId(SessionIdKey, entry.SessionId);
+				AddRecord(entry.Key, entry.Value);
 			}
 
 			await Storage.CheckPoint(0).ConfigureAwait(false);
@@ -195,24 +200,30 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 			var index = 0;
 			var resumeTasks = new Task[entries.Count];
 
-			foreach (var stateMachine in entries.Values)
+			foreach (var entry in entries)
 			{
-				resumeTasks[index++] = Resume(stateMachine);
+				resumeTasks[index++] = Resume(new ResumedStateMachine(entry.Key), SecurityContext.Create(entry.Value));
 			}
 
 			await Task.WhenAll(resumeTasks).ConfigureAwait(false);
 		}
 	}
 
-	private async ValueTask Register(StateMachineClass stateMachineClass)
+	private void AddRecord(SessionId sessionId, SecurityPermissions permissions)
+	{
+		var bucket = _bucket.Nested(_record++);
+		bucket.Add(Operation, Add);
+		bucket.AddId(SessionIdKey, sessionId);
+		bucket.Add(PermissionsKey, (int) permissions);
+	}
+
+	private async ValueTask Register(SessionId sessionId, SecurityPermissions permissions)
 	{
 		await _lock.WaitAsync().ConfigureAwait(false);
 
 		try
 		{
-			var bucket = _bucket.Nested(_record++);
-			bucket.Add(Operation, Add);
-			bucket.AddId(SessionIdKey, stateMachineClass.SessionId);
+			AddRecord(sessionId, permissions);
 
 			await Storage.CheckPoint(0).ConfigureAwait(false);
 		}

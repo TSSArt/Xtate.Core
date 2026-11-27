@@ -19,6 +19,7 @@ using System.Net;
 using System.Net.Mail;
 using System.Text;
 using Xtate.DataTypes;
+using Xtate.Security;
 
 namespace Xtate.ExternalServices.SmtpClient.Services;
 
@@ -27,8 +28,13 @@ public class SmtpClientService : ExternalServiceBase
 {
 	public class Provider() : ExternalServiceProviderBase<SmtpClientService>(type: @"http://xtate.net/scxml/service/#SMTPClient", alias: @"smtp");
 
+	/// <summary>The security context of the state machine that invokes the service.</summary>
+	public required SecurityContext SecurityContext { private get; [SetByIoC] init; }
+
 	protected override async ValueTask<DataModelValue> Execute()
 	{
+		SecurityContext.Demand(SecurityPermissions.InvokeNetworkServices);
+
 		var parameters = Parameters.AsListOrEmpty();
 		var host = parameters["server"].AsString();
 		var port = parameters["port"].AsNumberOrDefault();

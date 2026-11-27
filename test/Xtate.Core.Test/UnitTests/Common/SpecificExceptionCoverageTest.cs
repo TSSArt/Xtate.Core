@@ -18,8 +18,8 @@
 using Xtate.DataModel.XPath;
 using Xtate.Interpreter;
 using Xtate.Persistence;
+using Xtate.Security;
 using Xtate.StateMachine;
-using Xtate.StateMachineHost.Exceptions;
 
 namespace Xtate.Core.Test.UnitTests.Common;
 

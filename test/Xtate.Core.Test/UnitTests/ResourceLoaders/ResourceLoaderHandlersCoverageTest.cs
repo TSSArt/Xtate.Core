@@ -29,6 +29,7 @@ using Xtate.ResourceLoaders.File.Services;
 using Xtate.ResourceLoaders.Resx.Services;
 using Xtate.ResourceLoaders.Services;
 using Xtate.ResourceLoaders.Web.Services;
+using Xtate.Security;
 #if NET8_0_OR_GREATER
 using System.Reflection;
 #endif
@@ -78,7 +79,8 @@ public class ResourceLoaderHandlersCoverageTest
 	{
 		var loader = new TestFileResourceLoader
 					 {
-						 ExternalResources = Mock.Of<IIoBoundTask>(),
+						 SecurityContext = SecurityContext.FullAccess,
+						 IoBoundTask = Mock.Of<IIoBoundTask>(),
 						 ResourceFactory = [ExcludeFromCodeCoverage](stream, contentType) => new ValueTask<Resource>(new Resource(stream, contentType))
 					 };
 
@@ -103,6 +105,7 @@ public class ResourceLoaderHandlersCoverageTest
 		var handler = new CapturingHttpMessageHandler();
 		var loader = new WebResourceLoader
 					 {
+						 SecurityContext = SecurityContext.FullAccess,
 						 DisposeToken = new DisposeToken(CancellationToken.None),
 						 HttpClientFactory = () => new HttpClient(handler, disposeHandler: false),
 						 ResourceFactory = (stream, contentType) => new Resource(stream, contentType)
@@ -126,6 +129,7 @@ public class ResourceLoaderHandlersCoverageTest
 		var handler = new CapturingHttpMessageHandler(includeContentType: false);
 		var loader = new WebResourceLoader
 					 {
+						 SecurityContext = SecurityContext.FullAccess,
 						 DisposeToken = default,
 						 HttpClientFactory = () => new HttpClient(handler, disposeHandler: false),
 						 ResourceFactory = (stream, contentType) => new Resource(stream, contentType)
@@ -142,6 +146,7 @@ public class ResourceLoaderHandlersCoverageTest
 	{
 		var loader = new WebResourceLoader
 					 {
+						 SecurityContext = SecurityContext.FullAccess,
 						 DisposeToken = default,
 						 HttpClientFactory = [ExcludeFromCodeCoverage]() => new HttpClient(),
 						 ResourceFactory = [ExcludeFromCodeCoverage](stream, contentType) => new Resource(stream, contentType)
@@ -167,6 +172,7 @@ public class ResourceLoaderHandlersCoverageTest
 		matchingProvider.Setup(p => p.TryGetResourceLoader(expectedUri)).ReturnsAsync(loader.Object);
 		var service = new ResourceLoaderService
 					  {
+						  SecurityContext = SecurityContext.FullAccess,
 						  StateMachineLocation = Mock.Of<IStateMachineLocation>(l => l.Location == new Uri("https://example.test/machines/root.scxml")),
 						  ResourceLoaderProviders = ToAsyncEnumerable(skippedProvider.Object, matchingProvider.Object)
 					  };
@@ -176,6 +182,31 @@ public class ResourceLoaderHandlersCoverageTest
 
 		Assert.AreSame(expectedResource, resource);
 		loader.Verify(l => l.Request(expectedUri, headers), Times.Once);
+	}
+
+	[TestMethod]
+	public async Task ResourceLoaderServiceTakesALoaderToReachOutsideTheProcessUnlessItSaysOtherwise()
+	{
+		var uri = new Uri("custom://host/document");
+		var resource = new Resource(new MemoryStream([1]), contentType: null);
+
+		ResourceLoaderService Service(IResourceLoader loader) =>
+			new()
+			{
+				SecurityContext = SecurityContext.Restricted,
+				StateMachineLocation = null,
+				ResourceLoaderProviders = ToAsyncEnumerable(Mock.Of<IResourceLoaderProvider>(p => p.TryGetResourceLoader(uri) == new ValueTask<IResourceLoader?>(loader)))
+			};
+
+		// A loader that says nothing about itself needs the permission, and is not asked without it.
+		var unknown = new Mock<IResourceLoader>(MockBehavior.Strict);
+
+		await Assert.ThrowsExactlyAsync<StateMachineSecurityException>([ExcludeFromCodeCoverage] async () => await Service(unknown.Object).Request(uri));
+
+		var inProcess = new Mock<IInProcessResourceLoader>();
+		inProcess.Setup(l => l.Request(uri, It.IsAny<NameValueCollection?>())).ReturnsAsync(resource);
+
+		Assert.AreSame(resource, await Service(inProcess.Object).Request(uri));
 	}
 
 	[TestMethod]
@@ -226,6 +257,29 @@ public class ResourceLoaderHandlersCoverageTest
 		}
 	}
 
+	[TestMethod]
+	public async Task FileLoaderRefusesWithoutThePermissionBeforeItTouchesTheFile()
+	{
+		var ioBoundTask = new Mock<IIoBoundTask>(MockBehavior.Strict);
+		var loader = new FileResourceLoader { SecurityContext = SecurityContext.Restricted, IoBoundTask = ioBoundTask.Object, ResourceFactory = null! };
+
+		await Assert.ThrowsExactlyAsync<StateMachineSecurityException>([ExcludeFromCodeCoverage] async () => await loader.Request(new Uri("file:///any.scxml"), headers: null));
+	}
+
+	[TestMethod]
+	public async Task WebLoaderRefusesWithoutThePermissionBeforeItSendsARequest()
+	{
+		var loader = new WebResourceLoader
+					 {
+						 SecurityContext = SecurityContext.Restricted,
+						 DisposeToken = default,
+						 ResourceFactory = null!,
+						 HttpClientFactory = [ExcludeFromCodeCoverage]() => throw new InvalidOperationException("no request is expected")
+					 };
+
+		await Assert.ThrowsExactlyAsync<StateMachineSecurityException>([ExcludeFromCodeCoverage] async () => await loader.Request(new Uri("https://example.test/any.scxml"), headers: null));
+	}
+
 	private static FileResourceLoader CreateFileLoader()
 	{
 		var ioBoundTask = new Mock<IIoBoundTask>();
@@ -233,7 +287,8 @@ public class ResourceLoaderHandlersCoverageTest
 
 		return new FileResourceLoader
 			   {
-				   ExternalResources = ioBoundTask.Object,
+				   SecurityContext = SecurityContext.FullAccess,
+				   IoBoundTask = ioBoundTask.Object,
 				   ResourceFactory = (stream, contentType) => new ValueTask<Resource>(new Resource(stream, contentType))
 			   };
 	}

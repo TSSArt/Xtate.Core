@@ -19,6 +19,7 @@ using System.Threading;
 using Xtate.Class;
 using Xtate.DataTypes;
 using Xtate.IoC;
+using Xtate.Security;
 using Xtate.StateMachine.Validator;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
@@ -215,6 +216,6 @@ public class InterpreterParallelTransitionCoverageTest
 		var manager = await container.GetRequiredService<IStateMachineScopeManager>();
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
-		return await manager.Execute(new ScxmlStringStateMachine(source), SecurityContextType.NewStateMachine).AsTask().WaitAsync(timeout.Token);
+		return await manager.Execute(new ScxmlStringStateMachine(source), SecurityContext.Standard).AsTask().WaitAsync(timeout.Token);
 	}
 }

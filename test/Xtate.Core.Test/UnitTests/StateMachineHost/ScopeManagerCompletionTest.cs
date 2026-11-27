@@ -21,6 +21,7 @@ using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
@@ -101,7 +102,6 @@ public class ScopeManagerCompletionTest
 		scopeFactory.Setup(static value => value.CreateScope(It.IsAny<Action<IServiceCollection>>())).Returns(scope.Object);
 		var capturedMonitor = new CapturingTaskMonitor();
 		ITaskMonitor monitor = immediateCompletion ? new TaskMonitor.Services.TaskMonitor { Logger = null! } : capturedMonitor;
-		var security = new SecurityContextFactory();
 		var unregisterCalls = 0;
 		IDisposable owner;
 		Func<ValueTask<Task>> start;
@@ -114,7 +114,6 @@ public class ScopeManagerCompletionTest
 			var manager = new ExternalServiceScopeManager
 						  {
 							  ServiceScopeFactory = scopeFactory.Object,
-							  SecurityContextRegistrationFactory = security.GetRegistration,
 							  ExternalServiceCollection = collection.Object,
 							  TaskMonitor = monitor
 						  };
@@ -134,13 +133,12 @@ public class ScopeManagerCompletionTest
 			var manager = new StateMachineScopeManager
 						  {
 							  ServiceScopeFactory = scopeFactory.Object,
-							  SecurityContextRegistrationFactory = security.GetRegistration,
 							  StateMachineCollection = collection.Object,
 							  TaskMonitor = monitor
 						  };
 			var stateMachine = new RuntimeStateMachine(Mock.Of<IStateMachine>()) { SessionId = sessionId };
 			owner = manager;
-			start = async () => (await manager.Start(stateMachine, SecurityContextType.NewTrustedStateMachine)).GetResult().AsTask();
+			start = async () => (await manager.Start(stateMachine, SecurityContext.FullAccess)).GetResult().AsTask();
 		}
 
 		using (owner)
@@ -301,16 +299,14 @@ public class ScopeManagerCompletionTest
 		var services = new ServiceCollection();
 		services.AddConstant(controller.Object);
 		var provider = services.BuildProvider();
-		var security = new SecurityContextFactory();
 		using var manager = new StateMachineScopeManager
 							{
 								ServiceScopeFactory = await provider.GetRequiredService<IServiceScopeFactory>(),
-								SecurityContextRegistrationFactory = security.GetRegistration,
 								StateMachineCollection = collection.Object,
 								TaskMonitor = new TaskMonitor.Services.TaskMonitor { Logger = null! }
 							};
 		var stateMachine = new RuntimeStateMachine(Mock.Of<IStateMachine>()) { SessionId = SessionId.FromString("execute-cleanup") };
-		var result = manager.Execute(stateMachine, SecurityContextType.NewTrustedStateMachine).AsTask();
+		var result = manager.Execute(stateMachine, SecurityContext.FullAccess).AsTask();
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 		var failure = await ObserveFailure(result.WaitAsync(timeout.Token));
 

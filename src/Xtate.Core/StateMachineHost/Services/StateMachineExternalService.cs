@@ -24,6 +24,7 @@ using Xtate.ExternalServices;
 using Xtate.Interpreter;
 using Xtate.IoC.Tools;
 using Xtate.Scxml;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.TaskMonitor;
 
@@ -34,6 +35,14 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 {
 	[InstantiatedByIoC]
 	public class Provider() : ExternalServiceProviderBase<StateMachineExternalService>(Const.ScxmlServiceTypeId, Const.ScxmlServiceAliasTypeId);
+
+	/// <summary>
+	///     The invoke type <c>scxml.restricted</c>: the same service, but the invoked state machine runs with
+	///     <see cref="SecurityContext.Restricted" /> at most. A state machine uses it to run a document it trusts less than
+	///     itself: with <c>scxml</c> the invoked machine has everything the invoking one has.
+	/// </summary>
+	[InstantiatedByIoC]
+	public class RestrictedProvider() : ExternalServiceProviderBase<StateMachineExternalService>(Const.ScxmlRestrictedServiceTypeId, Const.ScxmlRestrictedServiceAliasTypeId);
 
 	private bool _disposed;
 
@@ -66,6 +75,17 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 	public required IExternalServiceType ExternalServiceType { private get; [SetByIoC] init; }
 
 	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
+
+	/// <summary>The security context of the invoking state machine.</summary>
+	public required SecurityContext SecurityContext { private get; [SetByIoC] init; }
+
+	/// <summary>
+	///     The security context of the invoked state machine: the one of the invoking machine, narrowed to
+	///     <see cref="SecurityContext.Restricted" /> when the invoke asks for it by its type (<see cref="RestrictedProvider" />).
+	///     It depends on the type alone, so it is the same when the invoke is resumed.
+	/// </summary>
+	protected virtual SecurityContext GetInvokedSecurityContext() =>
+		Type == Const.ScxmlRestrictedServiceTypeId || Type == Const.ScxmlRestrictedServiceAliasTypeId ? SecurityContext.Restrict(SecurityContext.Restricted) : SecurityContext;
 
 #region Interface IAsyncDisposable
 
@@ -172,7 +192,7 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 	{
 		var stateMachineScopeManager = await StateMachineScopeManager().ConfigureAwait(false);
 
-		return await stateMachineScopeManager.Execute(GetInvokedStateMachineClass(), SecurityContextType.InvokedService).ConfigureAwait(false);
+		return await stateMachineScopeManager.Execute(GetInvokedStateMachineClass(), GetInvokedSecurityContext()).ConfigureAwait(false);
 	}
 
 	protected virtual void Dispose(bool disposing)

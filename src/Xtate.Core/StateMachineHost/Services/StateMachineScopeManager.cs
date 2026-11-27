@@ -19,6 +19,7 @@ using Xtate.Class;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.TaskMonitor;
 
@@ -32,8 +33,6 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 	public required IServiceScopeFactory ServiceScopeFactory { private get; [SetByIoC] init; }
 
 	public required IStateMachineCollection StateMachineCollection { private get; [SetByIoC] init; }
-
-	public required Func<SecurityContextType, SecurityContextRegistration> SecurityContextRegistrationFactory { private get; [SetByIoC] init; }
 
 	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
 
@@ -63,21 +62,14 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 #region Interface IStateMachineScopeManager
 
-	public async ValueTask<DataModelValue> Execute(StateMachineClass stateMachineClass, SecurityContextType securityContextType)
+	public async ValueTask<DataModelValue> Execute(StateMachineClass stateMachineClass, SecurityContext securityContext)
 	{
-		await using var registration = SecurityContextRegistrationFactory(securityContextType).ConfigureAwait(false);
-
-		var stateMachineResult = await Run(stateMachineClass).ConfigureAwait(false);
+		var stateMachineResult = await Run(stateMachineClass, securityContext).ConfigureAwait(false);
 
 		return await stateMachineResult.GetResult().ConfigureAwait(false);
 	}
 
-	public async ValueTask<StateMachineResult> Start(StateMachineClass stateMachineClass, SecurityContextType securityContextType)
-	{
-		await using var registration = SecurityContextRegistrationFactory(securityContextType).ConfigureAwait(false);
-
-		return await Run(stateMachineClass).ConfigureAwait(false);
-	}
+	public ValueTask<StateMachineResult> Start(StateMachineClass stateMachineClass, SecurityContext securityContext) => Run(stateMachineClass, securityContext);
 
 	public virtual async ValueTask Destroy(SessionId sessionId)
 	{
@@ -119,10 +111,13 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 #endregion
 
-	protected virtual async ValueTask<StateMachineResult> Run(StateMachineClass stateMachineClass)
+	protected virtual async ValueTask<StateMachineResult> Run(StateMachineClass stateMachineClass, SecurityContext securityContext)
 	{
+		Infra.Requires(stateMachineClass);
+		Infra.Requires(securityContext);
+
 		var resultTcs = new TaskCompletionSource<DataModelValue>();
-		var serviceProvider = CreateServiceScope(stateMachineClass, resultTcs.Task).ServiceProvider;
+		var serviceProvider = CreateServiceScope(stateMachineClass, securityContext, resultTcs.Task).ServiceProvider;
 
 		IStateMachineController? controller = null;
 		Exception? exception = null;
@@ -229,12 +224,17 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		return stateMachineController;
 	}
 
-	private IServiceScope CreateServiceScope(StateMachineClass stateMachineClass, Task<DataModelValue> resultTask)
+	private IServiceScope CreateServiceScope(StateMachineClass stateMachineClass, SecurityContext securityContext, Task<DataModelValue> resultTask)
 	{
 		var scopes = _scopes;
 		Infra.EnsureNotDisposed(scopes is not null, this);
 
-		var serviceScope = ServiceScopeFactory.CreateScope(stateMachineClass.AddServices);
+		// The scope of the state machine holds its security context; the scope of anything it invokes is made from this one and gets the same.
+		var serviceScope = ServiceScopeFactory.CreateScope(services =>
+														   {
+															   stateMachineClass.AddServices(services);
+															   services.AddConstant(securityContext);
+														   });
 
 		if (scopes.TryAdd(stateMachineClass.SessionId, (serviceScope, resultTask)))
 		{

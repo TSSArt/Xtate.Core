@@ -20,6 +20,7 @@ using System.Net.Http;
 using System.Net.Mime;
 using System.Text;
 using Xtate.DataTypes;
+using Xtate.Security;
 
 namespace Xtate.ExternalServices.HttpClient.Services;
 
@@ -32,6 +33,9 @@ public class HttpClientService : ExternalServiceBase
 	public required IList<HttpClientMimeTypeHandler> MimeTypeHandlers { private get; [SetByIoC] init; }
 
 	public required System.Net.Http.HttpClient HttpClient { private get; [SetByIoC] init; }
+
+	/// <summary>The security context of the state machine that invokes the service.</summary>
+	public required SecurityContext SecurityContext { private get; [SetByIoC] init; }
 
 	private static NameValueCollection? CreateHeadersCollection(in DataModelValue value)
 	{
@@ -56,6 +60,8 @@ public class HttpClientService : ExternalServiceBase
 
 	protected override async ValueTask<DataModelValue> Execute()
 	{
+		SecurityContext.Demand(SecurityPermissions.InvokeNetworkServices);
+
 		var parameters = Parameters.AsListOrEmpty();
 		var method = parameters["method"].AsStringOrDefault() ?? @"get";
 		var accept = parameters["accept"].AsStringOrDefault();

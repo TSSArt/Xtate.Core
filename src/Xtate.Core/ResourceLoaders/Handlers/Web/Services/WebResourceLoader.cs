@@ -20,6 +20,7 @@ using System.IO;
 using System.Net.Http;
 using System.Net.Mime;
 using Xtate.IoC.Tools;
+using Xtate.Security;
 
 namespace Xtate.ResourceLoaders.Web.Services;
 
@@ -35,10 +36,15 @@ public class WebResourceLoader : IResourceLoader
 
 	public required Func<HttpClient> HttpClientFactory { private get; [SetByIoC] init; }
 
+	public required SecurityContext SecurityContext { private get; [SetByIoC] init; }
+
 #region Interface IResourceLoader
 
+	/// <exception cref="StateMachineSecurityException">The state machine has no <see cref="SecurityPermissions.LoadExternalResources" />.</exception>
 	public virtual async ValueTask<Resource> Request(Uri uri, NameValueCollection? headers)
 	{
+		SecurityContext.Demand(SecurityPermissions.LoadExternalResources);
+
 		using var request = CreateRequestMessage(uri, headers);
 		using var httpClient = HttpClientFactory();
 

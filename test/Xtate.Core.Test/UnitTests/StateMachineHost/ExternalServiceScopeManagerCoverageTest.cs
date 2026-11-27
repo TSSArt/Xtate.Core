@@ -108,13 +108,11 @@ public class ExternalServiceScopeManagerCoverageTest
 	{
 		var invokeId = InvokeId.FromString("invoke");
 		var collection = new Mock<IExternalServiceCollection>();
-		var securityContextFactory = new SecurityContextFactory();
 		var services = new ServiceCollection();
 		var provider = services.BuildProvider();
 		var manager = new ExternalServiceScopeManager
 					  {
 						  ServiceScopeFactory = await provider.GetRequiredService<IServiceScopeFactory>(),
-						  SecurityContextRegistrationFactory = securityContextFactory.GetRegistration,
 						  ExternalServiceCollection = collection.Object,
 						  TaskMonitor = new CapturingTaskMonitor()
 					  };
@@ -155,12 +153,10 @@ public class ExternalServiceScopeManagerCoverageTest
 		var services = new ServiceCollection();
 		services.AddConstant(controller);
 		var provider = services.BuildProvider();
-		var securityContextFactory = new SecurityContextFactory();
 
 		return new TestExternalServiceScopeManager
 			   {
 				   ServiceScopeFactory = await provider.GetRequiredService<IServiceScopeFactory>(),
-				   SecurityContextRegistrationFactory = securityContextFactory.GetRegistration,
 				   ExternalServiceCollection = collection,
 				   TaskMonitor = taskMonitor
 			   };

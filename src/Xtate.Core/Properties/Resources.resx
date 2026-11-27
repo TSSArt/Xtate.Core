@@ -616,6 +616,9 @@
   <data name="ErrorMessage_UrlAndUrlExprAttributesShouldNotBeAssignedInStartElement" xml:space="preserve">
     <value>[url] and [urlExpr] attributes should not be assigned in Start element.</value>
   </data>
+  <data name="ErrorMessage_PermissionsHasUnknownName" xml:space="preserve">
+    <value>[permissions] has a name that is not a permission: {0}.</value>
+  </data>
   <data name="ErrorMessage_UrlHasInvalidURIFormat" xml:space="preserve">
     <value>[url] has invalid URI format.</value>
   </data>
@@ -774,12 +777,6 @@
   </data>
   <data name="Exception_LoadingExternalResourcesSynchronouslyDoesNotSupported" xml:space="preserve">
     <value>Loading external resources synchronously does not supported.</value>
-  </data>
-  <data name="Exception_AccessToIOBoundThreadsDenied" xml:space="preserve">
-    <value>Access to IO bound threads denied.</value>
-  </data>
-  <data name="Exception_StartingStateMachineDenied" xml:space="preserve">
-    <value>Starting State Machine denied.</value>
   </data>
   <data name="Exception_AccessDeniedPermissionRequired" xml:space="preserve">
     <value>Access denied. Permission [{0}] required.</value>
@@ -944,9 +941,6 @@ Exception: {3}</value>
   </data>
   <data name="Exception_PropertyAvailableInEvaluateMethod" xml:space="preserve">
     <value>Property available in Evaluate() method.</value>
-  </data>
-  <data name="Exception_IncorrectSecurityContext" xml:space="preserve">
-    <value>Incorrect security context.</value>
   </data>
   <data name="Exception_InstanceIsNotShared" xml:space="preserve">
     <value>Instance of {0} is not shared.</value>

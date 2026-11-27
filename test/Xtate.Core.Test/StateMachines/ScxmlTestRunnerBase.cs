@@ -17,6 +17,7 @@
 
 using Xtate.Class;
 using Xtate.IoC;
+using Xtate.Security;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
 
@@ -48,7 +49,7 @@ public abstract class ScxmlTestRunnerBase
 	protected async Task ExecuteTestCase(ScxmlTestCase testCase)
 	{
 		var smc = new ScxmlStringStateMachine(testCase.Scxml);
-		var result = await _stateMachineScopeManager.Execute(smc, SecurityContextType.NewStateMachine);
+		var result = await _stateMachineScopeManager.Execute(smc, SecurityContext.Standard);
 
 		if (testCase.ExpectedFinalData is { } expected)
 		{

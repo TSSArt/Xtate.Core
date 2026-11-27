@@ -15,20 +15,14 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using Xtate.IoBoundTask;
+namespace Xtate.Security;
 
-namespace Xtate.StateMachineHost.Services;
-
-[InstantiatedByIoC]
-public sealed class SecurityContextFactory
+[Serializable]
+public class StateMachineSecurityException : XtateException
 {
-	private readonly AsyncLocal<SecurityContext> _securityContext = new();
+	public StateMachineSecurityException() { }
 
-	private SecurityContext CurrentSecurityContext => _securityContext.Value ?? SecurityContext.FullAccess;
+	public StateMachineSecurityException(string? message) : base(message) { }
 
-	[CalledByIoC]
-	public IIoBoundTask GetIIoBoundTask() => CurrentSecurityContext;
-
-	[CalledByIoC]
-	public SecurityContextRegistration GetRegistration(SecurityContextType securityContextType) => new(_securityContext, securityContextType);
+	public StateMachineSecurityException(string? message, Exception? innerException) : base(message, innerException) { }
 }

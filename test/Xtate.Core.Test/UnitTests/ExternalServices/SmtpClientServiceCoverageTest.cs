@@ -27,6 +27,7 @@ using System.Threading;
 using Xtate.DataTypes;
 using Xtate.ExternalServices.SmtpClient.Services;
 using Xtate.IoC.Tools;
+using Xtate.Security;
 using Xtate.StateMachineHost;
 using Xtate.TaskMonitor;
 
@@ -129,12 +130,21 @@ public class SmtpClientServiceCoverageTest
 		await Assert.ThrowsExactlyAsync<FormatException>([ExcludeFromCodeCoverage] async () => await ((IExternalService)service).GetResult());
 	}
 
-	private static SmtpClientService CreateService(DataModelValue parameters)
+	[TestMethod]
+	public async Task ServiceRefusesAStateMachineWithoutThePermissionBeforeItReadsItsParameters()
+	{
+		var service = CreateService(DataModelValue.Undefined, SecurityContext.Restricted);
+
+		await Assert.ThrowsExactlyAsync<StateMachineSecurityException>([ExcludeFromCodeCoverage] async () => await ((IExternalService)service).GetResult());
+	}
+
+	private static SmtpClientService CreateService(DataModelValue parameters, SecurityContext? securityContext = null)
 	{
 		var monitor = new PassThroughTaskMonitor();
 
 		return new SmtpClientService
 			   {
+				   SecurityContext = securityContext ?? SecurityContext.Standard,
 				   ExternalServiceSourceBase = new ExternalServiceSource(),
 				   ExternalServiceParametersBase = new ExternalServiceParameters(parameters),
 				   TaskMonitorBase = monitor,

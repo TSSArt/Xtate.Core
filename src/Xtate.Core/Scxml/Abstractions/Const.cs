@@ -41,6 +41,17 @@ public static class Const
 	public static readonly FullUri ScxmlServiceAliasTypeId = new(@"scxml");
 
 	/// <summary>
+	///     http://xtate.net/scxml/service/#RestrictedStateMachine: invokes a state machine as <see cref="ScxmlServiceTypeId" />
+	///     does, but the invoked machine is restricted, whatever the invoking one may do.
+	/// </summary>
+	public static readonly FullUri ScxmlRestrictedServiceTypeId = new(@"http://xtate.net/scxml/service/#RestrictedStateMachine");
+
+	/// <summary>
+	///     scxml.restricted
+	/// </summary>
+	public static readonly FullUri ScxmlRestrictedServiceAliasTypeId = new(@"scxml.restricted");
+
+	/// <summary>
 	///     #_internal
 	/// </summary>
 	public static readonly FullUri ScxmlIoProcessorInternalTarget = new(@"#_internal");

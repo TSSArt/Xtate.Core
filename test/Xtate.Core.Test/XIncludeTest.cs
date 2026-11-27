@@ -23,6 +23,7 @@ using Xtate.ResourceLoaders;
 using Xtate.Scxml;
 using Xtate.Scxml.DependencyInjection;
 using Xtate.Scxml.Services;
+using Xtate.Security;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
 
@@ -50,7 +51,7 @@ public class XIncludeTest
 		//await host.StartHost();
 
 		var smc = new LocationStateMachine(new Uri("res://Xtate.Core.Test/Xtate.Core.Test/Scxml/XInclude/SingleIncludeSource.scxml"));
-		_ = await stateMachineScopeManager.Execute(smc, SecurityContextType.NewStateMachine);
+		_ = await stateMachineScopeManager.Execute(smc, SecurityContext.Standard);
 
 		//await host.StopHost();
 	}

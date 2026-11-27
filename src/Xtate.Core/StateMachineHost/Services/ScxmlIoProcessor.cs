@@ -17,6 +17,7 @@
 
 using Xtate.Interpreter;
 using Xtate.Scxml;
+using Xtate.Security;
 using Xtate.StateMachine;
 
 namespace Xtate.StateMachineHost.Services;
@@ -34,6 +35,8 @@ public class ScxmlIoProcessor() : IoProcessorBase(Const.ScxmlIoProcessorId, Cons
 	protected override bool IsParentSessionId(ServiceId? serviceId) => serviceId is not null && serviceId == ParentStateMachineSessionId?.ParentSessionId;
 
 	protected override bool IsInternalTarget(FullUri? target) => target == Const.InternalTarget || target == Const.ScxmlIoProcessorInternalTarget || base.IsInternalTarget(target);
+
+	protected override SecurityPermissions GetRequiredPermissions(IOutgoingEvent outgoingEvent) => GetInProcessPermissions(GetTargetServiceId(outgoingEvent));
 
 	protected override ValueTask Dispatch(IRouterEvent routerEvent, CancellationToken token)
 	{

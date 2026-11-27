@@ -24,6 +24,7 @@ using Xtate.IoC;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
 using Xtate.Persistence.Services;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
@@ -110,7 +111,7 @@ public class InvokeAfterResumeDefectTest
 		await using (var firstContainer = CreateContainer(storageProvider, persistenceOptions, labels))
 		{
 			var scopeManager = await firstContainer.GetRequiredService<IStateMachineScopeManager>();
-			var result = await scopeManager.Start(new ScxmlStringStateMachine(machine) { SessionId = sessionId }, SecurityContextType.NewStateMachine);
+			var result = await scopeManager.Start(new ScxmlStringStateMachine(machine) { SessionId = sessionId }, SecurityContext.Standard);
 
 			// In `b`: the invoke of `a` ran and ended.
 			await labels.WaitFor("b", count: 1);
@@ -156,7 +157,7 @@ public class InvokeAfterResumeDefectTest
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 		var collection = await container.GetRequiredService<IStateMachineCollection>();
-		var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContextType.NewStateMachine);
+		var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 
 		await labels.WaitFor("b", count: 1);
 		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("again")) { Type = EventType.External }, CancellationToken.None);

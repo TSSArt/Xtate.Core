@@ -22,7 +22,7 @@ public class DefaultIoBoundTask : IIoBoundTask
 {
 #region Interface IIoBoundTask
 
-	public TaskFactory Factory => field ??= new TaskFactory(new IoBoundTaskScheduler());
+	public TaskFactory Factory => field ??= IoBoundTaskFactory.Create(new IoBoundTaskScheduler());
 
 #endregion
 }

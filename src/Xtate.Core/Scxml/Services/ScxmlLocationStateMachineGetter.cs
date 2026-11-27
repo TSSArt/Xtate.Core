@@ -57,7 +57,7 @@ public class ScxmlLocationStateMachineGetter
 		{
 			Async = true,
 			XmlResolver = XmlResolver,
-			DtdProcessing = DtdProcessing.Parse
+			DtdProcessing = DtdProcessing.Prohibit
 		};
 
 	protected virtual XmlParserContext GetXmlParserContext()

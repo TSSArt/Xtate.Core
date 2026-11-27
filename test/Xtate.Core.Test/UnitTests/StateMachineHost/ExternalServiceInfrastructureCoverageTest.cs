@@ -21,6 +21,7 @@ using Xtate.Interpreter;
 using Xtate.Interpreter.Internal;
 using Xtate.IoC.Tools;
 using Xtate.Scxml;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
@@ -357,6 +358,7 @@ public class ExternalServiceInfrastructureCoverageTest
 														   bool invokedStateMachine = false) =>
 		new()
 		{
+			SecurityContextBase = SecurityContext.FullAccess,
 			InvokeIdBase = invokeId is null ? null
 				: invokedStateMachine ? Mock.Of<IInvokedStateMachine>(i => i.InvokeId == invokeId)
 				: Mock.Of<IExternalServiceInvokeId>(i => i.InvokeId == invokeId),

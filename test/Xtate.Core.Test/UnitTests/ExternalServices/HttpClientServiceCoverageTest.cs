@@ -22,6 +22,7 @@ using System.Threading;
 using Xtate.DataTypes;
 using Xtate.ExternalServices.HttpClient.Services;
 using Xtate.IoC.Tools;
+using Xtate.Security;
 using Xtate.StateMachineHost;
 using Xtate.TaskMonitor;
 
@@ -117,12 +118,23 @@ public class HttpClientServiceCoverageTest
 		Assert.AreSame(DataModelList.Empty, result["headers"].AsList());
 	}
 
+	[TestMethod]
+	public async Task ServiceRefusesAStateMachineWithoutThePermissionBeforeAnyRequest()
+	{
+		using var httpClient = new HttpClient();
+		var service = CreateService(httpClient, [], new DataModelList(), DataModelValue.Undefined, SecurityContext.Restricted);
+
+		await Assert.ThrowsExactlyAsync<StateMachineSecurityException>([ExcludeFromCodeCoverage] async () => await ((IExternalService)service).GetResult());
+	}
+
 	private static HttpClientService CreateService(HttpClient httpClient,
 												   IList<HttpClientMimeTypeHandler> mimeTypeHandlers,
 												   DataModelValue parameters,
-												   DataModelValue content) =>
+												   DataModelValue content,
+												   SecurityContext? securityContext = null) =>
 		new()
 		{
+			SecurityContext = securityContext ?? SecurityContext.Standard,
 			HttpClient = httpClient,
 			MimeTypeHandlers = mimeTypeHandlers,
 			ExternalServiceSourceBase = Mock.Of<IExternalServiceSource>(source => source.Source == new Uri("https://example.test/service") && source.Content == content),

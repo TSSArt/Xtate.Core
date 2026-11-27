@@ -18,20 +18,18 @@
 using Xtate.DataModel;
 using Xtate.Interpreter;
 using Xtate.Interpreter.DependencyInjection;
-using Xtate.IoBoundTask;
 using Xtate.IoC;
+using Xtate.Security.DependencyInjection;
 using Xtate.StateMachineHost.Services;
 using Xtate.TaskMonitor.DependencyInjection;
 
 namespace Xtate.StateMachineHost.DependencyInjection;
 
 [InstantiatedByIoC]
-public class StateMachineProcessorModule : Module<ExternalServiceModule, EventSchedulerModule, StateMachineInterpreterModule, TaskMonitorModule>
+public class StateMachineProcessorModule : Module<ExternalServiceModule, EventSchedulerModule, StateMachineInterpreterModule, TaskMonitorModule, SecurityModule>
 {
 	protected override void AddServices()
 	{
-		Services.AddSharedFactorySync<SecurityContextFactory>(SharedWithin.Container).For<IIoBoundTask>().For<SecurityContextRegistration, SecurityContextType>(Option.DoNotDispose);
-
 		Services.AddImplementation<ExternalCommunication>().For<IExternalCommunication>();
 
 		Services.AddSharedImplementation<StateMachineScopeManager>(SharedWithin.Container).For<IStateMachineScopeManager>();

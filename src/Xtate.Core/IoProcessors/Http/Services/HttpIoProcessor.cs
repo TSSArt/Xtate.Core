@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
@@ -26,6 +27,10 @@ public class HttpIoProcessor() : IoProcessorBase(ioProcessorId: @"http://www.w3.
 	public required HttpController HttpController { private get; [SetByIoC] init; }
 
 	public required IInternalEventDispatcher<HttpIoProcessor> InternalEventDispatcher { private get; [SetByIoC] init; }
+
+	/// <summary>A target of this host is delivered inside the process; any other needs <see cref="SecurityPermissions.SendExternalEvents" />.</summary>
+	protected override SecurityPermissions GetRequiredPermissions(IOutgoingEvent outgoingEvent) =>
+		outgoingEvent.Target is { } target && HttpController.TryMatchTarget(target, out var serviceId) ? GetInProcessPermissions(serviceId) : SecurityPermissions.SendExternalEvents;
 
 	protected override ValueTask Dispatch(IRouterEvent routerEvent, CancellationToken token)
 	{

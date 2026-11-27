@@ -22,6 +22,7 @@ using Xtate.Class;
 using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Validator;
 using Xtate.StateMachineHost;
@@ -50,7 +51,7 @@ public class SystemActionCoverageTest
 		Assert.HasCount(expected: 1, invalidErrors.Messages);
 
 		var validErrors = new ErrorCollector<StartAction>();
-		var action = CreateStart(xml: "<start url='child.scxml' sessionId='child-session' sessionIdLocation='result' trusted='true' />", validErrors);
+		var action = CreateStart(xml: "<start url='child.scxml' sessionId='child-session' sessionIdLocation='result' permissions='All' />", validErrors);
 		IAction contract = action;
 		var values = contract.GetValues().ToArray();
 		var locations = contract.GetLocations().ToArray();
@@ -66,16 +67,16 @@ public class SystemActionCoverageTest
 	public async Task StartActionResolvesLocationRoutesSecurityAndAssignsSessionId()
 	{
 		var scopeManager = new Mock<IStateMachineScopeManager>();
-		var starts = new List<(StateMachineClass StateMachine, SecurityContextType SecurityContext)>();
+		var starts = new List<(StateMachineClass StateMachine, SecurityContext SecurityContext)>();
 		scopeManager
-			.Setup(static manager => manager.Start(It.IsAny<StateMachineClass>(), It.IsAny<SecurityContextType>()))
-			.Callback<StateMachineClass, SecurityContextType>((stateMachine, securityContext) => starts.Add((stateMachine, securityContext)))
+			.Setup(static manager => manager.Start(It.IsAny<StateMachineClass>(), It.IsAny<SecurityContext>()))
+			.Callback<StateMachineClass, SecurityContext>((stateMachine, securityContext) => starts.Add((stateMachine, securityContext)))
 			.Returns(new ValueTask<StateMachineResult>(new StateMachineResult(Task.FromResult(DataModelValue.Undefined))));
 		var taskMonitor = new MonitoredTask { Logger = null! };
 		var baseLocation = new Uri("https://example.test/machines/root.scxml");
 		var assignedLocation = new CapturingLocationEvaluator();
 		var trusted = CreateStart(
-			xml: "<start url='child.scxml' sessionId='child-session' sessionIdLocation='result' trusted='true' />",
+			xml: "<start url='child.scxml' sessionId='child-session' sessionIdLocation='result' permissions='All' />",
 			new ErrorCollector<StartAction>(), baseLocation, scopeManager.Object, taskMonitor);
 		((IAction)trusted).GetLocations().Single().SetEvaluator(assignedLocation);
 
@@ -84,14 +85,69 @@ public class SystemActionCoverageTest
 		var untrusted = CreateStart(xml: "<start url='other.scxml' />", new ErrorCollector<StartAction>(), baseLocation, scopeManager.Object, taskMonitor);
 		await ((IAction)untrusted).Execute();
 
-		Assert.HasCount(expected: 2, starts);
-		Assert.AreEqual(SecurityContextType.NewTrustedStateMachine, starts[0].SecurityContext);
-		Assert.AreEqual(SecurityContextType.NewStateMachine, starts[1].SecurityContext);
+		var named = CreateStart(
+			xml: "<start url='other.scxml' permissions=' RunIoBoundTasks  SendEventsToSessions ' />", new ErrorCollector<StartAction>(), baseLocation, scopeManager.Object, taskMonitor);
+		await ((IAction)named).Execute();
+
+		Assert.HasCount(expected: 3, starts);
+		Assert.AreEqual(SecurityPermissions.All, starts[0].SecurityContext.Permissions);
+		Assert.AreEqual(SecurityContext.Restricted.Permissions, starts[1].SecurityContext.Permissions, "restricted when nothing is asked");
+		Assert.AreEqual(SecurityPermissions.RunIoBoundTasks | SecurityPermissions.SendEventsToSessions, starts[2].SecurityContext.Permissions);
+
+		// A state machine without the permission starts nothing.
+		var denied = CreateStart(xml: "<start url='other.scxml' />", new ErrorCollector<StartAction>(), baseLocation, scopeManager.Object, taskMonitor, SecurityContext.Standard);
+		await Assert.ThrowsExactlyAsync<StateMachineSecurityException>(async () => await ((IAction)denied).Execute());
+		Assert.HasCount(expected: 3, starts);
 		Assert.AreEqual(new Uri("https://example.test/machines/child.scxml"), ((IStateMachineLocation)starts[0].StateMachine).Location);
 		Assert.AreEqual(new Uri("https://example.test/machines/other.scxml"), ((IStateMachineLocation)starts[1].StateMachine).Location);
 		Assert.AreEqual(expected: "child-session", starts[0].StateMachine.SessionId.ToString());
 		Assert.IsFalse(string.IsNullOrEmpty(starts[1].StateMachine.SessionId.ToString()));
 		Assert.AreEqual(expected: "child-session", DataModelValue.FromObject(assignedLocation.Value!.ToObject()).AsString());
+	}
+
+	[TestMethod]
+	[DataRow("Everything")]
+	[DataRow("RunIoBoundTasks,StartStateMachines")]
+	[DataRow("RunIoBoundTasks 32")]
+	[DataRow("-1")]
+	public void StartActionReportsAPermissionsAttributeThatNamesNoPermission(string permissions)
+	{
+		var errors = new ErrorCollector<StartAction>();
+
+		CreateStart(xml: $"<start url='child.scxml' permissions='{permissions}' />", errors);
+
+		Assert.HasCount(expected: 1, errors.Messages);
+		Assert.Contains(permissions, errors.Messages[0]);
+	}
+
+	[TestMethod]
+	public async Task StartActionWithEmptyPermissionsStartsAMachineWithNone()
+	{
+		var scopeManager = new Mock<IStateMachineScopeManager>();
+		SecurityContext? started = null;
+		scopeManager.Setup(static manager => manager.Start(It.IsAny<StateMachineClass>(), It.IsAny<SecurityContext>()))
+					.Callback<StateMachineClass, SecurityContext>((_, securityContext) => started = securityContext)
+					.Returns(new ValueTask<StateMachineResult>(new StateMachineResult(Task.FromResult(DataModelValue.Undefined))));
+
+		var action = CreateStart(
+			xml: "<start url='child.scxml' permissions='' />", new ErrorCollector<StartAction>(), new Uri("https://example.test/root.scxml"), scopeManager.Object, new MonitoredTask { Logger = null! });
+
+		await ((IAction)action).Execute();
+
+		Assert.AreSame(SecurityContext.NoAccess, started);
+	}
+
+	[TestMethod]
+	public async Task DestroyActionNeedsThePermission()
+	{
+		var collection = new Mock<IStateMachineCollection>(MockBehavior.Strict);
+
+		foreach (var securityContext in new[] { SecurityContext.Restricted, SecurityContext.Standard })
+		{
+			var denied = CreateDestroy(xml: "<destroy sessionId='victim' />", new ErrorCollector<DestroyAction>(), collection.Object, new MonitoredTask { Logger = null! }, securityContext);
+
+			await Assert.ThrowsExactlyAsync<StateMachineSecurityException>(async () => await ((IAction)denied).Execute());
+		}
 	}
 
 	[TestMethod]
@@ -146,7 +202,8 @@ public class SystemActionCoverageTest
 										   ErrorCollector<StartAction> errors,
 										   Uri? location = null,
 										   IStateMachineScopeManager? scopeManager = null,
-										   ITaskMonitor? taskMonitor = null)
+										   ITaskMonitor? taskMonitor = null,
+										   SecurityContext? securityContext = null)
 	{
 		using var reader = CreateReader(xml);
 
@@ -155,19 +212,22 @@ public class SystemActionCoverageTest
 				   DisposeToken = default,
 				   TaskMonitor = taskMonitor is null ? null! : () => new ValueTask<ITaskMonitor>(taskMonitor),
 				   StateMachineLocation = location is null ? null! : new StateMachineLocation(location),
-				   StateMachineScopeManager = scopeManager is null ? null! : () => new ValueTask<IStateMachineScopeManager>(scopeManager)
+				   StateMachineScopeManager = scopeManager is null ? null! : () => new ValueTask<IStateMachineScopeManager>(scopeManager),
+				   SecurityContext = securityContext ?? SecurityContext.FullAccess
 			   };
 	}
 
 	private static DestroyAction CreateDestroy(string xml,
 											   ErrorCollector<DestroyAction> errors,
 											   IStateMachineCollection? collection = null,
-											   ITaskMonitor? taskMonitor = null)
+											   ITaskMonitor? taskMonitor = null,
+											   SecurityContext? securityContext = null)
 	{
 		using var reader = CreateReader(xml);
 
 		return new DestroyAction(reader, errors)
 			   {
+				   SecurityContext = securityContext ?? SecurityContext.FullAccess,
 				   DisposeToken = default,
 				   TaskMonitor = taskMonitor!,
 				   StateMachineCollection = collection!

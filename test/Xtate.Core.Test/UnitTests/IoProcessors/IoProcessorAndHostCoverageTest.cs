@@ -32,6 +32,7 @@ using Xtate.IoProcessors.Http.Services;
 using Xtate.IoProcessors.NamedPipe;
 using Xtate.IoProcessors.NamedPipe.Services;
 using Xtate.Logging;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.TaskMonitor;
@@ -483,6 +484,7 @@ public class IoProcessorAndHostCoverageTest
 		var sessionId = SessionId.FromString("session");
 		var processor = new NamedPipeIoProcessor
 						{
+							SecurityContextBase = SecurityContext.FullAccess,
 							NamedPipeController = controller,
 							InternalEventDispatcher = internalDispatcher.Object,
 							InvokeIdBase = null,
@@ -494,6 +496,7 @@ public class IoProcessorAndHostCoverageTest
 		var invokeId = InvokeId.FromString("source-invoke");
 		var invokedProcessor = new NamedPipeIoProcessor
 							   {
+								   SecurityContextBase = SecurityContext.FullAccess,
 								   NamedPipeController = controller,
 								   InternalEventDispatcher = internalDispatcher.Object,
 								   InvokeIdBase = Mock.Of<IExternalServiceInvokeId>(source => source.InvokeId == invokeId),
@@ -511,6 +514,31 @@ public class IoProcessorAndHostCoverageTest
 																await router.Dispatch(CreateRouterEvent(target: null, sessionId), CancellationToken.None));
 		await Assert.ThrowsExactlyAsync<ProcessorException>([ExcludeFromCodeCoverage] async () =>
 																await router.Dispatch(CreateRouterEvent(new FullUri("https://invalid.test/"), sessionId), CancellationToken.None));
+	}
+
+	[TestMethod]
+	public async Task NamedPipeIoProcessorRefusesAnotherProcessWithoutThePermissionButNotItsOwn()
+	{
+		var controller = CreateNamedPipeController(name: "machine", host: "localhost");
+		var sessionId = SessionId.FromString("session");
+		IEventRouter router = new NamedPipeIoProcessor
+							  {
+								  SecurityContextBase = SecurityContext.Restricted,
+								  NamedPipeController = controller,
+								  InternalEventDispatcher = Mock.Of<IInternalEventDispatcher<NamedPipeIoProcessor>>(),
+								  InvokeIdBase = null,
+								  SessionIdBase = Mock.Of<IStateMachineSessionId>(s => s.SessionId == sessionId)
+							  };
+
+		var otherProcess = CreateNamedPipeController(name: "other", host: "localhost").ToSessionTarget(sessionId);
+
+		await Assert.ThrowsExactlyAsync<StateMachineSecurityException>([ExcludeFromCodeCoverage] async () =>
+																		   await router.GetRouterEvent(Mock.Of<IOutgoingEvent>(e => e.Target == otherProcess), CancellationToken.None));
+
+		var ownProcess = controller.ToSessionTarget(sessionId);
+		var routerEvent = await router.GetRouterEvent(Mock.Of<IOutgoingEvent>(e => e.Target == ownProcess), CancellationToken.None);
+
+		Assert.AreEqual(ownProcess, routerEvent.Target);
 	}
 
 	[TestMethod]
@@ -568,6 +596,7 @@ public class IoProcessorAndHostCoverageTest
 														 SessionId sessionId) =>
 		new()
 		{
+			SecurityContextBase = SecurityContext.FullAccess,
 			HttpController = controller,
 			InternalEventDispatcher = dispatcher,
 			InvokeIdBase = invokeId is null ? null : Mock.Of<IExternalServiceInvokeId>(i => i.InvokeId == invokeId),

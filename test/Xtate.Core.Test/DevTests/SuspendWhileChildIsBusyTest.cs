@@ -23,6 +23,7 @@ using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
@@ -81,7 +82,7 @@ public class SuspendWhileChildIsBusyTest
 
 			var scopeManager = await firstContainer.GetRequiredService<IStateMachineScopeManager>();
 			var collection = await firstContainer.GetRequiredService<IStateMachineCollection>();
-			await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContextType.NewStateMachine);
+			await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 
 			// The child takes "work" and stays in the middle of that macrostep (its log waits) while the host is suspended.
 			labels.Hold(@"busy");

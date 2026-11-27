@@ -18,6 +18,7 @@
 using System.Xml;
 using Xtate.DataModel.Services;
 using Xtate.IoC.Tools;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Validator;
 using Xtate.StateMachineHost;
@@ -60,6 +61,9 @@ public class DestroyAction : AsyncAction
 
 	public required IStateMachineCollection StateMachineCollection { private get; [SetByIoC] init; }
 
+	/// <summary>The security context of the state machine that executes the action.</summary>
+	public required SecurityContext SecurityContext { private get; [SetByIoC] init; }
+
 	protected override IEnumerable<Value> GetValues()
 	{
 		yield return _sessionIdValue;
@@ -67,6 +71,8 @@ public class DestroyAction : AsyncAction
 
 	protected override async ValueTask Execute()
 	{
+		SecurityContext.Demand(SecurityPermissions.DestroyStateMachines);
+
 		var sessionId = await GetSessionId().ConfigureAwait(false);
 
 		await StateMachineCollection.Destroy(sessionId).WaitAsync(TaskMonitor, DisposeToken).ConfigureAwait(false);

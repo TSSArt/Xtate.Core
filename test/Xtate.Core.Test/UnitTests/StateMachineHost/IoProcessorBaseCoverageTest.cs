@@ -17,6 +17,7 @@
 
 using System.Threading;
 using Xtate.Interpreter;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
@@ -35,11 +36,13 @@ public class IoProcessorBaseCoverageTest
 		var invokeId = InvokeId.FromString("invoke");
 		var sessionProcessor = new TestIoProcessor(id, alias)
 							   {
+								   SecurityContextBase = SecurityContext.FullAccess,
 								   InvokeIdBase = null,
 								   SessionIdBase = Mock.Of<IStateMachineSessionId>(source => source.SessionId == sessionId)
 							   };
 		var invokeProcessor = new TestIoProcessor(id, ioProcessorAlias: null)
 							  {
+								  SecurityContextBase = SecurityContext.FullAccess,
 								  InvokeIdBase = Mock.Of<IExternalServiceInvokeId>(source => source.InvokeId == invokeId),
 								  SessionIdBase = Mock.Of<IStateMachineSessionId>(source => source.SessionId == sessionId)
 							  };

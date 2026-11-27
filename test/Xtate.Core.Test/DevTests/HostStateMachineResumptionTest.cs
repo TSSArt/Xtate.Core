@@ -23,6 +23,7 @@ using Xtate.IoC;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
 using Xtate.Persistence.Services;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
@@ -70,7 +71,7 @@ public class HostStateMachineResumptionTest
 							   {
 								   SessionId = sessionId
 							   };
-			var result = await scopeManager.Start(stateMachine, SecurityContextType.NewStateMachine);
+			var result = await scopeManager.Start(stateMachine, SecurityContext.Standard);
 
 			await Task.Delay(millisecondsDelay: 500);
 
@@ -160,7 +161,7 @@ public class HostStateMachineResumptionTest
 							   {
 								   SessionId = sessionId
 							   };
-			var result = await scopeManager.Start(stateMachine, SecurityContextType.NewStateMachine);
+			var result = await scopeManager.Start(stateMachine, SecurityContext.Standard);
 
 			await Task.Delay(millisecondsDelay: 100);
 
@@ -221,7 +222,7 @@ public class HostStateMachineResumptionTest
 								   Location = location,
 								   Arguments = arguments
 							   };
-			var result = await scopeManager.Start(stateMachine, SecurityContextType.NewStateMachine);
+			var result = await scopeManager.Start(stateMachine, SecurityContext.Standard);
 
 			await collection.Dispatch(
 				sessionId,

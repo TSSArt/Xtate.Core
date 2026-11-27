@@ -33,6 +33,7 @@ using Xtate.Persistence.DependencyInjection;
 using Xtate.Persistence.Services;
 using Xtate.ResourceLoaders;
 using Xtate.Scxml;
+using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
@@ -142,7 +143,7 @@ public class StateMachinePersistingInterpreterTest
 
 		var stateMachineScopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 		var stateMachineCollection = await container.GetRequiredService<IStateMachineCollection>();
-		var stateMachineResult = await stateMachineScopeManager.Start(stateMachine, SecurityContextType.NewStateMachine);
+		var stateMachineResult = await stateMachineScopeManager.Start(stateMachine, SecurityContext.Standard);
 
 		var suspendEventDispatcher = await container.GetRequiredService<SuspendEventDispatcher>();
 
@@ -152,7 +153,7 @@ public class StateMachinePersistingInterpreterTest
 
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await stateMachineResult.GetResult());
 
-		var startResumed = await stateMachineScopeManager.Start(stateMachine, SecurityContextType.NewStateMachine);
+		var startResumed = await stateMachineScopeManager.Start(stateMachine, SecurityContext.Standard);
 
 		await stateMachineCollection.Dispatch(stateMachine.SessionId, new IncomingEvent(new EventEntity("complete")) { Type = EventType.External }, CancellationToken.None);
 
@@ -182,7 +183,7 @@ public class StateMachinePersistingInterpreterTest
 		await using var container = Container.Create<StateMachineProcessorModule>();
 
 		var stateMachineScopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var result = await stateMachineScopeManager.Execute(stateMachine, SecurityContextType.NewStateMachine);
+		var result = await stateMachineScopeManager.Execute(stateMachine, SecurityContext.Standard);
 
 		Assert.AreEqual(expected: "Hello", result);
 	}
@@ -216,7 +217,7 @@ public class StateMachinePersistingInterpreterTest
 
 		var stateMachineScopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 		var stateMachineCollection = await container.GetRequiredService<IStateMachineCollection>();
-		var result = await stateMachineScopeManager.Start(stateMachine, SecurityContextType.NewStateMachine);
+		var result = await stateMachineScopeManager.Start(stateMachine, SecurityContext.Standard);
 
 		var suspendEventDispatcher = await container.GetRequiredService<SuspendEventDispatcher>();
 

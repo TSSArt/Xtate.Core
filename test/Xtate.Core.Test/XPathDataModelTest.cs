@@ -18,6 +18,7 @@
 using Xtate.Class;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.Security;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
 
@@ -70,7 +71,7 @@ public class XPathDataModelTest
 		//await host.StartHost();
 
 		var smc = new ScxmlStringStateMachine(xml);
-		_ = await stateMachineScopeManager.Execute(smc, SecurityContextType.NewStateMachine);
+		_ = await stateMachineScopeManager.Execute(smc, SecurityContext.Standard);
 
 		//await host.WaitAllStateMachinesAsync();
 
@@ -120,7 +121,7 @@ public class XPathDataModelTest
 
 		//await host.StartHost();
 
-		_ = await stateMachineScopeManager.Execute(smc, SecurityContextType.NewStateMachine);
+		_ = await stateMachineScopeManager.Execute(smc, SecurityContext.Standard);
 
 		//await host.WaitAllStateMachinesAsync();
 

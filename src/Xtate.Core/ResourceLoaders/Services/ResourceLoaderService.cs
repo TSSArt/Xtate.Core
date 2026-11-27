@@ -17,6 +17,7 @@
 
 using System.Collections.Specialized;
 using Xtate.Interpreter;
+using Xtate.Security;
 
 namespace Xtate.ResourceLoaders.Services;
 
@@ -26,6 +27,8 @@ public class ResourceLoaderService : IResourceLoader
 	public required IAsyncEnumerable<IResourceLoaderProvider> ResourceLoaderProviders { private get; [SetByIoC] init; }
 
 	public required IStateMachineLocation? StateMachineLocation { private get; [SetByIoC] init; }
+
+	public required SecurityContext SecurityContext { private get; [SetByIoC] init; }
 
 #region Interface IResourceLoader
 
@@ -40,6 +43,12 @@ public class ResourceLoaderService : IResourceLoader
 		{
 			if (await resourceLoaderProvider.TryGetResourceLoader(uri).ConfigureAwait(false) is { } resourceLoader)
 			{
+				// A loader is taken to reach outside the process unless it says otherwise.
+				if (resourceLoader is not IInProcessResourceLoader)
+				{
+					SecurityContext.Demand(SecurityPermissions.LoadExternalResources);
+				}
+
 				return await resourceLoader.Request(uri, headers).ConfigureAwait(false);
 			}
 		}
