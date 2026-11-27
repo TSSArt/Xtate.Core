@@ -22,13 +22,17 @@ using Xtate.StateMachine;
 
 namespace Xtate.Class;
 
-public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineArguments, IStateMachineHostData, IStateMachineLocation
+public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineArguments, IStateMachineHostData, IStateMachineLineage, IStateMachineLocation
 {
 	private readonly DataModelValue _arguments;
 
 	private readonly DataModelValue _hostData;
 
 	private readonly Uri? _location;
+
+	private IReadOnlyList<SessionId>? _lineage;
+
+	private readonly IReadOnlyList<SessionId> _parentLineage = [];
 
 	public Uri Location
 	{
@@ -61,6 +65,21 @@ public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineA
 
 #endregion
 
+	/// <summary>
+	///     The lineage of the machine that invokes this one (<see cref="IStateMachineLineage" />); empty for a root. The engine
+	///     sets it for a machine it invokes.
+	/// </summary>
+	public IReadOnlyList<SessionId> ParentLineage
+	{
+		init => _parentLineage = value ?? [];
+	}
+
+#region Interface IStateMachineLineage
+
+	IReadOnlyList<SessionId> IStateMachineLineage.Lineage => _lineage ??= [SessionId, .. _parentLineage];
+
+#endregion
+
 #region Interface IStateMachineLocation
 
 	Uri? IStateMachineLocation.Location => _location;
@@ -84,6 +103,7 @@ public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineA
 		services.AddForwarding<IStateMachineSessionId>(self);
 		services.AddForwarding<IStateMachineArguments>(self);
 		services.AddForwarding<IStateMachineHostData>(self);
+		services.AddForwarding<IStateMachineLineage>(self);
 		services.AddForwarding<IStateMachineLocation>(self);
 	}
 }

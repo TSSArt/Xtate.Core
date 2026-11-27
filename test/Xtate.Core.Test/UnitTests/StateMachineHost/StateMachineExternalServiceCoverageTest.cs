@@ -199,6 +199,7 @@ public class StateMachineExternalServiceCoverageTest
 				   StateMachineCollection = collection,
 				   ParentStateMachineSessionId = Mock.Of<IStateMachineSessionId>(s => s.SessionId == SessionId.FromString("parent-session")),
 				   ParentStateMachineHostData = Mock.Of<IStateMachineHostData>(),
+				   ParentStateMachineLineage = Mock.Of<IStateMachineLineage>(lineage => lineage.Lineage == Array.Empty<SessionId>()),
 				   ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(i => i.InvokeId == invokeId),
 				   ExternalServiceType = Mock.Of<IExternalServiceType>(t => t.Type == new FullUri("scxml")),
 				   TaskMonitor = taskMonitor,
