@@ -125,7 +125,7 @@ public class SystemActionCoverageTest
 	{
 		var started = new List<StateMachineClass>();
 		var scopeManager = CreateCapturingScopeManager(started);
-		var hostData = CreateObject(("hostKey", "instance-1"), ("tenant", "acme"));
+		var hostData = CreateObject(("instanceId", "instance-1"), ("tenant", "acme"));
 
 		var action = CreateStart(
 			xml: "<start url='child.scxml' />", new ErrorCollector<StartAction>(), new Uri("https://example.test/root.scxml"), scopeManager,
@@ -134,7 +134,7 @@ public class SystemActionCoverageTest
 		await ((IAction)action).Execute();
 
 		var inherited = ((IStateMachineHostData)started.Single()).HostData;
-		Assert.AreEqual(expected: "instance-1", inherited["hostKey"].AsString());
+		Assert.AreEqual(expected: "instance-1", inherited["instanceId"].AsString());
 		Assert.AreEqual(expected: "acme", inherited["tenant"].AsString());
 		Assert.AreEqual(DataModelAccess.Constant, inherited.AsList().Access, "the started machine cannot change its host data");
 	}
@@ -147,16 +147,16 @@ public class SystemActionCoverageTest
 
 		var action = CreateStart(
 			xml: "<start url='child.scxml' hostDataExpr='data' />", new ErrorCollector<StartAction>(), new Uri("https://example.test/root.scxml"), scopeManager,
-			new MonitoredTask { Logger = null! }, hostData: CreateObject(("hostKey", "system"), ("tenant", "acme")));
+			new MonitoredTask { Logger = null! }, hostData: CreateObject(("instanceId", "system"), ("tenant", "acme")));
 		var values = ((IAction)action).GetValues().ToArray();
 		Assert.HasCount(expected: 2, values);
 		Assert.AreEqual(expected: "data", values[1].Expression);
-		values[1].SetEvaluator(new ObjectEvaluator(CreateObject(("hostKey", "instance-1"))));
+		values[1].SetEvaluator(new ObjectEvaluator(CreateObject(("instanceId", "instance-1"))));
 
 		await ((IAction)action).Execute();
 
 		var hostData = ((IStateMachineHostData)started.Single()).HostData;
-		Assert.AreEqual(expected: "instance-1", hostData["hostKey"].AsString());
+		Assert.AreEqual(expected: "instance-1", hostData["instanceId"].AsString());
 		Assert.AreEqual(expected: "acme", hostData["tenant"].AsString());
 	}
 
@@ -169,8 +169,8 @@ public class SystemActionCoverageTest
 
 		var action = CreateStart(
 			xml: "<start url='child.scxml' hostDataExpr='data' />", new ErrorCollector<StartAction>(), new Uri("https://example.test/root.scxml"), scopeManager,
-			new MonitoredTask { Logger = null! }, securityContext, CreateObject(("hostKey", "system")));
-		((IAction)action).GetValues().ToArray()[1].SetEvaluator(new ObjectEvaluator(CreateObject(("hostKey", "forged"))));
+			new MonitoredTask { Logger = null! }, securityContext, CreateObject(("instanceId", "system")));
+		((IAction)action).GetValues().ToArray()[1].SetEvaluator(new ObjectEvaluator(CreateObject(("instanceId", "forged"))));
 
 		await Assert.ThrowsExactlyAsync<StateMachineSecurityException>(async () => await ((IAction)action).Execute());
 

@@ -86,7 +86,7 @@ public class StateMachineHostDataTest
 		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
 		await result.GetResult();
 
-		CollectionAssert.AreEqual(new[] { "instance-1", "instance-1" }, probes.HostKeys);
+		CollectionAssert.AreEqual(new[] { "instance-1", "instance-1" }, probes.InstanceIds);
 		Assert.AreEqual(expected: 0, labels.Count("failed"));
 	}
 
@@ -108,7 +108,7 @@ public class StateMachineHostDataTest
 		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
 		await result.GetResult();
 
-		CollectionAssert.AreEqual(new[] { Probes.None, Probes.None }, probes.HostKeys);
+		CollectionAssert.AreEqual(new[] { Probes.None, Probes.None }, probes.InstanceIds);
 	}
 
 	[TestMethod]
@@ -151,13 +151,13 @@ public class StateMachineHostDataTest
 			await host.Stop();
 		}
 
-		var hostKeys = probes.HostKeys;
-		Assert.IsGreaterThanOrEqualTo(lowerBound: 3, hostKeys.Count);
-		Assert.IsTrue(hostKeys.TrueForAll(static key => key == "instance-1"), string.Join(", ", hostKeys));
+		var instanceIds = probes.InstanceIds;
+		Assert.IsGreaterThanOrEqualTo(lowerBound: 3, instanceIds.Count);
+		Assert.IsTrue(instanceIds.TrueForAll(static key => key == "instance-1"), string.Join(", ", instanceIds));
 		Assert.AreEqual(expected: 0, labels.Count("failed"));
 	}
 
-	private static DataModelValue HostData(string hostKey) => new DataModelList { { "hostKey", hostKey } };
+	private static DataModelValue HostData(string instanceId) => new DataModelList { { "instanceId", instanceId } };
 
 	private static Container CreateContainer(IStorageProvider storageProvider, Labels labels, Probes probes) =>
 		Container.Create<StateMachineProcessorModule, PersistenceModule>(services =>
@@ -174,26 +174,26 @@ public class StateMachineHostDataTest
 	{
 		public const string None = "(none)";
 
-		private readonly List<string> _hostKeys = [];
+		private readonly List<string> _instanceIds = [];
 
-		public List<string> HostKeys
+		public List<string> InstanceIds
 		{
 			get
 			{
-				lock (_hostKeys)
+				lock (_instanceIds)
 				{
-					return [.. _hostKeys];
+					return [.. _instanceIds];
 				}
 			}
 		}
 
 		public void Add(DataModelValue hostData)
 		{
-			var hostKey = hostData["hostKey"];
+			var instanceId = hostData["instanceId"];
 
-			lock (_hostKeys)
+			lock (_instanceIds)
 			{
-				_hostKeys.Add(hostKey.Type == DataModelValueType.String ? hostKey.AsString() : None);
+				_instanceIds.Add(instanceId.Type == DataModelValueType.String ? instanceId.AsString() : None);
 			}
 		}
 
@@ -201,11 +201,11 @@ public class StateMachineHostDataTest
 		{
 			var deadline = DateTime.UtcNow.AddSeconds(10);
 
-			while (HostKeys.Count < count)
+			while (InstanceIds.Count < count)
 			{
 				if (DateTime.UtcNow > deadline)
 				{
-					throw new AssertFailedException($"No probe #{count}. Probes: {string.Join(", ", HostKeys)}");
+					throw new AssertFailedException($"No probe #{count}. Probes: {string.Join(", ", InstanceIds)}");
 				}
 
 				await Task.Delay(millisecondsDelay: 10);
