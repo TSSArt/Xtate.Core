@@ -1,0 +1,280 @@
+﻿// Copyright © 2019-2026 Sergii Artemenko
+//
+// This file is part of the Xtate project. <https://xtate.net/>
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published
+// by the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+using System.Threading;
+using Xtate.Class;
+using Xtate.DataModel;
+using Xtate.DataTypes;
+using Xtate.ExternalServices;
+using Xtate.Interpreter;
+using Xtate.IoC;
+using Xtate.Persistence;
+using Xtate.Persistence.DependencyInjection;
+using Xtate.Persistence.Services;
+using Xtate.Security;
+using Xtate.StateMachine;
+using Xtate.StateMachineHost;
+using Xtate.StateMachineHost.DependencyInjection;
+
+namespace Xtate.Core.Test.DevTests;
+
+/// <summary>
+///     The host data a host gives a state machine reaches every machine it invokes and every service those invoke (read from
+///     the scope of the machine), and survives a suspend and resume of the whole tree.
+/// </summary>
+[TestClass]
+public class StateMachineHostDataTest
+{
+	private const string ProbeType = "urn:test:host-data-probe";
+
+	private const string Machine = """
+								   <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="a">
+								     <state id="a">
+								       <invoke id="probe" type="urn:test:host-data-probe" />
+								       <invoke id="child" type="scxml">
+								         <content>
+								           <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="w">
+								             <state id="w">
+								               <invoke id="probe" type="urn:test:host-data-probe" />
+								               <transition event="done.invoke.probe" target="idle" />
+								             </state>
+								             <state id="idle">
+								               <onentry><log label="probed" /></onentry>
+								               <transition event="again" target="w" />
+								             </state>
+								           </scxml>
+								         </content>
+								       </invoke>
+								       <transition event="again"><send target="#_child" event="again" /></transition>
+								       <transition event="finish" target="fin" />
+								       <transition event="error" target="failed" />
+								     </state>
+								     <final id="fin"><onentry><log label="fin" /></onentry></final>
+								     <final id="failed"><onentry><log label="failed" /></onentry></final>
+								   </scxml>
+								   """;
+
+	[TestMethod]
+	public async Task InvokedMachinesAndServicesGetTheHostDataOfTheRoot()
+	{
+		var labels = new Labels();
+		var probes = new Probes();
+		var sessionId = SessionId.FromString("host-data-inherited");
+
+		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, probes);
+
+		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
+		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId, HostData = HostData("instance-1") }, SecurityContext.Standard);
+
+		await labels.WaitFor("probed", count: 1);
+		await probes.WaitFor(count: 2);
+		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
+		await result.GetResult();
+
+		CollectionAssert.AreEqual(new[] { "instance-1", "instance-1" }, probes.HostKeys);
+		Assert.AreEqual(expected: 0, labels.Count("failed"));
+	}
+
+	[TestMethod]
+	public async Task AMachineWithoutHostDataGivesNone()
+	{
+		var labels = new Labels();
+		var probes = new Probes();
+		var sessionId = SessionId.FromString("host-data-none");
+
+		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, probes);
+
+		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
+		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
+
+		await labels.WaitFor("probed", count: 1);
+		await probes.WaitFor(count: 2);
+		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
+		await result.GetResult();
+
+		CollectionAssert.AreEqual(new[] { Probes.None, Probes.None }, probes.HostKeys);
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	public async Task TheHostDataSurvivesASuspendAndResume()
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var labels = new Labels();
+		var probes = new Probes();
+		var sessionId = SessionId.FromString("host-data-resumed");
+
+		await using (var firstContainer = CreateContainer(storageProvider, labels, probes))
+		{
+			var scopeManager = await firstContainer.GetRequiredService<IStateMachineScopeManager>();
+			var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId, HostData = HostData("instance-1") }, SecurityContext.Standard);
+
+			await labels.WaitFor("probed", count: 1);
+			await probes.WaitFor(count: 2);
+
+			var suspendEventDispatcher = await firstContainer.GetRequiredService<SuspendEventDispatcher>();
+			suspendEventDispatcher.Suspend(setSuspendRequestedFlag: true);
+
+			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
+		}
+
+		await using (var secondContainer = CreateContainer(storageProvider, labels, probes))
+		{
+			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
+			await host.Start();
+
+			var collection = await secondContainer.GetRequiredService<IStateMachineCollection>();
+
+			// The resumed child runs its probe again: the probe reads the host data restored for the child.
+			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("again")) { Type = EventType.External }, CancellationToken.None);
+			await labels.WaitFor("probed", count: 2);
+
+			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
+			await labels.WaitFor("fin", count: 1);
+
+			await host.Stop();
+		}
+
+		var hostKeys = probes.HostKeys;
+		Assert.IsGreaterThanOrEqualTo(lowerBound: 3, hostKeys.Count);
+		Assert.IsTrue(hostKeys.TrueForAll(static key => key == "instance-1"), string.Join(", ", hostKeys));
+		Assert.AreEqual(expected: 0, labels.Count("failed"));
+	}
+
+	private static DataModelValue HostData(string hostKey) => new DataModelList { { "hostKey", hostKey } };
+
+	private static Container CreateContainer(IStorageProvider storageProvider, Labels labels, Probes probes) =>
+		Container.Create<StateMachineProcessorModule, PersistenceModule>(services =>
+																		 {
+																			 services.AddConstant(storageProvider);
+																			 services.AddConstant(Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
+																			 services.AddConstant<ILogController>(labels);
+																			 services.AddConstant(probes);
+																			 services.AddType<ProbeService>();
+																			 services.AddImplementation<ProbeService.Provider>().For<IExternalServiceProvider>();
+																		 });
+
+	private sealed class Probes
+	{
+		public const string None = "(none)";
+
+		private readonly List<string> _hostKeys = [];
+
+		public List<string> HostKeys
+		{
+			get
+			{
+				lock (_hostKeys)
+				{
+					return [.. _hostKeys];
+				}
+			}
+		}
+
+		public void Add(DataModelValue hostData)
+		{
+			var hostKey = hostData["hostKey"];
+
+			lock (_hostKeys)
+			{
+				_hostKeys.Add(hostKey.Type == DataModelValueType.String ? hostKey.AsString() : None);
+			}
+		}
+
+		public async Task WaitFor(int count)
+		{
+			var deadline = DateTime.UtcNow.AddSeconds(10);
+
+			while (HostKeys.Count < count)
+			{
+				if (DateTime.UtcNow > deadline)
+				{
+					throw new AssertFailedException($"No probe #{count}. Probes: {string.Join(", ", HostKeys)}");
+				}
+
+				await Task.Delay(millisecondsDelay: 10);
+			}
+		}
+	}
+
+	[InstantiatedByIoC]
+	private sealed class ProbeService : ExternalServiceBase
+	{
+		[InstantiatedByIoC]
+		public sealed class Provider() : ExternalServiceProviderBase<ProbeService>(ProbeType);
+
+		public required IStateMachineHostData StateMachineHostData { private get; [SetByIoC] init; }
+
+		public required Probes Probes { private get; [SetByIoC] init; }
+
+		protected override ValueTask<DataModelValue> Execute()
+		{
+			Probes.Add(StateMachineHostData.HostData);
+
+			return default;
+		}
+	}
+
+	private sealed class Labels : ILogController
+	{
+		private readonly List<string> _labels = [];
+
+	#region Interface ILogController
+
+		public ValueTask Log(string? message, DataModelValue arguments)
+		{
+			lock (_labels)
+			{
+				_labels.Add(message ?? "");
+			}
+
+			return default;
+		}
+
+		public bool IsEnabled => true;
+
+	#endregion
+
+		public int Count(string label)
+		{
+			lock (_labels)
+			{
+				return _labels.Count(item => item == label);
+			}
+		}
+
+		public async Task WaitFor(string label, int count)
+		{
+			var deadline = DateTime.UtcNow.AddSeconds(10);
+
+			while (Count(label) < count)
+			{
+				if (DateTime.UtcNow > deadline)
+				{
+					lock (_labels)
+					{
+						throw new AssertFailedException($"No '{label}' #{count}. Labels: {string.Join(", ", _labels)}");
+					}
+				}
+
+				await Task.Delay(millisecondsDelay: 10);
+			}
+		}
+	}
+}

@@ -2991,5 +2991,14 @@ namespace Xtate {
                 return ResourceManager.GetString("Warning_ErrorOnLoadingAssembly", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The host data must be an object..
+        /// </summary>
+        internal static string Exception_HostDataMustBeObject {
+            get {
+                return ResourceManager.GetString("Exception_HostDataMustBeObject", resourceCulture);
+            }
+        }
     }
 }

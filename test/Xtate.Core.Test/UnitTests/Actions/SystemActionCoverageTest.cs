@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -121,6 +121,101 @@ public class SystemActionCoverageTest
 	}
 
 	[TestMethod]
+	public async Task StartActionGivesTheStartedMachineTheHostDataOfTheStarter()
+	{
+		var started = new List<StateMachineClass>();
+		var scopeManager = CreateCapturingScopeManager(started);
+		var hostData = CreateObject(("hostKey", "instance-1"), ("tenant", "acme"));
+
+		var action = CreateStart(
+			xml: "<start url='child.scxml' />", new ErrorCollector<StartAction>(), new Uri("https://example.test/root.scxml"), scopeManager,
+			new MonitoredTask { Logger = null! }, hostData: hostData);
+
+		await ((IAction)action).Execute();
+
+		var inherited = ((IStateMachineHostData)started.Single()).HostData;
+		Assert.AreEqual(expected: "instance-1", inherited["hostKey"].AsString());
+		Assert.AreEqual(expected: "acme", inherited["tenant"].AsString());
+		Assert.AreEqual(DataModelAccess.Constant, inherited.AsList().Access, "the started machine cannot change its host data");
+	}
+
+	[TestMethod]
+	public async Task StartActionHostDataExprReplacesTheNamedKeysAndKeepsTheOthers()
+	{
+		var started = new List<StateMachineClass>();
+		var scopeManager = CreateCapturingScopeManager(started);
+
+		var action = CreateStart(
+			xml: "<start url='child.scxml' hostDataExpr='data' />", new ErrorCollector<StartAction>(), new Uri("https://example.test/root.scxml"), scopeManager,
+			new MonitoredTask { Logger = null! }, hostData: CreateObject(("hostKey", "system"), ("tenant", "acme")));
+		var values = ((IAction)action).GetValues().ToArray();
+		Assert.HasCount(expected: 2, values);
+		Assert.AreEqual(expected: "data", values[1].Expression);
+		values[1].SetEvaluator(new ObjectEvaluator(CreateObject(("hostKey", "instance-1"))));
+
+		await ((IAction)action).Execute();
+
+		var hostData = ((IStateMachineHostData)started.Single()).HostData;
+		Assert.AreEqual(expected: "instance-1", hostData["hostKey"].AsString());
+		Assert.AreEqual(expected: "acme", hostData["tenant"].AsString());
+	}
+
+	[TestMethod]
+	public async Task StartActionHostDataExprNeedsThePermission()
+	{
+		var started = new List<StateMachineClass>();
+		var scopeManager = CreateCapturingScopeManager(started);
+		var securityContext = SecurityContext.Create(SecurityPermissions.StartStateMachines | SecurityPermissions.RunIoBoundTasks);
+
+		var action = CreateStart(
+			xml: "<start url='child.scxml' hostDataExpr='data' />", new ErrorCollector<StartAction>(), new Uri("https://example.test/root.scxml"), scopeManager,
+			new MonitoredTask { Logger = null! }, securityContext, CreateObject(("hostKey", "system")));
+		((IAction)action).GetValues().ToArray()[1].SetEvaluator(new ObjectEvaluator(CreateObject(("hostKey", "forged"))));
+
+		await Assert.ThrowsExactlyAsync<StateMachineSecurityException>(async () => await ((IAction)action).Execute());
+
+		Assert.IsEmpty(started);
+	}
+
+	[TestMethod]
+	public async Task StartActionHostDataExprThatIsNotAnObjectFails()
+	{
+		var started = new List<StateMachineClass>();
+		var scopeManager = CreateCapturingScopeManager(started);
+
+		var action = CreateStart(
+			xml: "<start url='child.scxml' hostDataExpr='data' />", new ErrorCollector<StartAction>(), new Uri("https://example.test/root.scxml"), scopeManager,
+			new MonitoredTask { Logger = null! });
+		((IAction)action).GetValues().ToArray()[1].SetEvaluator(new ObjectEvaluator("text"));
+
+		await Assert.ThrowsExactlyAsync<ProcessorException>(async () => await ((IAction)action).Execute());
+
+		Assert.IsEmpty(started);
+	}
+
+	private static IStateMachineScopeManager CreateCapturingScopeManager(List<StateMachineClass> started)
+	{
+		var scopeManager = new Mock<IStateMachineScopeManager>();
+		scopeManager.Setup(static manager => manager.Start(It.IsAny<StateMachineClass>(), It.IsAny<SecurityContext>()))
+					.Callback<StateMachineClass, SecurityContext>((stateMachine, _) => started.Add(stateMachine))
+					.Returns(new ValueTask<StateMachineResult>(new StateMachineResult(Task.FromResult(DataModelValue.Undefined))));
+
+		return scopeManager.Object;
+	}
+
+	private static DataModelValue CreateObject(params (string Key, string Value)[] items)
+	{
+		var list = new DataModelList();
+
+		foreach (var (key, value) in items)
+		{
+			list.Add(key, value);
+		}
+
+		return list;
+	}
+
+	[TestMethod]
 	public async Task StartActionWithEmptyPermissionsStartsAMachineWithNone()
 	{
 		var scopeManager = new Mock<IStateMachineScopeManager>();
@@ -203,13 +298,15 @@ public class SystemActionCoverageTest
 										   Uri? location = null,
 										   IStateMachineScopeManager? scopeManager = null,
 										   ITaskMonitor? taskMonitor = null,
-										   SecurityContext? securityContext = null)
+										   SecurityContext? securityContext = null,
+										   DataModelValue hostData = default)
 	{
 		using var reader = CreateReader(xml);
 
 		return new StartAction(reader, errors)
 			   {
 				   DisposeToken = default,
+				   StateMachineHostData = new StateMachineHostData(hostData),
 				   TaskMonitor = taskMonitor is null ? null! : () => new ValueTask<ITaskMonitor>(taskMonitor),
 				   StateMachineLocation = location is null ? null! : new StateMachineLocation(location),
 				   StateMachineScopeManager = scopeManager is null ? null! : () => new ValueTask<IStateMachineScopeManager>(scopeManager),
@@ -249,6 +346,24 @@ public class SystemActionCoverageTest
 	#region Interface IErrorProcessorService<T>
 
 		public void AddError(object? entity, string message, Exception? exception = null) => Messages.Add(message);
+
+	#endregion
+	}
+
+	private sealed class StateMachineHostData(DataModelValue hostData) : IStateMachineHostData
+	{
+	#region Interface IStateMachineHostData
+
+		public DataModelValue HostData { get; } = hostData;
+
+	#endregion
+	}
+
+	private sealed class ObjectEvaluator(DataModelValue value) : IObjectEvaluator
+	{
+	#region Interface IObjectEvaluator
+
+		public ValueTask<IObject> EvaluateObject() => new(value);
 
 	#endregion
 	}

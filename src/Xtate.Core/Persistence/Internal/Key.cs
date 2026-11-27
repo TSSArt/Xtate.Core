@@ -199,5 +199,8 @@ internal enum Key
 
 	ValueList,
 
-	Version
+	Version,
+
+	// Appended: the values of the keys are stored.
+	HostData
 }

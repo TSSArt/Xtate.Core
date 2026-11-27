@@ -22,9 +22,11 @@ using Xtate.StateMachine;
 
 namespace Xtate.Class;
 
-public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineArguments, IStateMachineLocation
+public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineArguments, IStateMachineHostData, IStateMachineLocation
 {
 	private readonly DataModelValue _arguments;
+
+	private readonly DataModelValue _hostData;
 
 	private readonly Uri? _location;
 
@@ -38,9 +40,24 @@ public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineA
 		init => _arguments = value;
 	}
 
+	/// <summary>
+	///     The host data of the machine (<see cref="IStateMachineHostData" />): an object or undefined. Stored as a constant copy.
+	///     Whoever creates the class sets it; the engine gives an invoked or started machine the host data of its parent.
+	/// </summary>
+	public DataModelValue HostData
+	{
+		init => _hostData = StateMachineHostData.Combine(value, DataModelValue.Undefined);
+	}
+
 #region Interface IStateMachineArguments
 
 	DataModelValue IStateMachineArguments.Arguments => _arguments;
+
+#endregion
+
+#region Interface IStateMachineHostData
+
+	DataModelValue IStateMachineHostData.HostData => _hostData;
 
 #endregion
 
@@ -66,6 +83,7 @@ public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineA
 
 		services.AddForwarding<IStateMachineSessionId>(self);
 		services.AddForwarding<IStateMachineArguments>(self);
+		services.AddForwarding<IStateMachineHostData>(self);
 		services.AddForwarding<IStateMachineLocation>(self);
 	}
 }

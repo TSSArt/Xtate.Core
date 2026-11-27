@@ -32,6 +32,7 @@ public class StateMachineInterpreterModule : Module<InterpreterModelBuilderModul
 	{
 		Services.AddSharedImplementation<UniqueStateMachineSessionId>(SharedWithin.Scope).For<IStateMachineSessionId>(Option.IfNotRegistered);
 		Services.AddSharedImplementation<NoStateMachineArguments>(SharedWithin.Scope).For<IStateMachineArguments>(Option.IfNotRegistered);
+		Services.AddSharedImplementation<NoStateMachineHostData>(SharedWithin.Scope).For<IStateMachineHostData>(Option.IfNotRegistered);
 
 		Services.AddImplementation<NoExternalConnections>().For<IExternalCommunication>(Option.IfNotRegistered).For<IExternalServiceManager>(Option.IfNotRegistered);
 

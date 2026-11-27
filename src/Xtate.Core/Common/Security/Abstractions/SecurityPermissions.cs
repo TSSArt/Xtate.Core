@@ -47,6 +47,12 @@ public enum SecurityPermissions
 	/// <summary>Destroy a state machine by its session id (<c>&lt;destroy&gt;</c>).</summary>
 	DestroyStateMachines = 0x0000_0040,
 
+	/// <summary>
+	///     Give a state machine that it starts other host data than its own (<c>&lt;start hostDataExpr="…"&gt;</c>). Without it a
+	///     started machine gets the host data of the starter unchanged.
+	/// </summary>
+	SetHostData = 0x0000_0080,
+
 	/// <summary>Every permission, also one that is added later: a state machine persisted with all of them has the new one after a resume.</summary>
 	All = 0x7FFF_FFFF
 }

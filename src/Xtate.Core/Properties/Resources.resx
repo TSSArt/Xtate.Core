@@ -1095,4 +1095,7 @@ Exception: {3}</value>
   <data name="Exception_EventSchedulingIsNotSupported" xml:space="preserve">
 	  <value>Event scheduling is not supported.</value>
   </data>
+  <data name="Exception_HostDataMustBeObject" xml:space="preserve">
+    <value>The host data must be an object.</value>
+  </data>
 </root>

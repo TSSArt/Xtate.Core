@@ -18,6 +18,7 @@
 using System.Xml;
 using Xtate.Class;
 using Xtate.DataModel.Services;
+using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC.Tools;
 using Xtate.Security;
@@ -40,6 +41,8 @@ public class StartAction : AsyncAction
 
 	private readonly StringValue _urlValue;
 
+	private readonly ObjectValue? _hostDataValue;
+
 	public StartAction(XmlReader xmlReader, IErrorProcessorService<StartAction> errorProcessorService)
 	{
 		var url = xmlReader.GetAttribute("url");
@@ -47,6 +50,7 @@ public class StartAction : AsyncAction
 		var sessionId = xmlReader.GetAttribute("sessionId");
 		var sessionIdExpression = xmlReader.GetAttribute("sessionIdExpr");
 		var sessionIdLocation = xmlReader.GetAttribute("sessionIdLocation");
+		var hostDataExpression = xmlReader.GetAttribute("hostDataExpr");
 
 		if (url is null && urlExpression is null)
 		{
@@ -83,6 +87,13 @@ public class StartAction : AsyncAction
 		if (sessionIdLocation is not null)
 		{
 			_sessionIdLocation = new Location(sessionIdLocation);
+		}
+
+		// hostDataExpr: an object whose keys replace the ones of the host data the started machine inherits from this one.
+		// It needs SecurityPermissions.SetHostData; without the attribute the started machine inherits the host data unchanged.
+		if (hostDataExpression is not null)
+		{
+			_hostDataValue = new ObjectValue(hostDataExpression);
 		}
 
 		// permissions: the names of SecurityPermissions the started machine is asked to have, separated by spaces ("All" for
@@ -125,6 +136,9 @@ public class StartAction : AsyncAction
 
 	public required IStateMachineLocation StateMachineLocation { private get; [SetByIoC] init; }
 
+	/// <summary>The host data of the state machine that executes the action: the started machine inherits it.</summary>
+	public required IStateMachineHostData StateMachineHostData { private get; [SetByIoC] init; }
+
 	public required Deferred<IStateMachineScopeManager> StateMachineScopeManager { private get; [SetByIoC] init; }
 
 	/// <summary>The security context of the state machine that executes the action.</summary>
@@ -146,6 +160,11 @@ public class StartAction : AsyncAction
 		{
 			yield return _sessionIdValue;
 		}
+
+		if (_hostDataValue is not null)
+		{
+			yield return _hostDataValue;
+		}
 	}
 
 	protected override async ValueTask Execute()
@@ -153,8 +172,9 @@ public class StartAction : AsyncAction
 		var sessionId = await GetSessionId().ConfigureAwait(false);
 		var location = await GetLocation().ConfigureAwait(false);
 		var securityContext = SecurityContext.CreateForStartedStateMachine(_requested);
+		var hostData = await GetHostData().ConfigureAwait(false);
 
-		var locationStateMachine = new LocationStateMachine(StateMachineLocation.Location, location) { SessionId = sessionId };
+		var locationStateMachine = new LocationStateMachine(StateMachineLocation.Location, location) { SessionId = sessionId, HostData = hostData };
 
 		var taskMonitor = await TaskMonitor().ConfigureAwait(false);
 		var stateMachineScopeManager = await StateMachineScopeManager().ConfigureAwait(false);
@@ -163,6 +183,27 @@ public class StartAction : AsyncAction
 		if (_sessionIdLocation is not null)
 		{
 			await _sessionIdLocation.SetValue(sessionId).ConfigureAwait(false);
+		}
+	}
+
+	private async ValueTask<DataModelValue> GetHostData()
+	{
+		if (_hostDataValue is null)
+		{
+			return StateMachineHostData.HostData;
+		}
+
+		SecurityContext.Demand(SecurityPermissions.SetHostData);
+
+		var values = await _hostDataValue.GetValue().ConfigureAwait(false);
+
+		try
+		{
+			return Xtate.Interpreter.StateMachineHostData.Combine(StateMachineHostData.HostData, values);
+		}
+		catch (ArgumentException ex)
+		{
+			throw new ProcessorException(ex.Message, ex);
 		}
 	}
 

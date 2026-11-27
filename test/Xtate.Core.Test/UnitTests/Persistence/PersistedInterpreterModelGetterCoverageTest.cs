@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -44,7 +44,7 @@ public class PersistedInterpreterModelGetterCoverageTest
 		var getter = new PersistedInterpreterModelGetter
 					 {
 						 StateMachineSessionId = Mock.Of<IStateMachineSessionId>(value => value.SessionId == SessionId.FromString("session")),
-						 StateMachineLocation = null, StateMachineArguments = null, TransactionalStorage = storage,
+						 StateMachineLocation = null, StateMachineArguments = null, StateMachineHostData = null, TransactionalStorage = storage,
 						 InterpreterModelBuilder = null!, ErrorProcessor = null!
 					 };
 		var save = typeof(PersistedInterpreterModelGetter).GetMethod(name: "SaveInterpreterModel", BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -104,7 +104,7 @@ public class PersistedInterpreterModelGetterCoverageTest
 	}
 
 	private static ResumedStateMachineGetter CreateGetter(IStorage storage, SessionId sessionId) =>
-		new(Mock.Of<IStateMachineSessionId>(value => value.SessionId == sessionId), storage, static memory => new InMemoryStorage(memory.Span));
+		new(Mock.Of<IStateMachineSessionId>(value => value.SessionId == sessionId), storage, static memory => new InMemoryStorage(memory.Span), new ResumedStateMachineHostData());
 
 	private sealed class StoredModelRoot() : StateMachineNode(
 												 new DocumentIdNode(null), new StateMachineEntity

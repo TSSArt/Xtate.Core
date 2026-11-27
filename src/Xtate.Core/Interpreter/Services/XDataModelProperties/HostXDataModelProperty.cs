@@ -19,14 +19,17 @@ using Xtate.DataTypes;
 
 namespace Xtate.Interpreter.Services;
 
+/// <summary><c>_x.host</c>: the host data of the machine (<see cref="IStateMachineHostData" />), read-only.</summary>
 [InstantiatedByIoC]
 public class HostXDataModelProperty : IXDataModelProperty
 {
+	public required IStateMachineHostData StateMachineHostData { private get; [SetByIoC] init; }
+
 #region Interface IXDataModelProperty
 
 	public string Name => @"host";
 
-	public DataModelValue Value => default;
+	public DataModelValue Value => StateMachineHostData.HostData;
 
 #endregion
 }
