@@ -72,7 +72,8 @@ public abstract class IoProcessorBase(FullUri ioProcessorId, FullUri? ioProcesso
 	protected virtual SecurityPermissions GetRequiredPermissions(IOutgoingEvent outgoingEvent) => SecurityPermissions.SendExternalEvents;
 
 	/// <summary>
-	///     What the sender needs to send to <paramref name="targetServiceId" /> of this process: nothing for itself, its parent
+	///     What the sender needs to send to <paramref name="targetServiceId" /> of this process: nothing for itself, its
+	///     parent
 	///     and a service it invoked; <see cref="SecurityPermissions.SendEventsToSessions" /> for any other session.
 	/// </summary>
 	protected SecurityPermissions GetInProcessPermissions(ServiceId? targetServiceId) =>

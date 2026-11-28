@@ -29,7 +29,10 @@ public class NamedPipeIoProcessor() : IoProcessorBase(ioProcessorId: @"http://ww
 
 	public required IInternalEventDispatcher<NamedPipeIoProcessor> InternalEventDispatcher { private get; [SetByIoC] init; }
 
-	/// <summary>A target of this process is delivered inside the process; any other needs <see cref="SecurityPermissions.SendExternalEvents" />.</summary>
+	/// <summary>
+	///     A target of this process is delivered inside the process; any other needs
+	///     <see cref="SecurityPermissions.SendExternalEvents" />.
+	/// </summary>
 	protected override SecurityPermissions GetRequiredPermissions(IOutgoingEvent outgoingEvent) =>
 		outgoingEvent.Target is { } target && NamedPipeController.TryParseTarget(target, out var host, out var name, out var serviceId) && host is null && name is null
 			? GetInProcessPermissions(serviceId)

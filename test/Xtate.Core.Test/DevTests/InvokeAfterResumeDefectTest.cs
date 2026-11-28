@@ -1,17 +1,17 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -35,7 +35,8 @@ namespace Xtate.Core.Test.DevTests;
 ///     A state whose invoke ran and ended before a suspend starts that invoke again after the resume.
 ///     <c>StateMachineInterpreter.StartInvoke</c> asserts <c>invoke.CurrentInvokeId is null</c>; the restored
 ///     <c>InvokeNode</c> carried the id of the earlier run. Two causes: the cancel of an invoke removed it from the active
-///     invokes without the persisting controller seeing it (<c>List.Remove</c> instead of <c>OrderedSet.Delete</c>), and the
+///     invokes without the persisting controller seeing it (<c>List.Remove</c> instead of <c>OrderedSet.Delete</c>), and
+///     the
 ///     restore of the active invokes set the invoke id of every added invoke, also of one that was deleted later.
 /// </summary>
 [TestClass]
@@ -94,12 +95,12 @@ public class InvokeAfterResumeDefectTest
 
 	[TestMethod]
 	[DoNotParallelize]
-	public Task StateStartsItsInvokeAgainAfterTheResume() => StartsItsInvokeAgainAfterTheResume(Machine, @"invoke-after-resume");
+	public Task StateStartsItsInvokeAgainAfterTheResume() => StartsItsInvokeAgainAfterTheResume(Machine, session: @"invoke-after-resume");
 
 	[TestMethod]
 	[DoNotParallelize]
 	public Task StateStartsItsInvokeAgainAfterTheResume_WhileAnotherInvokeIsActive() =>
-		StartsItsInvokeAgainAfterTheResume(MachineWithAnotherActiveInvoke, @"invoke-after-resume-other-active");
+		StartsItsInvokeAgainAfterTheResume(MachineWithAnotherActiveInvoke, session: @"invoke-after-resume-other-active");
 
 	private static async Task StartsItsInvokeAgainAfterTheResume(string machine, string session)
 	{
@@ -114,7 +115,7 @@ public class InvokeAfterResumeDefectTest
 			var result = await scopeManager.Start(new ScxmlStringStateMachine(machine) { SessionId = sessionId }, SecurityContext.Standard);
 
 			// In `b`: the invoke of `a` ran and ended.
-			await labels.WaitFor("b", count: 1);
+			await labels.WaitFor(label: "b", count: 1);
 
 			var suspendEventDispatcher = await firstContainer.GetRequiredService<SuspendEventDispatcher>();
 			suspendEventDispatcher.Suspend(setSuspendRequestedFlag: true);
@@ -132,11 +133,11 @@ public class InvokeAfterResumeDefectTest
 			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("again")) { Type = EventType.External }, CancellationToken.None);
 
 			// `a` again: its invoke runs and ends, so the machine is in `b` once more.
-			await labels.WaitFor("b", count: 2);
+			await labels.WaitFor(label: "b", count: 2);
 
 			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
 
-			await labels.WaitFor("fin", count: 1);
+			await labels.WaitFor(label: "fin", count: 1);
 
 			Assert.AreEqual(expected: 0, labels.Count("failed"));
 
@@ -159,9 +160,9 @@ public class InvokeAfterResumeDefectTest
 		var collection = await container.GetRequiredService<IStateMachineCollection>();
 		var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 
-		await labels.WaitFor("b", count: 1);
+		await labels.WaitFor(label: "b", count: 1);
 		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("again")) { Type = EventType.External }, CancellationToken.None);
-		await labels.WaitFor("b", count: 2);
+		await labels.WaitFor(label: "b", count: 2);
 		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
 
 		await result.GetResult();
@@ -216,7 +217,7 @@ public class InvokeAfterResumeDefectTest
 				{
 					lock (_labels)
 					{
-						throw new AssertFailedException($"No '{label}' #{count}. Labels: {string.Join(", ", _labels)}");
+						throw new AssertFailedException($"No '{label}' #{count}. Labels: {string.Join(separator: ", ", _labels)}");
 					}
 				}
 

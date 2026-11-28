@@ -17,9 +17,10 @@
 
 #if !NET5_0_OR_GREATER
 using System.IO;
+using System.Net.Http;
 using Xtate.ResourceLoaders.Extensions;
 
-namespace System.Net.Http;
+namespace Xtate;
 
 internal static class HttpContentPolyfills
 {

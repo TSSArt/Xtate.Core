@@ -17,9 +17,10 @@
 
 #if !NET7_0_OR_GREATER
 using System.Buffers;
+using System.IO;
 using System.Text;
 
-namespace System.IO;
+namespace Xtate;
 
 internal static class StreamReaderPolyfills
 {

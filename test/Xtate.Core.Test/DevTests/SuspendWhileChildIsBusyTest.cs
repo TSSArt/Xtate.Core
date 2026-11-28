@@ -32,7 +32,8 @@ namespace Xtate.Core.Test.DevTests;
 
 /// <summary>
 ///     A host is suspended while an invoked child machine is in the middle of a macrostep. The parent suspends first and
-///     disposes its invoke; that destroyed the child (and removed its persisted state) instead of letting it suspend itself,
+///     disposes its invoke; that destroyed the child (and removed its persisted state) instead of letting it suspend
+///     itself,
 ///     so the suspend of the host failed with "State Machine has been destroyed" and the child could not be resumed.
 /// </summary>
 [TestClass]
@@ -87,7 +88,7 @@ public class SuspendWhileChildIsBusyTest
 			// The child takes "work" and stays in the middle of that macrostep (its log waits) while the host is suspended.
 			labels.Hold(@"busy");
 			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"go")) { Type = EventType.External }, CancellationToken.None);
-			await labels.WaitFor(@"busy", count: 1);
+			await labels.WaitFor(label: @"busy", count: 1);
 
 			var suspend = host.Suspend().AsTask();
 
@@ -107,7 +108,7 @@ public class SuspendWhileChildIsBusyTest
 			var collection = await secondContainer.GetRequiredService<IStateMachineCollection>();
 			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"next")) { Type = EventType.External }, CancellationToken.None);
 
-			await labels.WaitFor(@"fin", count: 1);
+			await labels.WaitFor(label: @"fin", count: 1);
 
 			Assert.AreEqual(expected: 0, labels.Count(@"failed"));
 
@@ -194,7 +195,7 @@ public class SuspendWhileChildIsBusyTest
 				{
 					lock (_labels)
 					{
-						throw new AssertFailedException($"No '{label}' #{count}. Labels: {string.Join(", ", _labels)}");
+						throw new AssertFailedException($"No '{label}' #{count}. Labels: {string.Join(separator: ", ", _labels)}");
 					}
 				}
 

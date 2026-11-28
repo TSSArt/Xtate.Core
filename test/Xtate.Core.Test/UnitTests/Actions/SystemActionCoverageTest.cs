@@ -91,7 +91,7 @@ public class SystemActionCoverageTest
 
 		Assert.HasCount(expected: 3, starts);
 		Assert.AreEqual(SecurityPermissions.All, starts[0].SecurityContext.Permissions);
-		Assert.AreEqual(SecurityContext.Restricted.Permissions, starts[1].SecurityContext.Permissions, "restricted when nothing is asked");
+		Assert.AreEqual(SecurityContext.Restricted.Permissions, starts[1].SecurityContext.Permissions, message: "restricted when nothing is asked");
 		Assert.AreEqual(SecurityPermissions.RunIoBoundTasks | SecurityPermissions.SendEventsToSessions, starts[2].SecurityContext.Permissions);
 
 		// A state machine without the permission starts nothing.
@@ -114,7 +114,7 @@ public class SystemActionCoverageTest
 	{
 		var errors = new ErrorCollector<StartAction>();
 
-		CreateStart(xml: $"<start url='child.scxml' permissions='{permissions}' />", errors);
+		CreateStart($"<start url='child.scxml' permissions='{permissions}' />", errors);
 
 		Assert.HasCount(expected: 1, errors.Messages);
 		Assert.Contains(permissions, errors.Messages[0]);
@@ -136,7 +136,7 @@ public class SystemActionCoverageTest
 		var inherited = ((IStateMachineHostData)started.Single()).HostData;
 		Assert.AreEqual(expected: "instance-1", inherited["instanceId"].AsString());
 		Assert.AreEqual(expected: "acme", inherited["tenant"].AsString());
-		Assert.AreEqual(DataModelAccess.Constant, inherited.AsList().Access, "the started machine cannot change its host data");
+		Assert.AreEqual(DataModelAccess.Constant, inherited.AsList().Access, message: "the started machine cannot change its host data");
 	}
 
 	[TestMethod]
@@ -225,7 +225,8 @@ public class SystemActionCoverageTest
 					.Returns(new ValueTask<StateMachineResult>(new StateMachineResult(Task.FromResult(DataModelValue.Undefined))));
 
 		var action = CreateStart(
-			xml: "<start url='child.scxml' permissions='' />", new ErrorCollector<StartAction>(), new Uri("https://example.test/root.scxml"), scopeManager.Object, new MonitoredTask { Logger = null! });
+			xml: "<start url='child.scxml' permissions='' />", new ErrorCollector<StartAction>(), new Uri("https://example.test/root.scxml"), scopeManager.Object,
+			new MonitoredTask { Logger = null! });
 
 		await ((IAction)action).Execute();
 

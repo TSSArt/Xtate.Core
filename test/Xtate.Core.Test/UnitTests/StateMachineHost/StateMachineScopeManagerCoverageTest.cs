@@ -225,8 +225,7 @@ public class StateMachineScopeManagerCoverageTest
 		Assert.AreEqual(expected: 2, asyncManager.DisposeAsyncCoreCount);
 		CollectionAssert.AreEqual(new[] { false, false }, asyncManager.DisposeArguments);
 		await Assert.ThrowsExactlyAsync<ObjectDisposedException>([ExcludeFromCodeCoverage] async () =>
-																	 await asyncManager.Execute(
-																		 CreateStateMachine(SessionId.FromString("async-disposed")), SecurityContext.FullAccess));
+																	 await asyncManager.Execute(CreateStateMachine(SessionId.FromString("async-disposed")), SecurityContext.FullAccess));
 	}
 
 	private static RuntimeStateMachine CreateStateMachine(SessionId sessionId) => new(Mock.Of<IStateMachine>(static value => value.Name == "coverage-machine")) { SessionId = sessionId };

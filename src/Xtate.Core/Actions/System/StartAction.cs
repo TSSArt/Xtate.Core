@@ -33,15 +33,15 @@ public class StartAction : AsyncAction
 {
 	public class Provider() : ActionProvider<StartAction>(ns: "http://xtate.net/scxml/system", name: "start");
 
+	private readonly ObjectValue? _hostDataValue;
+
+	private readonly SecurityContext _requested = SecurityContext.Restricted;
+
 	private readonly Location? _sessionIdLocation;
 
 	private readonly StringValue? _sessionIdValue;
 
-	private readonly SecurityContext _requested = SecurityContext.Restricted;
-
 	private readonly StringValue _urlValue;
-
-	private readonly ObjectValue? _hostDataValue;
 
 	public StartAction(XmlReader xmlReader, IErrorProcessorService<StartAction> errorProcessorService)
 	{
@@ -112,6 +112,20 @@ public class StartAction : AsyncAction
 		}
 	}
 
+	public required DisposeToken DisposeToken { private get; [SetByIoC] init; }
+
+	public required Deferred<ITaskMonitor> TaskMonitor { private get; [SetByIoC] init; }
+
+	public required IStateMachineLocation StateMachineLocation { private get; [SetByIoC] init; }
+
+	/// <summary>The host data of the state machine that executes the action: the started machine inherits it.</summary>
+	public required IStateMachineHostData StateMachineHostData { private get; [SetByIoC] init; }
+
+	public required Deferred<IStateMachineScopeManager> StateMachineScopeManager { private get; [SetByIoC] init; }
+
+	/// <summary>The security context of the state machine that executes the action.</summary>
+	public required SecurityContext SecurityContext { private get; [SetByIoC] init; }
+
 	private static bool TryParsePermissions(string names, out SecurityPermissions permissions)
 	{
 		permissions = SecurityPermissions.None;
@@ -129,20 +143,6 @@ public class StartAction : AsyncAction
 
 		return true;
 	}
-
-	public required DisposeToken DisposeToken { private get; [SetByIoC] init; }
-
-	public required Deferred<ITaskMonitor> TaskMonitor { private get; [SetByIoC] init; }
-
-	public required IStateMachineLocation StateMachineLocation { private get; [SetByIoC] init; }
-
-	/// <summary>The host data of the state machine that executes the action: the started machine inherits it.</summary>
-	public required IStateMachineHostData StateMachineHostData { private get; [SetByIoC] init; }
-
-	public required Deferred<IStateMachineScopeManager> StateMachineScopeManager { private get; [SetByIoC] init; }
-
-	/// <summary>The security context of the state machine that executes the action.</summary>
-	public required SecurityContext SecurityContext { private get; [SetByIoC] init; }
 
 	protected override IEnumerable<Location> GetLocations()
 	{
@@ -199,7 +199,7 @@ public class StartAction : AsyncAction
 
 		try
 		{
-			return Xtate.Interpreter.StateMachineHostData.Combine(StateMachineHostData.HostData, values);
+			return Interpreter.StateMachineHostData.Combine(StateMachineHostData.HostData, values);
 		}
 		catch (ArgumentException ex)
 		{

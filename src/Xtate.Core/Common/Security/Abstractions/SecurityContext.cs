@@ -47,7 +47,10 @@ public sealed class SecurityContext
 	/// <summary>Nothing.</summary>
 	public static SecurityContext NoAccess { get; } = new(SecurityPermissions.None);
 
-	/// <summary>The context with exactly <paramref name="permissions" />, for example the one a persisted state machine was started with.</summary>
+	/// <summary>
+	///     The context with exactly <paramref name="permissions" />, for example the one a persisted state machine was
+	///     started with.
+	/// </summary>
 	public static SecurityContext Create(SecurityPermissions permissions) =>
 		permissions switch
 		{
@@ -69,7 +72,10 @@ public sealed class SecurityContext
 		}
 	}
 
-	/// <summary>The context with the permissions that both this one and <paramref name="limit" /> have: never more than either.</summary>
+	/// <summary>
+	///     The context with the permissions that both this one and <paramref name="limit" /> have: never more than
+	///     either.
+	/// </summary>
 	public SecurityContext Restrict(SecurityContext limit)
 	{
 		Infra.Requires(limit);
@@ -81,7 +87,10 @@ public sealed class SecurityContext
 	///     The context of a state machine that a holder of this context starts: what is <paramref name="requested" />, but
 	///     never more than the starter has itself.
 	/// </summary>
-	/// <exception cref="StateMachineSecurityException">The context has no <see cref="SecurityPermissions.StartStateMachines" />.</exception>
+	/// <exception cref="StateMachineSecurityException">
+	///     The context has no
+	///     <see cref="SecurityPermissions.StartStateMachines" />.
+	/// </exception>
 	public SecurityContext CreateForStartedStateMachine(SecurityContext requested)
 	{
 		Demand(SecurityPermissions.StartStateMachines);

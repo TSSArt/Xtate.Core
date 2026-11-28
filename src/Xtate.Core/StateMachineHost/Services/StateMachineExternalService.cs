@@ -85,14 +85,6 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 	/// <summary>The security context of the invoking state machine.</summary>
 	public required SecurityContext SecurityContext { private get; [SetByIoC] init; }
 
-	/// <summary>
-	///     The security context of the invoked state machine: the one of the invoking machine, narrowed to
-	///     <see cref="SecurityContext.Restricted" /> when the invoke asks for it by its type (<see cref="RestrictedProvider" />).
-	///     It depends on the type alone, so it is the same when the invoke is resumed.
-	/// </summary>
-	protected virtual SecurityContext GetInvokedSecurityContext() =>
-		Type == Const.ScxmlRestrictedServiceTypeId || Type == Const.ScxmlRestrictedServiceAliasTypeId ? SecurityContext.Restrict(SecurityContext.Restricted) : SecurityContext;
-
 #region Interface IAsyncDisposable
 
 	public async ValueTask DisposeAsync()
@@ -116,6 +108,15 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 	}
 
 #endregion
+
+	/// <summary>
+	///     The security context of the invoked state machine: the one of the invoking machine, narrowed to
+	///     <see cref="SecurityContext.Restricted" /> when the invoke asks for it by its type (
+	///     <see cref="RestrictedProvider" />).
+	///     It depends on the type alone, so it is the same when the invoke is resumed.
+	/// </summary>
+	protected virtual SecurityContext GetInvokedSecurityContext() =>
+		Type == Const.ScxmlRestrictedServiceTypeId || Type == Const.ScxmlRestrictedServiceAliasTypeId ? SecurityContext.Restrict(SecurityContext.Restricted) : SecurityContext;
 
 	protected override async ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token)
 	{

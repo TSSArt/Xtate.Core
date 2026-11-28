@@ -21,7 +21,8 @@ using Xtate.Interpreter;
 namespace Xtate.Persistence.Services;
 
 /// <summary>
-///     The host data of a resumed state machine. <see cref="ResumedStateMachineGetter" /> sets it when it reads the storage
+///     The host data of a resumed state machine. <see cref="ResumedStateMachineGetter" /> sets it when it reads the
+///     storage
 ///     of the machine, before the machine runs.
 /// </summary>
 public class ResumedStateMachineHostData : IStateMachineHostData

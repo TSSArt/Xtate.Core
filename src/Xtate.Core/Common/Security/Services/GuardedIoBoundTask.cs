@@ -36,7 +36,10 @@ public class GuardedIoBoundTask : IIoBoundTask
 
 #region Interface IIoBoundTask
 
-	/// <exception cref="StateMachineSecurityException">The security context has no <see cref="SecurityPermissions.RunIoBoundTasks" />.</exception>
+	/// <exception cref="StateMachineSecurityException">
+	///     The security context has no
+	///     <see cref="SecurityPermissions.RunIoBoundTasks" />.
+	/// </exception>
 	public TaskFactory Factory
 	{
 		get

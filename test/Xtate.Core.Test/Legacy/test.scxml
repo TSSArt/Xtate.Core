@@ -8,339 +8,339 @@
        datamodel="test"
        name="Name"
        binding="early">
-  <state id="State1" initial="State0">
-    <onentry>
-      <raise event="test.event" />
-      <if cond="1==1">
-        <log label="test1" />
-        <elseif cond="1==1" />
-        <log label="test2" />
-        <elseif cond="1==1" />
-        <log label="test3" />
-        <else />
-        <log label="test4" />
-        <if cond="1==1">
-          <log label="test1" />
-          <elseif cond="1==1" />
-          <log label="test2" />
-          <elseif cond="1==1" />
-          <log label="test3" />
-          <else />
-          <log label="test4" />
-        </if>
-      </if>
-      <foreach array="[1,2,3]" item="book" index="index">
-        <log expr="'Cart contains book with ISBN '" />
-        <foreach array="[2,2,3]" item="book" index="index">
-          <log expr="'Cart contains book with ISBN '" />
-        </foreach>
-      </foreach>
-      <assign location="loc1">5</assign>
-      <assign location="loc2" expr="56" />
-      <script src="location" />
-      <send event="e" target="t" type="t" id="id" delay="2s" namelist="name list" />
-      <send eventexpr="'dd'" targetexpr="'t-expr'" typeexpr="'t-expr'" idlocation="id" delayexpr="2">
-        <param name="Param1" expr="'expression'" />
-      </send>
-      <send>
-        <content>
-          <key1>
-            <xt:value type="numeric">0.5</xt:value>
-          </key1>
-          <key2 xt:type="numeric">0.5</key2>
-          <xt:entry>
-            <xt:key></xt:key>
-            <xt:value></xt:value>
-          </xt:entry>
-          <xt:value index="1" type="numeric">0.5</xt:value>
-        </content>
+	<state id="State1" initial="State0">
+		<onentry>
+			<raise event="test.event" />
+			<if cond="1==1">
+				<log label="test1" />
+				<elseif cond="1==1" />
+				<log label="test2" />
+				<elseif cond="1==1" />
+				<log label="test3" />
+				<else />
+				<log label="test4" />
+				<if cond="1==1">
+					<log label="test1" />
+					<elseif cond="1==1" />
+					<log label="test2" />
+					<elseif cond="1==1" />
+					<log label="test3" />
+					<else />
+					<log label="test4" />
+				</if>
+			</if>
+			<foreach array="[1,2,3]" item="book" index="index">
+				<log expr="'Cart contains book with ISBN '" />
+				<foreach array="[2,2,3]" item="book" index="index">
+					<log expr="'Cart contains book with ISBN '" />
+				</foreach>
+			</foreach>
+			<assign location="loc1">5</assign>
+			<assign location="loc2" expr="56" />
+			<script src="location" />
+			<send event="e" target="t" type="t" id="id" delay="2s" namelist="name list" />
+			<send eventexpr="'dd'" targetexpr="'t-expr'" typeexpr="'t-expr'" idlocation="id" delayexpr="2">
+				<param name="Param1" expr="'expression'" />
+			</send>
+			<send>
+				<content>
+					<key1>
+						<xt:value type="numeric">0.5</xt:value>
+					</key1>
+					<key2 xt:type="numeric">0.5</key2>
+					<xt:entry>
+						<xt:key></xt:key>
+						<xt:value></xt:value>
+					</xt:entry>
+					<xt:value index="1" type="numeric">0.5</xt:value>
+				</content>
 
 
-      </send>
-      <cancel sendid="sendid" />
-      <cancel sendidexpr="'sendid-expr'" />
+			</send>
+			<cancel sendid="sendid" />
+			<cancel sendidexpr="'sendid-expr'" />
 
-    </onentry>
-    <onexit>
-      <raise event="test.event" />
-      <if cond="1==1">
-        <log label="test1" />
-        <elseif cond="1==1" />
-        <log label="test2" />
-        <elseif cond="1==1" />
-        <log label="test3" />
-        <else />
-        <log label="test4" />
-        <if cond="1==1">
-          <log label="test1" />
-          <elseif cond="1==1" />
-          <log label="test2" />
-          <elseif cond="1==1" />
-          <log label="test3" />
-          <else />
-          <log label="test4" />
-        </if>
-      </if>
-      <foreach array="[1,2,3]" item="book" index="index">
-        <log expr="'Cart contains book with ISBN '" />
-        <foreach array="[2,2,3]" item="book" index="index">
-          <log expr="'Cart contains book with ISBN '" />
-        </foreach>
-      </foreach>
-      <assign location="loc1">5</assign>
-      <assign location="loc2" expr="56" />
-      <script src="location" />
-      <send event="e" target="t" type="t" id="id" delay="2s" namelist="name list" />
-      <send eventexpr="'dd'" targetexpr="'t-expr'" typeexpr="'t-expr'" idlocation="id" delayexpr="2">
-        <param name="Param1" expr="'expression'" />
-      </send>
-      <send>
-        <content>body</content>
-      </send>
-      <cancel sendid="sendid" />
-      <cancel sendidexpr="'sendid-expr'" />
-    </onexit>
-    <transition event="some.event" cond="1==1" target="State2" type="external">
-      <log expr="'Cart contains book with ISBN '" />
-      <raise event="test.event" />
-      <if cond="1==1">
-        <log label="test1" />
-        <elseif cond="1==1" />
-        <log label="test2" />
-        <elseif cond="1==1" />
-        <log label="test3" />
-        <else />
-        <log label="test4" />
-        <if cond="1==1">
-          <log label="test1" />
-          <elseif cond="1==1" />
-          <log label="test2" />
-          <elseif cond="1==1" />
-          <log label="test3" />
-          <else />
-          <log label="test4" />
-        </if>
-      </if>
-      <foreach array="[1,2,3]" item="book" index="index">
-        <log expr="'Cart contains book with ISBN '" />
-        <foreach array="[2,2,3]" item="book" index="index">
-          <log expr="'Cart contains book with ISBN '" />
-        </foreach>
-      </foreach>
-      <assign location="loc1">5</assign>
-      <assign location="loc2" expr="56" />
-      <script src="location" />
-      <send event="e" target="t" type="t" id="id" delay="2s" namelist="name list" />
-      <send eventexpr="'dd'" targetexpr="'t-expr'" typeexpr="'t-expr'" idlocation="id" delayexpr="2">
-        <param name="Param1" expr="'expression'" />
-      </send>
-      <send>
-        <content>body</content>
-      </send>
-      <cancel sendid="sendid" />
-      <cancel sendidexpr="'sendid-expr'" />
-    </transition>
-    <state id="State0">
-      <transition target="Final3" />
-    </state>
-    <parallel>
+		</onentry>
+		<onexit>
+			<raise event="test.event" />
+			<if cond="1==1">
+				<log label="test1" />
+				<elseif cond="1==1" />
+				<log label="test2" />
+				<elseif cond="1==1" />
+				<log label="test3" />
+				<else />
+				<log label="test4" />
+				<if cond="1==1">
+					<log label="test1" />
+					<elseif cond="1==1" />
+					<log label="test2" />
+					<elseif cond="1==1" />
+					<log label="test3" />
+					<else />
+					<log label="test4" />
+				</if>
+			</if>
+			<foreach array="[1,2,3]" item="book" index="index">
+				<log expr="'Cart contains book with ISBN '" />
+				<foreach array="[2,2,3]" item="book" index="index">
+					<log expr="'Cart contains book with ISBN '" />
+				</foreach>
+			</foreach>
+			<assign location="loc1">5</assign>
+			<assign location="loc2" expr="56" />
+			<script src="location" />
+			<send event="e" target="t" type="t" id="id" delay="2s" namelist="name list" />
+			<send eventexpr="'dd'" targetexpr="'t-expr'" typeexpr="'t-expr'" idlocation="id" delayexpr="2">
+				<param name="Param1" expr="'expression'" />
+			</send>
+			<send>
+				<content>body</content>
+			</send>
+			<cancel sendid="sendid" />
+			<cancel sendidexpr="'sendid-expr'" />
+		</onexit>
+		<transition event="some.event" cond="1==1" target="State2" type="external">
+			<log expr="'Cart contains book with ISBN '" />
+			<raise event="test.event" />
+			<if cond="1==1">
+				<log label="test1" />
+				<elseif cond="1==1" />
+				<log label="test2" />
+				<elseif cond="1==1" />
+				<log label="test3" />
+				<else />
+				<log label="test4" />
+				<if cond="1==1">
+					<log label="test1" />
+					<elseif cond="1==1" />
+					<log label="test2" />
+					<elseif cond="1==1" />
+					<log label="test3" />
+					<else />
+					<log label="test4" />
+				</if>
+			</if>
+			<foreach array="[1,2,3]" item="book" index="index">
+				<log expr="'Cart contains book with ISBN '" />
+				<foreach array="[2,2,3]" item="book" index="index">
+					<log expr="'Cart contains book with ISBN '" />
+				</foreach>
+			</foreach>
+			<assign location="loc1">5</assign>
+			<assign location="loc2" expr="56" />
+			<script src="location" />
+			<send event="e" target="t" type="t" id="id" delay="2s" namelist="name list" />
+			<send eventexpr="'dd'" targetexpr="'t-expr'" typeexpr="'t-expr'" idlocation="id" delayexpr="2">
+				<param name="Param1" expr="'expression'" />
+			</send>
+			<send>
+				<content>body</content>
+			</send>
+			<cancel sendid="sendid" />
+			<cancel sendidexpr="'sendid-expr'" />
+		</transition>
+		<state id="State0">
+			<transition target="Final3" />
+		</state>
+		<parallel>
 
-    </parallel>
-    <final>
+		</parallel>
+		<final>
 
-    </final>
-    <history id="History1" type="deep">
-      <transition target="State2" />
-    </history>
-    <datamodel>
-      <data id="src" src="source" />
-      <data id="type" src="source" />
-      <data id="list" src="source" />
-      <data id="name" src="source" />
-      <data id="Data1" src="source" />
-      <data id="Data2" expr="_name" />
-      <data id="Data3">
-        content
-      </data>
-    </datamodel>
-    <invoke type="type" src="src" id="id" namelist="name list" autoforward="true" />
-    <invoke typeexpr="type" srcexpr="src" idlocation="id" autoforward="true">
-      <param name="Param1" expr="'expression'" />
-    </invoke>
-    <invoke type="type" src="src" id="id" namelist="name list" autoforward="false">
-      <content>
-        any content <test />
-      </content>
-      <finalize>
-        <log label="ee" />
-        <if cond="1==1">
-          <log expr="'Cart contains book with ISBN '" />
-          <raise event="test.event" />
-          <if cond="1==1">
-            <log label="test1" />
-            <elseif cond="1==1" />
-            <log label="test2" />
-            <elseif cond="1==1" />
-            <log label="test3" />
-            <else />
-            <log label="test4" />
-            <if cond="1==1">
-              <log label="test1" />
-              <elseif cond="1==1" />
-              <log label="test2" />
-              <elseif cond="1==1" />
-              <log label="test3" />
-              <else />
-              <log label="test4" />
-            </if>
-          </if>
-          <foreach array="[1,2,3]" item="book" index="index">
-            <log expr="'Cart contains book with ISBN '" />
-            <foreach array="[2,2,3]" item="book" index="index">
-              <log expr="'Cart contains book with ISBN '" />
-            </foreach>
-          </foreach>
-          <assign location="loc1">5</assign>
-          <assign location="loc2" expr="56" />
-          <script src="location" />
-          <send event="e" target="t" type="t" id="id" delay="2s" namelist="name list" />
-          <send eventexpr="'dd'" targetexpr="'t-expr'" typeexpr="'t-expr'" idlocation="id" delayexpr="2">
-            <param name="Param1" expr="'expression'" />
-          </send>
-          <send>
-            <content>body</content>
-          </send>
-          <cancel sendid="sendid" />
-          <cancel sendidexpr="'sendid-expr'" />
-          <elseif cond="1==1" />
-          <log label="test2" />
-          <elseif cond="1==1" />
-          <log label="test3" />
-          <else />
-          <log label="test4" />
-          <if cond="1==1">
-            <log label="test1" />
-            <elseif cond="1==1" />
-            <log label="test2" />
-            <elseif cond="1==1" />
-            <log label="test3" />
-            <else />
-            <log label="test4" />
-          </if>
-        </if>
-        <foreach array="[1,2,3]" item="book" index="index">
-          <log expr="'Cart contains book with ISBN '" />
-          <raise event="test.event" />
-          <if cond="1==1">
-            <log label="test1" />
-            <elseif cond="1==1" />
-            <log label="test2" />
-            <elseif cond="1==1" />
-            <log label="test3" />
-            <else />
-            <log label="test4" />
-            <if cond="1==1">
-              <log label="test1" />
-              <elseif cond="1==1" />
-              <log label="test2" />
-              <elseif cond="1==1" />
-              <log label="test3" />
-              <else />
-              <log label="test4" />
-            </if>
-          </if>
-          <foreach array="[1,2,3]" item="book" index="index">
-            <log expr="'Cart contains book with ISBN '" />
-            <foreach array="[2,2,3]" item="book" index="index">
-              <log expr="'Cart contains book with ISBN '" />
-            </foreach>
-          </foreach>
-          <assign location="loc1">5</assign>
-          <assign location="loc2" expr="56" />
-          <script src="location" />
-          <send event="e" target="t" type="t" id="id" delay="2s" namelist="name list" />
-          <send eventexpr="'dd'" targetexpr="'t-expr'" typeexpr="'t-expr'" idlocation="id" delayexpr="2">
-            <param name="Param1" expr="'expression'" />
-          </send>
-          <send>
-            <content>body</content>
-          </send>
-          <cancel sendid="sendid" />
-          <cancel sendidexpr="'sendid-expr'" />
-          <foreach array="[2,2,3]" item="book" index="index">
-            <log expr="'Cart contains book with ISBN '" />
-          </foreach>
-        </foreach>
-        <assign location="loc1">5</assign>
-        <assign location="loc2" expr="56" />
-        <script src="location" />
-        <cancel sendid="sendid" />
-        <cancel sendidexpr="'sendid-expr'" />
-      </finalize>
-    </invoke>
-  </state>
-  <state id="State2">
-    <initial>
-      <transition target="State2" />
-    </initial>
-    <state></state>
-  </state>
-  <parallel id="Parallel1">
-    <onentry>
+		</final>
+		<history id="History1" type="deep">
+			<transition target="State2" />
+		</history>
+		<datamodel>
+			<data id="src" src="source" />
+			<data id="type" src="source" />
+			<data id="list" src="source" />
+			<data id="name" src="source" />
+			<data id="Data1" src="source" />
+			<data id="Data2" expr="_name" />
+			<data id="Data3">
+				content
+			</data>
+		</datamodel>
+		<invoke type="type" src="src" id="id" namelist="name list" autoforward="true" />
+		<invoke typeexpr="type" srcexpr="src" idlocation="id" autoforward="true">
+			<param name="Param1" expr="'expression'" />
+		</invoke>
+		<invoke type="type" src="src" id="id" namelist="name list" autoforward="false">
+			<content>
+				any content <test />
+			</content>
+			<finalize>
+				<log label="ee" />
+				<if cond="1==1">
+					<log expr="'Cart contains book with ISBN '" />
+					<raise event="test.event" />
+					<if cond="1==1">
+						<log label="test1" />
+						<elseif cond="1==1" />
+						<log label="test2" />
+						<elseif cond="1==1" />
+						<log label="test3" />
+						<else />
+						<log label="test4" />
+						<if cond="1==1">
+							<log label="test1" />
+							<elseif cond="1==1" />
+							<log label="test2" />
+							<elseif cond="1==1" />
+							<log label="test3" />
+							<else />
+							<log label="test4" />
+						</if>
+					</if>
+					<foreach array="[1,2,3]" item="book" index="index">
+						<log expr="'Cart contains book with ISBN '" />
+						<foreach array="[2,2,3]" item="book" index="index">
+							<log expr="'Cart contains book with ISBN '" />
+						</foreach>
+					</foreach>
+					<assign location="loc1">5</assign>
+					<assign location="loc2" expr="56" />
+					<script src="location" />
+					<send event="e" target="t" type="t" id="id" delay="2s" namelist="name list" />
+					<send eventexpr="'dd'" targetexpr="'t-expr'" typeexpr="'t-expr'" idlocation="id" delayexpr="2">
+						<param name="Param1" expr="'expression'" />
+					</send>
+					<send>
+						<content>body</content>
+					</send>
+					<cancel sendid="sendid" />
+					<cancel sendidexpr="'sendid-expr'" />
+					<elseif cond="1==1" />
+					<log label="test2" />
+					<elseif cond="1==1" />
+					<log label="test3" />
+					<else />
+					<log label="test4" />
+					<if cond="1==1">
+						<log label="test1" />
+						<elseif cond="1==1" />
+						<log label="test2" />
+						<elseif cond="1==1" />
+						<log label="test3" />
+						<else />
+						<log label="test4" />
+					</if>
+				</if>
+				<foreach array="[1,2,3]" item="book" index="index">
+					<log expr="'Cart contains book with ISBN '" />
+					<raise event="test.event" />
+					<if cond="1==1">
+						<log label="test1" />
+						<elseif cond="1==1" />
+						<log label="test2" />
+						<elseif cond="1==1" />
+						<log label="test3" />
+						<else />
+						<log label="test4" />
+						<if cond="1==1">
+							<log label="test1" />
+							<elseif cond="1==1" />
+							<log label="test2" />
+							<elseif cond="1==1" />
+							<log label="test3" />
+							<else />
+							<log label="test4" />
+						</if>
+					</if>
+					<foreach array="[1,2,3]" item="book" index="index">
+						<log expr="'Cart contains book with ISBN '" />
+						<foreach array="[2,2,3]" item="book" index="index">
+							<log expr="'Cart contains book with ISBN '" />
+						</foreach>
+					</foreach>
+					<assign location="loc1">5</assign>
+					<assign location="loc2" expr="56" />
+					<script src="location" />
+					<send event="e" target="t" type="t" id="id" delay="2s" namelist="name list" />
+					<send eventexpr="'dd'" targetexpr="'t-expr'" typeexpr="'t-expr'" idlocation="id" delayexpr="2">
+						<param name="Param1" expr="'expression'" />
+					</send>
+					<send>
+						<content>body</content>
+					</send>
+					<cancel sendid="sendid" />
+					<cancel sendidexpr="'sendid-expr'" />
+					<foreach array="[2,2,3]" item="book" index="index">
+						<log expr="'Cart contains book with ISBN '" />
+					</foreach>
+				</foreach>
+				<assign location="loc1">5</assign>
+				<assign location="loc2" expr="56" />
+				<script src="location" />
+				<cancel sendid="sendid" />
+				<cancel sendidexpr="'sendid-expr'" />
+			</finalize>
+		</invoke>
+	</state>
+	<state id="State2">
+		<initial>
+			<transition target="State2" />
+		</initial>
+		<state></state>
+	</state>
+	<parallel id="Parallel1">
+		<onentry>
 
-    </onentry>
-    <onexit>
+		</onentry>
+		<onexit>
 
-    </onexit>
-    <transition event="ttt">
+		</onexit>
+		<transition event="ttt">
 
-    </transition>
-    <state>
+		</transition>
+		<state>
 
-    </state>
-    <parallel>
+		</state>
+		<parallel>
 
-    </parallel>
-    <history>
-      <transition event="ttt">
+		</parallel>
+		<history>
+			<transition event="ttt">
 
-      </transition>
-    </history>
-    <datamodel>
+			</transition>
+		</history>
+		<datamodel>
 
-    </datamodel>
-    <invoke type="tmp">
+		</datamodel>
+		<invoke type="tmp">
 
-    </invoke>
-  </parallel>
-  <final id="Final1">
-    <onentry>
+		</invoke>
+	</parallel>
+	<final id="Final1">
+		<onentry>
 
-    </onentry>
-    <onexit>
+		</onentry>
+		<onexit>
 
-    </onexit>
-    <donedata>
-      <content expr="expression" />
-    </donedata>
-  </final>
-  <final id="Final2">
-    <donedata>
-      <param name="Param1" expr="'expression'" />
-      <param name="Param2" location="ss" />
-    </donedata>
-  </final>
-  <final id="Final3">
-    <donedata>
-      <content>
-        1-1
-      </content>
-    </donedata>
-  </final>
-  <datamodel>
+		</onexit>
+		<donedata>
+			<content expr="expression" />
+		</donedata>
+	</final>
+	<final id="Final2">
+		<donedata>
+			<param name="Param1" expr="'expression'" />
+			<param name="Param2" location="ss" />
+		</donedata>
+	</final>
+	<final id="Final3">
+		<donedata>
+			<content>
+				1-1
+			</content>
+		</donedata>
+	</final>
+	<datamodel>
 
-  </datamodel>
-  <script>
-    'SomeScriptContent'
-  </script>
+	</datamodel>
+	<script>
+		'SomeScriptContent'
+	</script>
 </scxml>

@@ -28,7 +28,10 @@ public class HttpIoProcessor() : IoProcessorBase(ioProcessorId: @"http://www.w3.
 
 	public required IInternalEventDispatcher<HttpIoProcessor> InternalEventDispatcher { private get; [SetByIoC] init; }
 
-	/// <summary>A target of this host is delivered inside the process; any other needs <see cref="SecurityPermissions.SendExternalEvents" />.</summary>
+	/// <summary>
+	///     A target of this host is delivered inside the process; any other needs
+	///     <see cref="SecurityPermissions.SendExternalEvents" />.
+	/// </summary>
 	protected override SecurityPermissions GetRequiredPermissions(IOutgoingEvent outgoingEvent) =>
 		outgoingEvent.Target is { } target && HttpController.TryMatchTarget(target, out var serviceId) ? GetInProcessPermissions(serviceId) : SecurityPermissions.SendExternalEvents;
 

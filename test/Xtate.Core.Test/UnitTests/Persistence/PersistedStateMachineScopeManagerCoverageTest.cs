@@ -27,7 +27,6 @@ using Xtate.Persistence.Services;
 using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
-using Xtate.StateMachineHost.Services;
 using Xtate.TaskMonitor;
 
 namespace Xtate.Core.Test.UnitTests.Persistence;

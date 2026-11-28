@@ -30,9 +30,9 @@ public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineA
 
 	private readonly Uri? _location;
 
-	private IReadOnlyList<SessionId>? _lineage;
-
 	private readonly IReadOnlyList<SessionId> _parentLineage = [];
+
+	private IReadOnlyList<SessionId>? _lineage;
 
 	public Uri Location
 	{
@@ -45,12 +45,23 @@ public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineA
 	}
 
 	/// <summary>
-	///     The host data of the machine (<see cref="IStateMachineHostData" />): an object or undefined. Stored as a constant copy.
+	///     The host data of the machine (<see cref="IStateMachineHostData" />): an object or undefined. Stored as a constant
+	///     copy.
 	///     Whoever creates the class sets it; the engine gives an invoked or started machine the host data of its parent.
 	/// </summary>
 	public DataModelValue HostData
 	{
 		init => _hostData = StateMachineHostData.Combine(value, DataModelValue.Undefined);
+	}
+
+	/// <summary>
+	///     The lineage of the machine that invokes this one (<see cref="IStateMachineLineage" />); empty for a root. The
+	///     engine
+	///     sets it for a machine it invokes.
+	/// </summary>
+	public IReadOnlyList<SessionId> ParentLineage
+	{
+		init => _parentLineage = value ?? [];
 	}
 
 #region Interface IStateMachineArguments
@@ -64,15 +75,6 @@ public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineA
 	DataModelValue IStateMachineHostData.HostData => _hostData;
 
 #endregion
-
-	/// <summary>
-	///     The lineage of the machine that invokes this one (<see cref="IStateMachineLineage" />); empty for a root. The engine
-	///     sets it for a machine it invokes.
-	/// </summary>
-	public IReadOnlyList<SessionId> ParentLineage
-	{
-		init => _parentLineage = value ?? [];
-	}
 
 #region Interface IStateMachineLineage
 

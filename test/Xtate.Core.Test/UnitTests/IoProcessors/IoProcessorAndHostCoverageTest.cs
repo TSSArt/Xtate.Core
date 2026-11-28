@@ -145,7 +145,8 @@ public class IoProcessorAndHostCoverageTest
 
 	/// <summary>
 	///     A listener that failed to start (its address taken) is closed by <see cref="HttpListener" /> itself; disposing the
-	///     host must not call <c>Stop</c> on it (that threw <see cref="ObjectDisposedException" />; seen in the Xtx suite, where
+	///     host must not call <c>Stop</c> on it (that threw <see cref="ObjectDisposedException" />; seen in the Xtx suite,
+	///     where
 	///     an application whose free port was taken by a parallel test failed its disposal with it).
 	/// </summary>
 	[TestMethod]

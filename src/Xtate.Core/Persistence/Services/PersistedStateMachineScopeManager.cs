@@ -38,7 +38,10 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 
 	private const int SessionIdKey = 3;
 
-	/// <summary>The permissions (<see cref="SecurityPermissions" />) the state machine was started with: it is resumed with the same.</summary>
+	/// <summary>
+	///     The permissions (<see cref="SecurityPermissions" />) the state machine was started with: it is resumed with
+	///     the same.
+	/// </summary>
 	private const int PermissionsKey = 4;
 
 	private readonly AsyncInit<PersistedStateMachineScopeManager> _asyncInit = new(m => m.Init());
@@ -166,7 +169,7 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 			if (operation is Add)
 			{
 				// A record without permissions is not expected; its state machine gets none rather than more than it had.
-				entries.Add(sessionId, recordBucket.TryGet(PermissionsKey, out int permissions) ? (SecurityPermissions) permissions : SecurityPermissions.None);
+				entries.Add(sessionId, recordBucket.TryGet(PermissionsKey, out int permissions) ? (SecurityPermissions)permissions : SecurityPermissions.None);
 			}
 
 			if (operation is Remove)
@@ -214,7 +217,7 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 		var bucket = _bucket.Nested(_record++);
 		bucket.Add(Operation, Add);
 		bucket.AddId(SessionIdKey, sessionId);
-		bucket.Add(PermissionsKey, (int) permissions);
+		bucket.Add(PermissionsKey, (int)permissions);
 	}
 
 	private async ValueTask Register(SessionId sessionId, SecurityPermissions permissions)

@@ -27,6 +27,9 @@ namespace Xtate.Interpreter;
 /// </summary>
 public interface IStateMachineHostData
 {
-	/// <summary>An object (a constant <see cref="DataModelList" />) or <see cref="DataModelValue.Undefined" /> when there is none.</summary>
+	/// <summary>
+	///     An object (a constant <see cref="DataModelList" />) or <see cref="DataModelValue.Undefined" /> when there is
+	///     none.
+	/// </summary>
 	DataModelValue HostData { get; }
 }

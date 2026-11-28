@@ -1,17 +1,17 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -60,8 +60,8 @@ public class DataModelReassignRestoreTest
 		using (restoredTracker)
 		using (restoredController)
 		{
-			Assert.AreEqual(expected: 2, restored["a"].AsList()["k"].AsNumber(), "a has the second object");
-			Assert.AreEqual(expected: 1, restored["b"].AsList()["k"].AsNumber(), "b still has the first one");
+			Assert.AreEqual(expected: 2, restored["a"].AsList()["k"].AsNumber(), message: "a has the second object");
+			Assert.AreEqual(expected: 1, restored["b"].AsList()["k"].AsNumber(), message: "b still has the first one");
 			Assert.AreNotSame(restored["a"].AsList(), restored["b"].AsList());
 		}
 
@@ -100,7 +100,7 @@ public class DataModelReassignRestoreTest
 			Assert.AreEqual(expected: 2, restored["a"].AsList()["k"].AsNumber());
 			Assert.AreEqual(expected: 2, restored["e"].AsList()["k"].AsNumber());
 			Assert.AreEqual(expected: 1, restored["d"].AsList()["k"].AsNumber());
-			Assert.AreSame(restored["a"].AsList(), restored["e"].AsList(), "one object, two references");
+			Assert.AreSame(restored["a"].AsList(), restored["e"].AsList(), message: "one object, two references");
 		}
 
 		controller.Dispose();
@@ -108,8 +108,10 @@ public class DataModelReassignRestoreTest
 	}
 
 	/// <summary>
-	///     An empty list that is marked as a JSON array (or object) keeps the mark after a restore: <c>[]</c> stays <c>[]</c>. It
-	///     did not: a list got its persisted record only when it had entries, so the mark of an empty list was lost and it came
+	///     An empty list that is marked as a JSON array (or object) keeps the mark after a restore: <c>[]</c> stays <c>[]</c>.
+	///     It
+	///     did not: a list got its persisted record only when it had entries, so the mark of an empty list was lost and it
+	///     came
 	///     back as <c>{}</c> (a resumed harness sent <c>{}</c> where an array of messages was expected).
 	/// </summary>
 	[TestMethod]

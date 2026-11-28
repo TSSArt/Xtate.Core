@@ -18,6 +18,7 @@
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using System.Threading;
 using Xtate.Class;
 using Xtate.DataModel;
@@ -29,7 +30,6 @@ using Xtate.IoProcessors.Http;
 using Xtate.IoProcessors.Http.DependencyInjection;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
-using Xtate.Persistence.Services;
 using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
@@ -38,51 +38,59 @@ using Xtate.StateMachineHost.DependencyInjection;
 namespace Xtate.Core.Test.DevTests;
 
 /// <summary>
-///     The permissions <see cref="SecurityPermissions.LoadExternalResources" /> and <see cref="SecurityPermissions.SendExternalEvents" />:
-///     a machine started with <see cref="SecurityContext.Standard" /> or <see cref="SecurityContext.FullAccess" /> has them; one
-///     started with <see cref="SecurityContext.Restricted" /> has neither, and what it invokes has neither, also after a resume.
+///     The permissions <see cref="SecurityPermissions.LoadExternalResources" /> and
+///     <see cref="SecurityPermissions.SendExternalEvents" />:
+///     a machine started with <see cref="SecurityContext.Standard" /> or <see cref="SecurityContext.FullAccess" /> has
+///     them; one
+///     started with <see cref="SecurityContext.Restricted" /> has neither, and what it invokes has neither, also after a
+///     resume.
 ///     A refusal reaches the machine as an error event.
 /// </summary>
 [TestClass]
 public class SecurityPermissionsTest
 {
-	/// <summary>Tries to load a document from a file and from the web, then to send an event through the HTTP processor; logs what happened.</summary>
-	private static string Probe(string file, string url, string go = "") => $$"""
-		<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="{{(go.Length > 0 ? "waiting" : "file")}}">
-		  <state id="waiting"><transition event="{{(go.Length > 0 ? go : "never")}}" target="file" /></state>
-		  <state id="file">
-		    <invoke type="scxml" src="{{file}}" />
-		    <transition event="done.invoke" target="web"><log label="file:read" /></transition>
-		    <transition event="error" target="web"><log label="file:refused" /></transition>
-		  </state>
-		  <state id="web">
-		    <invoke type="scxml" src="{{url}}.scxml" />
-		    <transition event="done.invoke" target="net"><log label="web:read" /></transition>
-		    <transition event="error" target="net"><log label="web:refused" /></transition>
-		  </state>
-		  <state id="net">
-		    <onentry>
-		      <send event="probe" type="http://www.w3.org/TR/scxml/#BasicHTTPEventProcessor" target="{{url}}" />
-		      <raise event="sent" />
-		    </onentry>
-		    <transition event="sent" target="fin"><log label="net:sent" /></transition>
-		    <transition event="error.communication" target="fin"><log label="net:refused" /></transition>
-		    <transition event="error" target="fin"><log label="net:error" /></transition>
-		  </state>
-		  <final id="fin"><onentry><log label="fin" /></onentry></final>
-		</scxml>
-		""";
+	/// <summary>
+	///     Tries to load a document from a file and from the web, then to send an event through the HTTP processor; logs
+	///     what happened.
+	/// </summary>
+	private static string Probe(string file, string url, string go = "") =>
+		$$"""
+		  <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="{{(go.Length > 0 ? "waiting" : "file")}}">
+		    <state id="waiting"><transition event="{{(go.Length > 0 ? go : "never")}}" target="file" /></state>
+		    <state id="file">
+		      <invoke type="scxml" src="{{file}}" />
+		      <transition event="done.invoke" target="web"><log label="file:read" /></transition>
+		      <transition event="error" target="web"><log label="file:refused" /></transition>
+		    </state>
+		    <state id="web">
+		      <invoke type="scxml" src="{{url}}.scxml" />
+		      <transition event="done.invoke" target="net"><log label="web:read" /></transition>
+		      <transition event="error" target="net"><log label="web:refused" /></transition>
+		    </state>
+		    <state id="net">
+		      <onentry>
+		        <send event="probe" type="http://www.w3.org/TR/scxml/#BasicHTTPEventProcessor" target="{{url}}" />
+		        <raise event="sent" />
+		      </onentry>
+		      <transition event="sent" target="fin"><log label="net:sent" /></transition>
+		      <transition event="error.communication" target="fin"><log label="net:refused" /></transition>
+		      <transition event="error" target="fin"><log label="net:error" /></transition>
+		    </state>
+		    <final id="fin"><onentry><log label="fin" /></onentry></final>
+		  </scxml>
+		  """;
 
 	/// <summary>A machine that invokes <paramref name="child" /> (inline) and ends when it ends.</summary>
-	private static string Parent(string child, string type = "scxml") => $$"""
-		<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="p">
-		  <state id="p">
-		    <invoke type="{{type}}"><content>{{child}}</content></invoke>
-		    <transition event="done.invoke" target="end" />
-		  </state>
-		  <final id="end" />
-		</scxml>
-		""";
+	private static string Parent(string child, string type = "scxml") =>
+		$$"""
+		  <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="p">
+		    <state id="p">
+		      <invoke type="{{type}}"><content>{{child}}</content></invoke>
+		      <transition event="done.invoke" target="end" />
+		    </state>
+		    <final id="end" />
+		  </scxml>
+		  """;
 
 	private static int FreePort()
 	{
@@ -98,7 +106,7 @@ public class SecurityPermissionsTest
 	{
 		var path = Path.Combine(Path.GetTempPath(), "xtate-permissions-" + Guid.NewGuid().ToString("N") + ".scxml");
 
-		File.WriteAllText(path, """<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="f"><final id="f" /></scxml>""");
+		File.WriteAllText(path, contents: """<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="f"><final id="f" /></scxml>""");
 
 		return new Uri(path).AbsoluteUri;
 	}
@@ -124,7 +132,7 @@ public class SecurityPermissionsTest
 
 		await scopeManager.Execute(new ScxmlStringStateMachine(machine(ChildFile(), endpoint.Url)), securityContext);
 
-		await labels.WaitFor("fin", count: 1);
+		await labels.WaitFor(label: "fin", count: 1);
 
 		return (labels, endpoint.Requests);
 	}
@@ -134,14 +142,15 @@ public class SecurityPermissionsTest
 		var ownPort = FreePort();
 
 		return Container.Create<StateMachineProcessorModule, HttpIoProcessorModule>(services =>
-																										  {
-																											  services.AddConstant<ILogController>(labels);
-																											  services.Configure<HttpIoProcessorOptions>(options =>
-																																						 {
-																																							 options.ListenUrl = $"http://localhost:{ownPort}/";
-																																							 options.PublicBaseUrl = $"http://localhost:{ownPort}/";
-																																						 });
-																										  });	}
+																					{
+																						services.AddConstant<ILogController>(labels);
+																						services.Configure<HttpIoProcessorOptions>(options =>
+																																   {
+																																	   options.ListenUrl = $"http://localhost:{ownPort}/";
+																																	   options.PublicBaseUrl = $"http://localhost:{ownPort}/";
+																																   });
+																					});
+	}
 
 	[TestMethod]
 	[DataRow(nameof(SecurityContext.Standard))]
@@ -153,7 +162,7 @@ public class SecurityPermissionsTest
 		Assert.AreEqual(expected: 1, labels.Count("file:read"), labels.ToString());
 		Assert.AreEqual(expected: 1, labels.Count("web:read"), labels.ToString());
 		Assert.AreEqual(expected: 1, labels.Count("net:sent"), labels.ToString());
-		Assert.AreEqual(expected: 2, requests, "the load and the event");
+		Assert.AreEqual(expected: 2, requests, message: "the load and the event");
 	}
 
 	[TestMethod]
@@ -184,7 +193,8 @@ public class SecurityPermissionsTest
 	}
 
 	/// <summary>
-	///     A machine invokes a document it trusts less than itself with the type <c>scxml.restricted</c>: the invoked machine is
+	///     A machine invokes a document it trusts less than itself with the type <c>scxml.restricted</c>: the invoked machine
+	///     is
 	///     restricted although the invoking one is not. With <c>scxml</c> it has what the invoking one has.
 	/// </summary>
 	[TestMethod]
@@ -319,7 +329,11 @@ public class SecurityPermissionsTest
 
 		public int Requests => Volatile.Read(ref _requests);
 
+	#region Interface IDisposable
+
 		public void Dispose() => _listener.Close();
+
+	#endregion
 
 		private async Task Serve()
 		{
@@ -333,10 +347,10 @@ public class SecurityPermissionsTest
 
 					if (context.Request.HttpMethod == "GET")
 					{
-						var bytes = System.Text.Encoding.UTF8.GetBytes("""<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="f"><final id="f" /></scxml>""");
+						var bytes = Encoding.UTF8.GetBytes("""<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="f"><final id="f" /></scxml>""");
 
 						context.Response.ContentType = "application/scxml+xml";
-						await context.Response.OutputStream.WriteAsync(bytes, 0, bytes.Length);
+						await context.Response.OutputStream.WriteAsync(bytes, offset: 0, bytes.Length);
 					}
 
 					context.Response.Close();
@@ -381,7 +395,7 @@ public class SecurityPermissionsTest
 		{
 			lock (_labels)
 			{
-				return string.Join(", ", _labels);
+				return string.Join(separator: ", ", _labels);
 			}
 		}
 

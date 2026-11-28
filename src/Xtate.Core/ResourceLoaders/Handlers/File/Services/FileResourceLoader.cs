@@ -39,7 +39,10 @@ public class FileResourceLoader : IResourceLoader
 
 #region Interface IResourceLoader
 
-	/// <exception cref="StateMachineSecurityException">The state machine has no <see cref="SecurityPermissions.LoadExternalResources" />.</exception>
+	/// <exception cref="StateMachineSecurityException">
+	///     The state machine has no
+	///     <see cref="SecurityPermissions.LoadExternalResources" />.
+	/// </exception>
 	public virtual async ValueTask<Resource> Request(Uri uri, NameValueCollection? headers)
 	{
 		SecurityContext.Demand(SecurityPermissions.LoadExternalResources);

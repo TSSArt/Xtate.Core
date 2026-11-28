@@ -31,7 +31,10 @@ public class ResumedStateMachineGetter
 
 	private readonly IStateMachineLocation _stateMachineLocation;
 
-	public ResumedStateMachineGetter(IStateMachineSessionId sessionId, IStorage storage, Func<ReadOnlyMemory<byte>, InMemoryStorage> storageFactory, ResumedStateMachineHostData hostData)
+	public ResumedStateMachineGetter(IStateMachineSessionId sessionId,
+									 IStorage storage,
+									 Func<ReadOnlyMemory<byte>, InMemoryStorage> storageFactory,
+									 ResumedStateMachineHostData hostData)
 	{
 		try
 		{

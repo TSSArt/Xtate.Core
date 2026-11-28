@@ -123,7 +123,8 @@ public class HttpMimeTypeHandlerCoverageTest
 	///     Defect: <see cref="HttpClientXmlHandler.TryParseResponseAsync" /> reads an XML response with
 	///     <c>DataModelConverter.FromJsonAsync</c>, so an <c>application/xml</c> or <c>text/xml</c> response of an
 	///     <c>&lt;invoke type="http"&gt;</c> ends in <c>error.invoke</c>. The handler must read back the XML it writes itself,
-	///     the way the HTTP event processor reads <c>text/xml</c> (<c>DataModelConverter.FromXmlAsync</c>). When this is fixed,
+	///     the way the HTTP event processor reads <c>text/xml</c> (<c>DataModelConverter.FromXmlAsync</c>). When this is
+	///     fixed,
 	///     the end of <see cref="XmlHandlerRecognizesStandardAndStructuredXmlMediaTypes" />, which sends JSON as
 	///     <c>application/xml</c>, has to send XML instead.
 	/// </summary>

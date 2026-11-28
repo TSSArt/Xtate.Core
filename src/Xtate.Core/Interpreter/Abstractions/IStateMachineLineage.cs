@@ -21,7 +21,8 @@ namespace Xtate.Interpreter;
 
 /// <summary>
 ///     The session ids of a state machine and of the machines above it: the machine itself first, then the machine that
-///     invoked it, and so on up to the root. A machine started by the host or by <c>&lt;start&gt;</c> is a root. The engine
+///     invoked it, and so on up to the root. A machine started by the host or by <c>&lt;start&gt;</c> is a root. The
+///     engine
 ///     builds it when it creates the machine and again when it resumes it; the services that work for the machine read it
 ///     from its scope, so a machine cannot claim another place in the tree.
 /// </summary>
