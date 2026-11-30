@@ -280,6 +280,39 @@ public class DataModelConverterCoverageTest
 	}
 
 	[TestMethod]
+	[DataRow("<a><b><c>1</c></b><d>2</d></a>", "{\"a\":{\"b\":{\"c\":\"1\"},\"d\":\"2\"}}", DisplayName = "element after a nested element")]
+	[DataRow("<a><b><c><x>1</x></c></b><d>2</d></a>", "{\"a\":{\"b\":{\"c\":{\"x\":\"1\"}},\"d\":\"2\"}}", DisplayName = "element after a deeper nested element")]
+	[DataRow("<a><b><c/></b><d>2</d></a>", "{\"a\":{\"b\":{\"c\":\"\"},\"d\":\"2\"}}", DisplayName = "element after a nested empty element")]
+	[DataRow("<a><b></b><d>2</d></a>", "{\"a\":{\"b\":null,\"d\":\"2\"}}", DisplayName = "element after an element without content")]
+	[DataRow("<a>\n <b>\n  <c>1</c>\n </b>\n <d>2</d>\n</a>", "{\"a\":{\"b\":{\"c\":\"1\"},\"d\":\"2\"}}", DisplayName = "indented")]
+	[DataRow("<a><![CDATA[x&y]]></a>", "{\"a\":\"x\\u0026y\"}", DisplayName = "CDATA section")]
+	[DataRow("<a>x<![CDATA[y]]><!-- c -->z</a>", "{\"a\":\"xyz\"}", DisplayName = "text in several nodes")]
+	[DataRow("<a><b>1</b></a><c>2</c>", "{\"a\":{\"b\":\"1\"},\"c\":\"2\"}", DisplayName = "fragment")]
+	public async Task XmlParserKeepsEveryNode(string xml, string json)
+	{
+		Assert.AreEqual(json, DataModelConverter.ToJson(DataModelConverter.FromXml(xml)));
+
+		using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+		Assert.AreEqual(json, DataModelConverter.ToJson(await DataModelConverter.FromXmlAsync(stream)));
+	}
+
+	[TestMethod]
+	public async Task XmlParserKeepsTheOrderOfMixedContent()
+	{
+		const string xml = "<a>x<b>1</b>y<c>2</c>z</a>";
+		string[] expected = [":x", "b:1", ":y", "c:2", ":z"];
+
+		CollectionAssert.AreEqual(expected, Items(DataModelConverter.FromXml(xml)));
+
+		using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+		CollectionAssert.AreEqual(expected, Items(await DataModelConverter.FromXmlAsync(stream)));
+
+		return;
+
+		static string[] Items(DataModelValue value) => value.AsList()["a"].AsList().KeyValues.Select(static pair => pair.Key + ":" + pair.Value.AsString()).ToArray();
+	}
+
+	[TestMethod]
 	public async Task XmlParserReadsExplicitTypesMetadataEmptyElementsAndAsyncContent()
 	{
 		const string xml =

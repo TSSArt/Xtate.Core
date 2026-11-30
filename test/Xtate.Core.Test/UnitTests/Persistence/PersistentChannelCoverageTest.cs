@@ -291,7 +291,6 @@ public class PersistentChannelCoverageTest
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
 		var read = channel.Reader.ReadAsync(timeout.Token).AsTask();
-		await Task.Delay(millisecondsDelay: 50, timeout.Token);
 		await channel.Writer.WriteAsync(item: "direct", timeout.Token);
 
 		Assert.AreEqual(expected: "direct", await read);
@@ -322,7 +321,6 @@ public class PersistentChannelCoverageTest
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
 		var waiting = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
-		await Task.Delay(millisecondsDelay: 50, timeout.Token);
 		Assert.IsFalse(waiting.IsCompleted);
 
 		Assert.IsTrue(channel.Writer.TryComplete());
@@ -340,7 +338,6 @@ public class PersistentChannelCoverageTest
 		var failure = new InvalidOperationException("faulted");
 
 		var waiting = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
-		await Task.Delay(millisecondsDelay: 50, timeout.Token);
 
 		Assert.IsTrue(channel.Writer.TryComplete(failure));
 
@@ -504,7 +501,6 @@ public class PersistentChannelCoverageTest
 			await storage.CheckpointEntered.Task.WaitAsync(timeout.Token);
 			_ = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
 			_ = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
-			await Task.Delay(millisecondsDelay: 50, timeout.Token);
 			directWrite = channel.Writer.WriteAsync(item: "direct", timeout.Token).AsTask();
 		}
 		finally

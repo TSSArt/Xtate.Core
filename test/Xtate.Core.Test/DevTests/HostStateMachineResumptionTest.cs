@@ -17,6 +17,7 @@
 
 using System.Threading;
 using Xtate.Class;
+using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
@@ -43,7 +44,9 @@ public class HostStateMachineResumptionTest
 		var sessionId = SessionId.FromString("host-invoke-resumption-session");
 		var stateMachinePartition = "sm-" + sessionId;
 
-		await using (var firstContainer = CreateContainer(storageProvider, persistenceOptions))
+		var labels = new Labels();
+
+		await using (var firstContainer = CreateContainer(storageProvider, persistenceOptions, labels))
 		{
 			var scopeManager = await firstContainer.GetRequiredService<IStateMachineScopeManager>();
 			var stateMachine = new ScxmlStringStateMachine(
@@ -54,6 +57,7 @@ public class HostStateMachineResumptionTest
 								         <content>
 								           <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
 								             <state id="child-waiting">
+								               <onentry><log label="child-waiting"/></onentry>
 								               <transition event="complete" target="child-final"/>
 								             </state>
 								             <final id="child-final"/>
@@ -73,17 +77,10 @@ public class HostStateMachineResumptionTest
 							   };
 			var result = await scopeManager.Start(stateMachine, SecurityContext.Standard);
 
-			await Task.Delay(millisecondsDelay: 500);
+			await labels.WaitFor(label: "child-waiting", count: 1);
 
-			await using (var activeInvokeStorage = await storageProvider.GetTransactionalStorage(stateMachinePartition, key: "inv"))
-			{
-				var activeInvokeBucket = new Bucket(activeInvokeStorage);
-				var hasPrematureRemoval = activeInvokeBucket.Nested(1).TryGet(key: 0, out int prematureOperation);
-				Assert.IsFalse(hasPrematureRemoval, $"Invoke completed before suspension with operation: {prematureOperation}");
-			}
-
-			var suspendEventDispatcher = await firstContainer.GetRequiredService<SuspendEventDispatcher>();
-			suspendEventDispatcher.Suspend(setSuspendRequestedFlag: true);
+			var persistedHost = await firstContainer.GetRequiredService<IPersistedStateMachineHost>();
+			await persistedHost.Suspend();
 
 			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
 		}
@@ -117,17 +114,9 @@ public class HostStateMachineResumptionTest
 				new IncomingEvent(new EventEntity("go")) { Type = EventType.External },
 				CancellationToken.None);
 
-			var timeout = DateTime.UtcNow.AddSeconds(10);
-
-			while (storageProvider.ContainsPartition(stateMachinePartition) && DateTime.UtcNow < timeout)
-			{
-				await Task.Delay(millisecondsDelay: 10);
-			}
+			await storageProvider.WaitForRemoval(stateMachinePartition);
 
 			var invokedPartition = "sm-" + SessionId.FromString(persistedInvoke.InvokeId.UniqueId.Value);
-			Assert.IsFalse(
-				storageProvider.ContainsPartition(stateMachinePartition),
-				$"Parent remained persisted; invoked partition present: {storageProvider.ContainsPartition(invokedPartition)}.");
 			Assert.IsFalse(storageProvider.ContainsPartition(invokedPartition));
 			await host.Stop();
 		}
@@ -142,7 +131,9 @@ public class HostStateMachineResumptionTest
 		var sessionId = SessionId.FromString("host-scheduled-event-session");
 		var stateMachinePartition = "sm-" + sessionId;
 
-		await using (var firstContainer = CreateContainer(storageProvider, persistenceOptions))
+		var labels = new Labels();
+
+		await using (var firstContainer = CreateContainer(storageProvider, persistenceOptions, labels))
 		{
 			var host = await firstContainer.GetRequiredService<IStateMachineHost>();
 			await host.Start();
@@ -152,7 +143,7 @@ public class HostStateMachineResumptionTest
 								   """
 								   <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
 								     <state id="waiting">
-								       <onentry><send event="wake" delay="1s"/></onentry>
+								       <onentry><send event="wake" delay="1s"/><log label="scheduled"/></onentry>
 								       <transition event="wake" target="fin"/>
 								     </state>
 								     <final id="fin"/>
@@ -163,7 +154,7 @@ public class HostStateMachineResumptionTest
 							   };
 			var result = await scopeManager.Start(stateMachine, SecurityContext.Standard);
 
-			await Task.Delay(millisecondsDelay: 100);
+			await labels.WaitFor(label: "scheduled", count: 1);
 
 			var suspendEventDispatcher = await firstContainer.GetRequiredService<SuspendEventDispatcher>();
 			suspendEventDispatcher.Suspend(setSuspendRequestedFlag: true);
@@ -172,6 +163,7 @@ public class HostStateMachineResumptionTest
 			await host.Stop();
 		}
 
+		// The time itself: the event becomes overdue while nothing runs.
 		await Task.Delay(TimeSpan.FromSeconds(1));
 
 		await using (var secondContainer = CreateContainer(storageProvider, persistenceOptions))
@@ -179,14 +171,7 @@ public class HostStateMachineResumptionTest
 			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
 			await host.Start();
 
-			var timeout = DateTime.UtcNow.AddSeconds(15);
-
-			while (storageProvider.ContainsPartition(stateMachinePartition) && DateTime.UtcNow < timeout)
-			{
-				await Task.Delay(millisecondsDelay: 10);
-			}
-
-			Assert.IsFalse(storageProvider.ContainsPartition(stateMachinePartition));
+			await storageProvider.WaitForRemoval(stateMachinePartition);
 			await host.Stop();
 		}
 	}
@@ -248,22 +233,20 @@ public class HostStateMachineResumptionTest
 				new IncomingEvent(new EventEntity("complete")) { Type = EventType.External },
 				CancellationToken.None);
 
-			var timeout = DateTime.UtcNow.AddSeconds(10);
-
-			while (storageProvider.ContainsPartition(stateMachinePartition) && DateTime.UtcNow < timeout)
-			{
-				await Task.Delay(millisecondsDelay: 10);
-			}
-
-			Assert.IsFalse(storageProvider.ContainsPartition(stateMachinePartition));
+			await storageProvider.WaitForRemoval(stateMachinePartition);
 			await host.Stop();
 		}
 	}
 
-	private static Container CreateContainer(IStorageProvider storageProvider, IPersistenceOptions persistenceOptions) =>
+	private static Container CreateContainer(IStorageProvider storageProvider, IPersistenceOptions persistenceOptions, Labels? labels = null) =>
 		Container.Create<StateMachineProcessorModule, PersistenceModule>(services =>
 																		 {
 																			 services.AddConstant(storageProvider);
 																			 services.AddConstant(persistenceOptions);
+
+																			 if (labels is not null)
+																			 {
+																				 services.AddConstant<ILogController>(labels);
+																			 }
 																		 });
 }

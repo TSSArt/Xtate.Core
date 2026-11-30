@@ -27,6 +27,8 @@ public class StateMachinePersistenceTest
 	[ExcludeFromCodeCoverage]
 	public class TestStorage : IStorageProvider
 	{
+		private readonly Signal _removed = new();
+
 		private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, MemoryStream>> _storage = new();
 
 	#region Interface IStorageProvider
@@ -67,6 +69,7 @@ public class StateMachinePersistenceTest
 		public ValueTask RemoveAllTransactionalStorage(string? partition)
 		{
 			_storage.TryRemove(partition ?? "", out _);
+			_removed.Raise();
 
 			return default;
 		}
@@ -74,5 +77,7 @@ public class StateMachinePersistenceTest
 	#endregion
 
 		public bool ContainsPartition(string? partition) => _storage.ContainsKey(partition ?? "");
+
+		public Task WaitForRemoval(string partition) => _removed.WaitFor(() => !ContainsPartition(partition), () => $"the removal of {partition}");
 	}
 }

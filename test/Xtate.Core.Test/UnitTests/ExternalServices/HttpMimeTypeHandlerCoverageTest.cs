@@ -113,28 +113,21 @@ public class HttpMimeTypeHandlerCoverageTest
 
 		using var wrongResponse = CreateHttpResponse(contentType: "text/plain", content: "{}");
 		Assert.IsNull(await handler.TryParseResponseAsync(wrongResponse, EmptyParameters, CancellationToken.None));
-		using var response = CreateHttpResponse(contentType: "application/xml", content: "{\"name\":\"parsed\"}");
+		using var response = CreateHttpResponse(contentType: "application/xml", content: "<name>parsed</name>");
 		var parsed = await handler.TryParseResponseAsync(response, EmptyParameters, CancellationToken.None);
 		Assert.IsTrue(parsed.HasValue);
 		Assert.AreEqual(expected: "parsed", parsed!.Value.AsList()["name"].AsString());
 	}
 
 	/// <summary>
-	///     Defect: <see cref="HttpClientXmlHandler.TryParseResponseAsync" /> reads an XML response with
-	///     <c>DataModelConverter.FromJsonAsync</c>, so an <c>application/xml</c> or <c>text/xml</c> response of an
-	///     <c>&lt;invoke type="http"&gt;</c> ends in <c>error.invoke</c>. The handler must read back the XML it writes itself,
-	///     the way the HTTP event processor reads <c>text/xml</c> (<c>DataModelConverter.FromXmlAsync</c>). When this is
-	///     fixed,
-	///     the end of <see cref="XmlHandlerRecognizesStandardAndStructuredXmlMediaTypes" />, which sends JSON as
-	///     <c>application/xml</c>, has to send XML instead.
+	///     The handler reads back the XML it writes itself, the way the HTTP event processor reads <c>text/xml</c>.
 	/// </summary>
 	[TestMethod]
-	[Ignore("Defect: the XML handler parses an XML response as JSON. Remove when HttpClientXmlHandler reads XML.")]
 	public async Task XmlHandlerParsesTheXmlItWrites()
 	{
 		var handler = new HttpClientXmlHandler();
 		using var request = CreateHttpRequest();
-		var value = new DataModelList { ["name"] = "value" };
+		var value = new DataModelList { ["nested"] = new DataModelList { ["inner"] = "1" }, ["name"] = "value" };
 
 		using var content = handler.TryCreateHttpContent(request, new ContentType("application/xml"), EmptyParameters, value);
 		Assert.IsNotNull(content);
@@ -146,8 +139,7 @@ public class HttpMimeTypeHandlerCoverageTest
 			var parsed = await handler.TryParseResponseAsync(response, EmptyParameters, CancellationToken.None);
 
 			Assert.IsTrue(parsed.HasValue, mediaType);
-			Assert.AreEqual(DataModelConverter.ToJson(DataModelConverter.FromXml(xml)), DataModelConverter.ToJson(parsed!.Value), mediaType);
-			Assert.AreEqual(expected: "value", parsed.Value.AsList()["name"].AsString(), mediaType);
+			Assert.AreEqual(expected: "{\"nested\":{\"inner\":\"1\"},\"name\":\"value\"}", DataModelConverter.ToJson(parsed!.Value), mediaType);
 		}
 	}
 

@@ -75,7 +75,7 @@ public class HttpClientXmlHandler : HttpClientMimeTypeHandler
 
 		await using (stream.ConfigureAwait(false))
 		{
-			return await DataModelConverter.FromJsonAsync(stream, token).ConfigureAwait(false);
+			return await DataModelConverter.FromXmlAsync(stream, token).ConfigureAwait(false);
 		}
 	}
 }

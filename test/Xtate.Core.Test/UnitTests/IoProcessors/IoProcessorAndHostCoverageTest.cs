@@ -19,7 +19,6 @@
 
 using System.Net;
 using System.Net.Http;
-using System.Net.Sockets;
 using System.Threading;
 using Xtate.DataModel;
 using Xtate.DataTypes;
@@ -116,11 +115,7 @@ public class IoProcessorAndHostCoverageTest
 	[TestMethod]
 	public async Task HttpHostProcessesARequestAndStopsItsListenerAfterShutdown()
 	{
-		var reservation = new TcpListener(IPAddress.Loopback, port: 0);
-		reservation.Start();
-		var port = ((IPEndPoint)reservation.LocalEndpoint).Port;
-		reservation.Stop();
-		var address = $"http://localhost:{port}/";
+		var address = $"http://localhost:{TestPort.Next()}/";
 		var options = new HttpIoProcessorOptions { ListenUrl = address, PublicBaseUrl = address };
 		var optionSource = Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options);
 		var dispatcher = new Mock<IExternalEventDispatcher<HttpIoProcessor>>();
@@ -152,11 +147,7 @@ public class IoProcessorAndHostCoverageTest
 	[TestMethod]
 	public void HttpIoProcessorHost_ListenerThatFailedToStart_IsDisposedWithoutError()
 	{
-		var reservation = new TcpListener(IPAddress.Loopback, port: 0);
-		reservation.Start();
-		var port = ((IPEndPoint)reservation.LocalEndpoint).Port;
-		reservation.Stop();
-		var address = $"http://localhost:{port}/";
+		var address = $"http://localhost:{TestPort.Next()}/";
 
 		using var taken = new HttpListener();
 		taken.Prefixes.Add(address);

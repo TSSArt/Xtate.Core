@@ -28,7 +28,7 @@ namespace Xtate.StateMachineHost.Services;
 [InstantiatedByIoC]
 public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, IAsyncDisposable
 {
-	private ConcurrentDictionary<SessionId, (IServiceScope Scope, Task<DataModelValue> Result)>? _scopes = new();
+	private ConcurrentDictionary<SessionId, (IServiceScope Scope, Task<IStateMachineController?> Controller, Task<DataModelValue> Result)>? _scopes = new();
 
 	public required IServiceScopeFactory ServiceScopeFactory { private get; [SetByIoC] init; }
 
@@ -75,13 +75,10 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 	{
 		if (_scopes?.TryGetValue(sessionId, out var entry) == true)
 		{
-			try
+			if (await entry.Controller.ConfigureAwait(false) is { } controller)
 			{
-				var machineController = await entry.Scope.ServiceProvider.GetRequiredService<IStateMachineController>().ConfigureAwait(false);
-
-				await machineController.Destroy().ConfigureAwait(false);
+				await controller.Destroy().ConfigureAwait(false);
 			}
-			catch (ObjectDisposedException) { }
 
 			try
 			{
@@ -116,35 +113,38 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		Infra.Requires(stateMachineClass);
 		Infra.Requires(securityContext);
 
-		var resultTcs = new TaskCompletionSource<DataModelValue>();
-		var serviceProvider = CreateServiceScope(stateMachineClass, securityContext, resultTcs.Task).ServiceProvider;
+		var controllerTcs = new TaskCompletionSource<IStateMachineController?>(TaskCreationOptions.RunContinuationsAsynchronously);
+		var resultTcs = new TaskCompletionSource<DataModelValue>(TaskCreationOptions.RunContinuationsAsynchronously);
+		var serviceProvider = CreateServiceScope(stateMachineClass, securityContext, controllerTcs.Task, resultTcs.Task).ServiceProvider;
 
-		IStateMachineController? controller = null;
-		Exception? exception = null;
+		IStateMachineController controller;
 
 		try
 		{
 			controller = await Start(serviceProvider, stateMachineClass).ConfigureAwait(false);
-
-			return new StateMachineResult(resultTcs.Task);
 		}
 		catch (Exception ex)
 		{
-			exception = ex;
+			controllerTcs.SetResult(null);
+
+			try
+			{
+				await Cleanup(stateMachineClass, ex).ConfigureAwait(false);
+			}
+			finally
+			{
+				// The failure of the start goes to the starter; whoever waits for the end of the state machine only learns that it ended.
+				resultTcs.SetResult(DataModelValue.Undefined);
+			}
 
 			throw;
 		}
-		finally
-		{
-			if (controller is not null)
-			{
-				WaitAndCleanup(stateMachineClass, controller, resultTcs).Forget(TaskMonitor);
-			}
-			else
-			{
-				await Cleanup(stateMachineClass, exception).ConfigureAwait(false);
-			}
-		}
+
+		controllerTcs.SetResult(controller);
+
+		WaitAndCleanup(stateMachineClass, controller, resultTcs).Forget(TaskMonitor);
+
+		return new StateMachineResult(resultTcs.Task);
 	}
 
 	private async ValueTask WaitAndCleanup(StateMachineClass stateMachineClass, IStateMachineController controller, TaskCompletionSource<DataModelValue> resultTcs)
@@ -224,7 +224,10 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		return stateMachineController;
 	}
 
-	private IServiceScope CreateServiceScope(StateMachineClass stateMachineClass, SecurityContext securityContext, Task<DataModelValue> resultTask)
+	private IServiceScope CreateServiceScope(StateMachineClass stateMachineClass,
+											 SecurityContext securityContext,
+											 Task<IStateMachineController?> controllerTask,
+											 Task<DataModelValue> resultTask)
 	{
 		var scopes = _scopes;
 		Infra.EnsureNotDisposed(scopes is not null, this);
@@ -236,7 +239,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 															   services.AddConstant(securityContext);
 														   });
 
-		if (scopes.TryAdd(stateMachineClass.SessionId, (serviceScope, resultTask)))
+		if (scopes.TryAdd(stateMachineClass.SessionId, (serviceScope, controllerTask, resultTask)))
 		{
 			return serviceScope;
 		}

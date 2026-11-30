@@ -17,7 +17,6 @@
 
 using System.IO;
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using Xtate.Class;
@@ -56,7 +55,7 @@ public class SecurityPermissionsTest
 	private static string Probe(string file, string url, string go = "") =>
 		$$"""
 		  <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="{{(go.Length > 0 ? "waiting" : "file")}}">
-		    <state id="waiting"><transition event="{{(go.Length > 0 ? go : "never")}}" target="file" /></state>
+		    <state id="waiting"><onentry><log label="waiting" /></onentry><transition event="{{(go.Length > 0 ? go : "never")}}" target="file" /></state>
 		    <state id="file">
 		      <invoke type="scxml" src="{{file}}" />
 		      <transition event="done.invoke" target="web"><log label="file:read" /></transition>
@@ -91,16 +90,6 @@ public class SecurityPermissionsTest
 		    <final id="end" />
 		  </scxml>
 		  """;
-
-	private static int FreePort()
-	{
-		var reservation = new TcpListener(IPAddress.Loopback, port: 0);
-		reservation.Start();
-		var port = ((IPEndPoint)reservation.LocalEndpoint).Port;
-		reservation.Stop();
-
-		return port;
-	}
 
 	private static string ChildFile()
 	{
@@ -139,7 +128,7 @@ public class SecurityPermissionsTest
 
 	private static Container CreateContainer(Labels labels)
 	{
-		var ownPort = FreePort();
+		var ownPort = TestPort.Next();
 
 		return Container.Create<StateMachineProcessorModule, HttpIoProcessorModule>(services =>
 																					{
@@ -280,7 +269,7 @@ public class SecurityPermissionsTest
 			var scopeManager = await first.GetRequiredService<IStateMachineScopeManager>();
 			await scopeManager.Start(new ScxmlStringStateMachine(machine) { SessionId = sessionId }, securityContext);
 
-			await Task.Delay(millisecondsDelay: 200);
+			await labels.WaitFor(label: "waiting", count: 1);
 
 			await host.Suspend();
 		}
@@ -293,7 +282,9 @@ public class SecurityPermissionsTest
 			var collection = await second.GetRequiredService<IStateMachineCollection>();
 			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("go")) { Type = EventType.External }, CancellationToken.None);
 
-			await labels.WaitFor(expected, count: 1);
+			await labels.WaitFor(label: "fin", count: 1);
+
+			Assert.AreEqual(expected: 1, labels.Count(expected), labels.ToString());
 
 			await host.Stop();
 		}
@@ -316,7 +307,7 @@ public class SecurityPermissionsTest
 
 		public Endpoint()
 		{
-			var port = FreePort();
+			var port = TestPort.Next();
 
 			Url = $"http://localhost:{port}/probe";
 			_listener.Prefixes.Add($"http://localhost:{port}/");
@@ -359,58 +350,6 @@ public class SecurityPermissionsTest
 				{
 					return;
 				}
-			}
-		}
-	}
-
-	private sealed class Labels : ILogController
-	{
-		private readonly List<string> _labels = [];
-
-	#region Interface ILogController
-
-		public ValueTask Log(string? message, DataModelValue arguments)
-		{
-			lock (_labels)
-			{
-				_labels.Add(message ?? "");
-			}
-
-			return default;
-		}
-
-		public bool IsEnabled => true;
-
-	#endregion
-
-		public int Count(string label)
-		{
-			lock (_labels)
-			{
-				return _labels.Count(item => item == label);
-			}
-		}
-
-		public override string ToString()
-		{
-			lock (_labels)
-			{
-				return string.Join(separator: ", ", _labels);
-			}
-		}
-
-		public async Task WaitFor(string label, int count)
-		{
-			var deadline = DateTime.UtcNow.AddSeconds(10);
-
-			while (Count(label) < count)
-			{
-				if (DateTime.UtcNow > deadline)
-				{
-					throw new AssertFailedException($"No '{label}' #{count}. Labels: {this}");
-				}
-
-				await Task.Delay(millisecondsDelay: 10);
 			}
 		}
 	}

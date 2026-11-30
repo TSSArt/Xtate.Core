@@ -104,9 +104,9 @@ public class InvokedStateMachineEventInvokeIdTest
 							  <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" initial="running">
 							    <state id="running">
 							      <invoke id="grandchild" type="scxml">
-							        <content><scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" initial="waiting"><state id="waiting"><transition event="ping" target="done"/></state><final id="done"/></scxml></content>
+							        <content><scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" initial="waiting"><state id="waiting"><onentry><send event="ready" target="#_parent"/></onentry><transition event="ping" target="done"/></state><final id="done"/></scxml></content>
 							      </invoke>
-							      <onentry><send event="ping" target="#_grandchild" delay="50ms"/></onentry>
+							      <transition event="ready"><send event="ping" target="#_grandchild"/></transition>
 							      <transition event="done.invoke.grandchild" target="done"/>
 							    </state>
 							    <final id="done"/>

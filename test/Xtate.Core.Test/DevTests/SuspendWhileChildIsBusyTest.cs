@@ -18,7 +18,6 @@
 using System.Threading;
 using Xtate.Class;
 using Xtate.DataModel;
-using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.Persistence;
@@ -83,7 +82,7 @@ public class SuspendWhileChildIsBusyTest
 
 			var scopeManager = await firstContainer.GetRequiredService<IStateMachineScopeManager>();
 			var collection = await firstContainer.GetRequiredService<IStateMachineCollection>();
-			await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
+			var parent = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 
 			// The child takes "work" and stays in the middle of that macrostep (its log waits) while the host is suspended.
 			labels.Hold(@"busy");
@@ -92,10 +91,17 @@ public class SuspendWhileChildIsBusyTest
 
 			var suspend = host.Suspend().AsTask();
 
-			// The parent suspends in the meantime and disposes its invoke.
-			await Task.Delay(millisecondsDelay: 500);
+			// The parent suspends in the meantime and disposes its invoke: its result comes after its scope is disposed.
+			using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
-			labels.Release();
+			try
+			{
+				await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => parent.GetResult().AsTask().WaitAsync(timeout.Token));
+			}
+			finally
+			{
+				labels.Release();
+			}
 
 			await suspend;
 		}
@@ -123,84 +129,4 @@ public class SuspendWhileChildIsBusyTest
 																			 services.AddConstant(persistenceOptions);
 																			 services.AddConstant<ILogController>(labels);
 																		 });
-
-	private sealed class Labels : ILogController
-	{
-		private readonly List<string> _labels = [];
-
-		private TaskCompletionSource? _gate;
-
-		private string? _held;
-
-	#region Interface ILogController
-
-		public async ValueTask Log(string? message, DataModelValue arguments)
-		{
-			Task? wait = null;
-
-			lock (_labels)
-			{
-				_labels.Add(message ?? "");
-
-				if (message == _held && _gate is { } gate)
-				{
-					wait = gate.Task;
-				}
-			}
-
-			if (wait is not null)
-			{
-				await wait;
-			}
-		}
-
-		public bool IsEnabled => true;
-
-	#endregion
-
-		public void Hold(string label)
-		{
-			lock (_labels)
-			{
-				_held = label;
-				_gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-			}
-		}
-
-		public void Release()
-		{
-			lock (_labels)
-			{
-				_held = null;
-				_gate?.TrySetResult();
-				_gate = null;
-			}
-		}
-
-		public int Count(string label)
-		{
-			lock (_labels)
-			{
-				return _labels.Count(item => item == label);
-			}
-		}
-
-		public async Task WaitFor(string label, int count)
-		{
-			var deadline = DateTime.UtcNow.AddSeconds(10);
-
-			while (Count(label) < count)
-			{
-				if (DateTime.UtcNow > deadline)
-				{
-					lock (_labels)
-					{
-						throw new AssertFailedException($"No '{label}' #{count}. Labels: {string.Join(separator: ", ", _labels)}");
-					}
-				}
-
-				await Task.Delay(millisecondsDelay: 10);
-			}
-		}
-	}
 }

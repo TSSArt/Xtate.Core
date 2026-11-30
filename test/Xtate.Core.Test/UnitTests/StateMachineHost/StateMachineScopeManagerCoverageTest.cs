@@ -44,6 +44,73 @@ public class StateMachineScopeManagerCoverageTest
 		controller.VerifyNoOtherCalls();
 	}
 
+	/// <summary>
+	///     The failure of the start of a state machine goes to its starter only: who destroys the state machines, or waits for
+	///     them, while one is being started, goes on when its start has failed.
+	/// </summary>
+	[TestMethod]
+	[DataRow("DestroyAll")]
+	[DataRow("WaitAll")]
+	[DataRow("Terminate")]
+	public async Task FailureOfAStartIsThrownOnlyToTheStarter(string operation)
+	{
+		var sessionId = SessionId.FromString("failing-start");
+		var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var failure = new TaskCompletionSource<IStateMachineController>(TaskCreationOptions.RunContinuationsAsynchronously);
+		await using var container = CreateStartingContainer(entered, failure.Task);
+		await using var manager = await CreateManager(container);
+
+		var start = manager.Start(CreateStateMachine(sessionId), SecurityContext.Standard).AsTask();
+		await entered.Task;
+		var end = (operation switch
+				   {
+					   "DestroyAll" => manager.DestroyAll(),
+					   "WaitAll"    => manager.WaitAll(),
+					   _            => manager.Terminate(sessionId)
+				   }).AsTask();
+		failure.SetException(new InvalidOperationException("start failed"));
+
+		var thrown = await Assert.ThrowsAsync<Exception>(() => start);
+		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+		await end.WaitAsync(timeout.Token);
+
+		if (operation != "Terminate")
+		{
+			Assert.AreEqual(expected: "start failed", thrown.GetBaseException().Message);
+		}
+	}
+
+	[TestMethod]
+	public async Task DestroyOfAStateMachineThatIsBeingStartedWaitsForTheStartAndForTheEnd()
+	{
+		var sessionId = SessionId.FromString("starting");
+		var result = new TaskCompletionSource<DataModelValue>(TaskCreationOptions.RunContinuationsAsynchronously);
+		var destroyed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var controller = new Mock<IStateMachineController>();
+		controller.Setup(static value => value.GetResult()).Returns(new ValueTask<DataModelValue>(result.Task));
+		controller.Setup(static value => value.Destroy()).Callback(() => destroyed.SetResult()).Returns(default(ValueTask));
+		var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var started = new TaskCompletionSource<IStateMachineController>(TaskCreationOptions.RunContinuationsAsynchronously);
+		await using var container = CreateStartingContainer(entered, started.Task);
+		await using var manager = await CreateManager(container);
+
+		var start = manager.Start(CreateStateMachine(sessionId), SecurityContext.Standard).AsTask();
+		await entered.Task;
+		var destroy = manager.Destroy(sessionId).AsTask();
+		Assert.IsFalse(destroy.IsCompleted);
+		controller.Verify(static value => value.Destroy(), Times.Never);
+
+		started.SetResult(controller.Object);
+		await start;
+		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+		await destroyed.Task.WaitAsync(timeout.Token);
+		Assert.IsFalse(destroy.IsCompleted);
+
+		result.SetResult(DataModelValue.Undefined);
+		await destroy.WaitAsync(timeout.Token);
+		controller.Verify(static value => value.Destroy(), Times.Once);
+	}
+
 	[TestMethod]
 	public async Task AsyncDisposalOfActiveScopeRejectsNewStartsAndAllowsResultCleanup()
 	{
@@ -229,6 +296,24 @@ public class StateMachineScopeManagerCoverageTest
 	}
 
 	private static RuntimeStateMachine CreateStateMachine(SessionId sessionId) => new(Mock.Of<IStateMachine>(static value => value.Name == "coverage-machine")) { SessionId = sessionId };
+
+	/// <summary>A container whose state machines are being started until <paramref name="controller" /> completes.</summary>
+	private static Container CreateStartingContainer(TaskCompletionSource entered, Task<IStateMachineController> controller) =>
+		Container.Create(services => services.AddShared<IStateMachineController>(
+							 SharedWithin.Scope, async _ =>
+												 {
+													 entered.TrySetResult();
+
+													 return await controller;
+												 }));
+
+	private static async ValueTask<StateMachineScopeManager> CreateManager(Container container) =>
+		new()
+		{
+			ServiceScopeFactory = await container.GetRequiredService<IServiceScopeFactory>(),
+			StateMachineCollection = Mock.Of<IStateMachineCollection>(),
+			TaskMonitor = new CapturingTaskMonitor()
+		};
 
 	private static async ValueTask<TestStateMachineScopeManager> CreateManager(IStateMachineController controller,
 																			   IStateMachineCollection collection,

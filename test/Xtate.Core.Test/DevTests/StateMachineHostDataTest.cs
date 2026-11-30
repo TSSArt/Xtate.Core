@@ -184,6 +184,8 @@ public class StateMachineHostDataTest
 	{
 		public const string None = "(none)";
 
+		private readonly Signal _added = new();
+
 		private readonly List<string> _instanceIds = [];
 
 		private readonly List<string> _lineages = [];
@@ -227,22 +229,11 @@ public class StateMachineHostDataTest
 			{
 				_instanceIds.Add(instanceId.Type == DataModelValueType.String ? instanceId.AsString() : None);
 			}
+
+			_added.Raise();
 		}
 
-		public async Task WaitFor(int count)
-		{
-			var deadline = DateTime.UtcNow.AddSeconds(10);
-
-			while (InstanceIds.Count < count)
-			{
-				if (DateTime.UtcNow > deadline)
-				{
-					throw new AssertFailedException($"No probe #{count}. Probes: {string.Join(separator: ", ", InstanceIds)}");
-				}
-
-				await Task.Delay(millisecondsDelay: 10);
-			}
-		}
+		public Task WaitFor(int count) => _added.WaitFor(() => InstanceIds.Count >= count, () => $"probe #{count}. Probes: {string.Join(separator: ", ", InstanceIds)}");
 	}
 
 	[InstantiatedByIoC]
@@ -263,53 +254,6 @@ public class StateMachineHostDataTest
 			Probes.Add(StateMachineHostData.HostData);
 
 			return default;
-		}
-	}
-
-	private sealed class Labels : ILogController
-	{
-		private readonly List<string> _labels = [];
-
-	#region Interface ILogController
-
-		public ValueTask Log(string? message, DataModelValue arguments)
-		{
-			lock (_labels)
-			{
-				_labels.Add(message ?? "");
-			}
-
-			return default;
-		}
-
-		public bool IsEnabled => true;
-
-	#endregion
-
-		public int Count(string label)
-		{
-			lock (_labels)
-			{
-				return _labels.Count(item => item == label);
-			}
-		}
-
-		public async Task WaitFor(string label, int count)
-		{
-			var deadline = DateTime.UtcNow.AddSeconds(10);
-
-			while (Count(label) < count)
-			{
-				if (DateTime.UtcNow > deadline)
-				{
-					lock (_labels)
-					{
-						throw new AssertFailedException($"No '{label}' #{count}. Labels: {string.Join(separator: ", ", _labels)}");
-					}
-				}
-
-				await Task.Delay(millisecondsDelay: 10);
-			}
 		}
 	}
 }

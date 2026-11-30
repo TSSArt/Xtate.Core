@@ -18,7 +18,6 @@
 using System.Threading;
 using Xtate.Class;
 using Xtate.DataModel;
-using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.Persistence;
@@ -178,51 +177,4 @@ public class InvokeAfterResumeDefectTest
 																			 services.AddConstant(persistenceOptions);
 																			 services.AddConstant<ILogController>(labels);
 																		 });
-
-	private sealed class Labels : ILogController
-	{
-		private readonly List<string> _labels = [];
-
-	#region Interface ILogController
-
-		public ValueTask Log(string? message, DataModelValue arguments)
-		{
-			lock (_labels)
-			{
-				_labels.Add(message ?? "");
-			}
-
-			return default;
-		}
-
-		public bool IsEnabled => true;
-
-	#endregion
-
-		public int Count(string label)
-		{
-			lock (_labels)
-			{
-				return _labels.Count(item => item == label);
-			}
-		}
-
-		public async Task WaitFor(string label, int count)
-		{
-			var deadline = DateTime.UtcNow.AddSeconds(10);
-
-			while (Count(label) < count)
-			{
-				if (DateTime.UtcNow > deadline)
-				{
-					lock (_labels)
-					{
-						throw new AssertFailedException($"No '{label}' #{count}. Labels: {string.Join(separator: ", ", _labels)}");
-					}
-				}
-
-				await Task.Delay(millisecondsDelay: 10);
-			}
-		}
-	}
 }

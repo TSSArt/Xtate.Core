@@ -17,6 +17,7 @@
 
 using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Xml;
 using System.Xml.XPath;
 using Xtate.DataTypes;
@@ -204,7 +205,7 @@ public static class XmlConverter
 
 	private static async ValueTask<DataModelValue> LoadValueAsync(XmlReader xmlReader)
 	{
-		DataModelList? list = null;
+		var content = new ElementContent();
 
 		do
 		{
@@ -218,47 +219,33 @@ public static class XmlConverter
 
 					var metadata = GetMetaData(xmlReader);
 
-					list ??= [];
-
 					if (!xmlReader.IsEmptyElement)
 					{
 						var type = xmlReader.GetAttribute(TypeAttributeName, XPathElementNamespace);
 
-						await ReadStartElementAsync(xmlReader).ConfigureAwait(false);
+						await xmlReader.ReadAsync().ConfigureAwait(false);
 						var value = await LoadValueAsync(xmlReader).ConfigureAwait(false);
 
-						list.Add(key, ToType(value, type), metadata);
+						content.AddElement(key, ToType(value, type), metadata);
 					}
 					else
 					{
 						var type = xmlReader.GetAttribute(TypeAttributeName, XPathElementNamespace);
 
-						list.Add(key, ToType(string.Empty, type), metadata);
+						content.AddElement(key, ToType(string.Empty, type), metadata);
 					}
 
 					break;
 
-				case XmlNodeType.EndElement:
-					await ReadEndElementAsync(xmlReader).ConfigureAwait(false);
-
-					return list;
-
 				case XmlNodeType.Text:
-					var text = xmlReader.Value;
+				case XmlNodeType.CDATA:
+					content.AddText(xmlReader.Value);
 
-					if (list is not null)
-					{
-						list.Add(key: null, text, metadata: null);
+					break;
 
-						break;
-					}
-
-					await xmlReader.ReadAsync().ConfigureAwait(false);
-
-					return text;
-
+				case XmlNodeType.EndElement:
 				case XmlNodeType.None:
-					return list;
+					return content.ToValue();
 
 				default:
 					throw Infra.Unmatched(xmlReader.NodeType);
@@ -266,32 +253,12 @@ public static class XmlConverter
 		}
 		while (await xmlReader.ReadAsync().ConfigureAwait(false));
 
-		return list;
-	}
-
-	private static async ValueTask ReadStartElementAsync(XmlReader xmlReader)
-	{
-		if (xmlReader.NodeType != XmlNodeType.Element)
-		{
-			await xmlReader.MoveToContentAsync().ConfigureAwait(false);
-		}
-
-		xmlReader.ReadStartElement();
-	}
-
-	private static async ValueTask ReadEndElementAsync(XmlReader xmlReader)
-	{
-		if (xmlReader.NodeType != XmlNodeType.EndElement)
-		{
-			await xmlReader.MoveToContentAsync().ConfigureAwait(false);
-		}
-
-		xmlReader.ReadEndElement();
+		return content.ToValue();
 	}
 
 	private static DataModelValue LoadValue(XmlReader xmlReader)
 	{
-		DataModelList? list = null;
+		var content = new ElementContent();
 
 		do
 		{
@@ -305,8 +272,6 @@ public static class XmlConverter
 
 					var metadata = GetMetaData(xmlReader);
 
-					list ??= [];
-
 					if (!xmlReader.IsEmptyElement)
 					{
 						var type = xmlReader.GetAttribute(TypeAttributeName, XPathElementNamespace);
@@ -314,40 +279,26 @@ public static class XmlConverter
 						xmlReader.ReadStartElement();
 						var value = LoadValue(xmlReader);
 
-						list.Add(key, ToType(value, type), metadata);
+						content.AddElement(key, ToType(value, type), metadata);
 					}
 					else
 					{
 						var type = xmlReader.GetAttribute(TypeAttributeName, XPathElementNamespace);
 
-						list.Add(key, ToType(string.Empty, type), metadata);
+						content.AddElement(key, ToType(string.Empty, type), metadata);
 					}
 
 					break;
 
-				case XmlNodeType.EndElement:
-					xmlReader.ReadEndElement();
-
-					return list;
-
 				case XmlNodeType.Text:
-					var text = xmlReader.Value;
+				case XmlNodeType.CDATA:
+					content.AddText(xmlReader.Value);
 
-					if (list is not null)
-					{
-						// Mixed content: keep accumulated children and append the text.
-						list.Add(key: null, text, metadata: null);
+					break;
 
-						break;
-					}
-
-					xmlReader.Read();
-
-					return text;
-
+				case XmlNodeType.EndElement:
 				case XmlNodeType.None:
-
-					return list;
+					return content.ToValue();
 
 				default:
 					throw Infra.Unmatched(xmlReader.NodeType);
@@ -355,7 +306,7 @@ public static class XmlConverter
 		}
 		while (xmlReader.Read());
 
-		return list;
+		return content.ToValue();
 	}
 
 	private static DataModelValue ToType(in DataModelValue value, string? type)
@@ -505,5 +456,49 @@ public static class XmlConverter
 		}
 
 		return metadata;
+	}
+
+	/// <summary>
+	///     What has been read inside an element. The value of an element that has only text is the text; next to child
+	///     elements every piece of text is an item of its own.
+	/// </summary>
+	private sealed class ElementContent
+	{
+		private DataModelList? _list;
+
+		private StringBuilder? _text;
+
+		public void AddText(string text) => (_text ??= new StringBuilder()).Append(text);
+
+		public void AddElement(string? key, in DataModelValue value, DataModelList? metadata)
+		{
+			_list ??= [];
+
+			FlushText(_list);
+
+			_list.Add(key, value, metadata);
+		}
+
+		public DataModelValue ToValue()
+		{
+			if (_list is null)
+			{
+				return _text?.ToString();
+			}
+
+			FlushText(_list);
+
+			return _list;
+		}
+
+		private void FlushText(DataModelList list)
+		{
+			if (_text is not null)
+			{
+				list.Add(key: null, _text.ToString(), metadata: null);
+
+				_text = null;
+			}
+		}
 	}
 }

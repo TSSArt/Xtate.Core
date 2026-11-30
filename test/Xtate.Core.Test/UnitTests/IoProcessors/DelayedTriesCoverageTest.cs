@@ -30,11 +30,10 @@ public class DelayedTriesCoverageTest
 	{
 		var delayedTries = new DelayedTries
 						   {
-							   MinDelay = TimeSpan.FromMilliseconds(1),
-							   MaxDelay = TimeSpan.FromMilliseconds(2)
+							   MinDelay = TimeSpan.FromTicks(1),
+							   MaxDelay = TimeSpan.FromTicks(2)
 						   };
 
-		await Task.Delay(20);
 		await delayedTries.Delay(CancellationToken.None);
 	}
 

@@ -1207,10 +1207,8 @@ public sealed class XIncludeRequirementsTests
 
 		reader.Dispose();
 
-		if (!resolver.Streams.All(static stream => stream.Disposed))
-		{
-			Assert.Inconclusive("SCXML-XINC-006/008 PRODUCT DEF-XINC-001: nesting failure leaves an acquired include stream undisposed.");
-		}
+		Assert.HasCount(expected: 1, resolver.Streams);
+		Assert.IsTrue(resolver.Streams.All(static stream => stream.Disposed), message: "SCXML-XINC-006/008: the stream acquired before the nesting failure must be closed with the reader.");
 	}
 
 	/*
