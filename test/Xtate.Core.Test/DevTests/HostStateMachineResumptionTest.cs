@@ -21,6 +21,7 @@ using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.IoC.TransformArgs.DependencyInjection;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
 using Xtate.Persistence.Services;
@@ -102,10 +103,8 @@ public class HostStateMachineResumptionTest
 		await using (var secondContainer = CreateContainer(storageProvider, persistenceOptions))
 		{
 			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
-			var hostStart = host.Start().AsTask();
-			var hostStartCompleted = await Task.WhenAny(hostStart, Task.Delay(TimeSpan.FromSeconds(5))) == hostStart;
-			Assert.IsTrue(hostStartCompleted, message: "Host start did not finish while restoring the parent and its invoked state machine.");
-			await hostStart;
+			using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+			await host.Start().AsTask().WaitAsync(timeout.Token);
 			Assert.IsTrue(storageProvider.ContainsPartition(suspendedInvokedPartition), message: "Invoked state machine completed or was removed during restoration.");
 
 			var stateMachines = await secondContainer.GetRequiredService<IStateMachineCollection>();
@@ -143,7 +142,7 @@ public class HostStateMachineResumptionTest
 								   """
 								   <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
 								     <state id="waiting">
-								       <onentry><send event="wake" delay="1s"/><log label="scheduled"/></onentry>
+								       <onentry><send event="wake" delay="3600s"/><log label="scheduled"/></onentry>
 								       <transition event="wake" target="fin"/>
 								     </state>
 								     <final id="fin"/>
@@ -163,10 +162,8 @@ public class HostStateMachineResumptionTest
 			await host.Stop();
 		}
 
-		// The time itself: the event becomes overdue while nothing runs.
-		await Task.Delay(TimeSpan.FromSeconds(1));
-
-		await using (var secondContainer = CreateContainer(storageProvider, persistenceOptions))
+		// On the next start the scheduler observes a time past the persisted deadline.
+		await using (var secondContainer = CreateContainer(storageProvider, persistenceOptions, schedulerClockOffset: TimeSpan.FromHours(2)))
 		{
 			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
 			await host.Start();
@@ -238,7 +235,8 @@ public class HostStateMachineResumptionTest
 		}
 	}
 
-	private static Container CreateContainer(IStorageProvider storageProvider, IPersistenceOptions persistenceOptions, Labels? labels = null) =>
+	private static Container CreateContainer(
+		IStorageProvider storageProvider, IPersistenceOptions persistenceOptions, Labels? labels = null, TimeSpan? schedulerClockOffset = null) =>
 		Container.Create<StateMachineProcessorModule, PersistenceModule>(services =>
 																		 {
 																			 services.AddConstant(storageProvider);
@@ -248,5 +246,18 @@ public class HostStateMachineResumptionTest
 																			 {
 																				 services.AddConstant<ILogController>(labels);
 																			 }
+
+																			 if (schedulerClockOffset is { } offset)
+																			 {
+																				 services.AddConstant(offset);
+																				 services.AddSharedImplementation<ShiftedEventScheduler>(SharedWithin.Scope).For<IEventScheduler>();
+																				 services.ForService<ITransactionalStorage, StorageType>()
+																						 .UseArgValue(StorageType.StateMachineScheduledEvents).IfAncestor<ShiftedEventScheduler>();
+																			 }
 																		 });
+
+	private sealed class ShiftedEventScheduler(TimeSpan clockOffset) : PersistentEventScheduler
+	{
+		protected override TimeSpan GetDelay(PersistedScheduledEvent scheduledEvent) => base.GetDelay(scheduledEvent) - clockOffset;
+	}
 }

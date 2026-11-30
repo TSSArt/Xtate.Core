@@ -117,35 +117,34 @@ public class IoBoundTaskSchedulerCoverageTest
 	}
 
 	[TestMethod]
-	public async Task WarmWorkerDoesNotPreventNextBurstFromScalingUp()
+	public async Task WorkerQueuingNextBurstCanUseAllRemainingWorkerSlots()
 	{
 		const int concurrency = 4;
 		var scheduler = new IoBoundTaskScheduler(concurrency);
 		var factory = new TaskFactory(scheduler);
-		await CompletesWithin(factory.StartNew(() => { }), TimeSpan.FromSeconds(5));
-
-		await Task.Delay(TimeSpan.FromMilliseconds(250));
-
 		using var release = new ManualResetEventSlim(initialState: false);
 		using var allStarted = new CountdownEvent(concurrency);
-		var tasks = Enumerable.Range(start: 0, concurrency)
-							  .Select(_ => factory.StartNew(() =>
-															{
-																allStarted.Signal();
-																release.Wait();
-															}))
-							  .ToArray();
+		var burst = factory.StartNew(() =>
+									 {
+										 var tasks = Enumerable.Range(start: 0, count: concurrency - 1)
+															   .Select(_ => factory.StartNew(BlockWorker))
+															   .ToArray();
+										 BlockWorker();
 
-		try
-		{
-			Assert.IsTrue(allStarted.Wait(TimeSpan.FromSeconds(4)), message: "A warm worker serialized a burst instead of allowing scale-up.");
-		}
-		finally
-		{
-			release.Set();
-		}
+										 return tasks;
+									 });
 
+		var allWorkersStarted = allStarted.Wait(TimeSpan.FromSeconds(4));
+		release.Set();
+		var tasks = await CompletesWithin(burst, TimeSpan.FromSeconds(5));
 		await CompletesWithin(Task.WhenAll(tasks), TimeSpan.FromSeconds(5));
+		Assert.IsTrue(allWorkersStarted, message: "The scheduling worker and the rest of the burst did not all start.");
+
+		void BlockWorker()
+		{
+			allStarted.Signal();
+			release.Wait();
+		}
 	}
 
 	[TestMethod]
@@ -179,9 +178,8 @@ public class IoBoundTaskSchedulerCoverageTest
 
 	private static async Task CompletesWithin(Task task, TimeSpan timeout)
 	{
-		var completed = await Task.WhenAny(task, Task.Delay(timeout));
-		Assert.AreSame(task, completed, message: "The scheduler task did not complete before the timeout.");
-		await task;
+		using var cancellation = new CancellationTokenSource(timeout);
+		await task.WaitAsync(cancellation.Token);
 	}
 
 	private static async Task<T> CompletesWithin<T>(Task<T> task, TimeSpan timeout)

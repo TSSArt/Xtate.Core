@@ -35,6 +35,7 @@ public class TaskMonitorCoverageTest
 		var completed = Task.CompletedTask;
 		var completedResult = Task.FromResult(17);
 		var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+		var pendingResult = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
 		using var cancelled = new CancellationTokenSource();
 		cancelled.Cancel();
 
@@ -45,25 +46,16 @@ public class TaskMonitorCoverageTest
 		await monitor.WaitAsync(ValueTask.CompletedTask, CancellationToken.None);
 
 		var cancelledTask = monitor.WaitAsync(pending.Task, cancelled.Token);
-		var cancelledGenericTask = monitor.WaitAsync(GetPendingResultTask(), cancelled.Token);
+		var cancelledGenericTask = monitor.WaitAsync(pendingResult.Task, cancelled.Token);
 		var cancelledValueTask = monitor.WaitAsync(new ValueTask(pending.Task), cancelled.Token);
-		var cancelledGenericValueTask = monitor.WaitAsync(new ValueTask<int>(GetPendingResultTask()), cancelled.Token);
+		var cancelledGenericValueTask = monitor.WaitAsync(new ValueTask<int>(pendingResult.Task), cancelled.Token);
 
 		await Assert.ThrowsExactlyAsync<TaskCanceledException>([ExcludeFromCodeCoverage] async () => await cancelledTask);
 		await Assert.ThrowsExactlyAsync<TaskCanceledException>([ExcludeFromCodeCoverage] async () => await cancelledGenericTask);
 		await Assert.ThrowsExactlyAsync<TaskCanceledException>([ExcludeFromCodeCoverage] async () => await cancelledValueTask);
 		await Assert.ThrowsExactlyAsync<TaskCanceledException>([ExcludeFromCodeCoverage] async () => await cancelledGenericValueTask);
 		pending.SetResult(true);
-
-		return;
-
-		static async Task<int> GetPendingResultTask()
-		{
-			await Task.Yield();
-			await Task.Delay(Timeout.InfiniteTimeSpan, CancellationToken.None);
-
-			return 0;
-		}
+		pendingResult.SetResult(0);
 	}
 
 	[TestMethod]
@@ -156,10 +148,9 @@ public class TaskMonitorCoverageTest
 
 	private static async Task<T> CompleteWithin<T>(Task<T> task)
 	{
-		var completed = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(10)));
-		Assert.AreSame(task, completed, message: "The detached task-monitor callback did not complete within 10 seconds.");
+		using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
-		return await task;
+		return await task.WaitAsync(cancellation.Token);
 	}
 
 	private sealed class TestTaskMonitor : MonitoredTask
