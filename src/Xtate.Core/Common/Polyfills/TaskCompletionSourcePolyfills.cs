@@ -37,7 +37,7 @@ internal static class TaskCompletionSourcePolyfills
 		{
 			if (!tcs.TrySetCanceled(cancellationToken))
 			{
-				throw new InvalidOperationException(Xtate.Resources.Exception_TheUnderlyingTaskIsAlreadyInFinalState);
+				throw new InvalidOperationException(Resources.Exception_TheUnderlyingTaskIsAlreadyInFinalState);
 			}
 		}
 	}
