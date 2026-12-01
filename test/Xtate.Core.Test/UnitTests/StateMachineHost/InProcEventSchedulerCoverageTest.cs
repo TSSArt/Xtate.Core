@@ -39,10 +39,15 @@ public class InProcEventSchedulerCoverageTest
 		var match = new Mock<IEventRouter>();
 		match.Setup(r => r.CanHandle(type)).Returns(true);
 		var monitor = new CapturingTaskMonitor();
-		await using var scheduler = CreateScheduler([miss.Object, match.Object], monitor);
-		var routerEvent = CreateRouterEvent(delayMs: 0, type, SendId.FromString("send-00000001"));
+		var clock = new SchedulerClock();
+		await using var scheduler = CreateScheduler([miss.Object, match.Object], monitor, clock: clock);
+		var routerEvent = CreateRouterEvent(delayMs: 1000, type, SendId.FromString("send-00000001"));
 
 		await scheduler.ScheduleEvent(routerEvent, CancellationToken.None);
+		clock.Advance(TimeSpan.FromMilliseconds(999));
+		match.Verify(r => r.Dispatch(It.IsAny<IRouterEvent>(), It.IsAny<CancellationToken>()), Times.Never);
+		clock.Advance(TimeSpan.FromMilliseconds(1));
+
 		var cts = new CancellationTokenSource();
 		cts.CancelAfter(TimeSpan.FromSeconds(10));
 		await monitor.Tasks.Single().WaitAsync(cts.Token);
@@ -166,14 +171,20 @@ public class InProcEventSchedulerCoverageTest
 
 	private static TestInProcEventScheduler CreateScheduler(IReadOnlyCollection<IEventRouter> routers,
 															CapturingTaskMonitor monitor,
-															ILogger<IEventScheduler>? logger = null) =>
-		new()
-		{
-			EventRouters = routers,
-			Logger = logger ?? Mock.Of<ILogger<IEventScheduler>>(),
-			TaskMonitor = monitor,
-			DisposeToken = new DisposeToken()
-		};
+															ILogger<IEventScheduler>? logger = null,
+															TimeProvider? clock = null)
+	{
+		var timeProvider = clock ?? new SchedulerClock();
+
+		return new TestInProcEventScheduler
+			   {
+				   EventRouters = routers,
+				   Logger = logger ?? Mock.Of<ILogger<IEventScheduler>>(),
+				   TaskMonitor = monitor,
+				   DisposeToken = new DisposeToken(),
+				   TimeProvider = timeProvider
+			   };
+	}
 
 	private static IRouterEvent CreateRouterEvent(int delayMs, FullUri? type, SendId? sendId)
 	{

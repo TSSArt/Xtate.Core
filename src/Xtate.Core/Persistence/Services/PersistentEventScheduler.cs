@@ -54,6 +54,8 @@ public class PersistentEventScheduler : InProcEventScheduler, IAsyncInitializati
 		}
 	}
 
+	public required TimeProvider PersistentTimeProvider { private get; [SetByIoC] init; }
+
 #region Interface IAsyncInitialization
 
 	public ValueTask InitializeAsync() => AsyncInit.For(this).Run(_init);
@@ -64,7 +66,7 @@ public class PersistentEventScheduler : InProcEventScheduler, IAsyncInitializati
 	{
 		if (routerEvent is not PersistedScheduledEvent scheduledEvent)
 		{
-			scheduledEvent = new PersistedScheduledEvent(routerEvent);
+			scheduledEvent = new PersistedScheduledEvent(routerEvent, PersistentTimeProvider.GetUtcNow());
 		}
 
 		await AddEvent(scheduledEvent, token).ConfigureAwait(false);
@@ -148,18 +150,17 @@ public class PersistentEventScheduler : InProcEventScheduler, IAsyncInitializati
 		}
 	}
 
-	protected virtual TimeSpan GetDelay(PersistedScheduledEvent scheduledEvent) => scheduledEvent.FireOn - DateTime.UtcNow;
-
 	protected override async Task WaitForDispatch(ScheduledEvent scheduledEvent)
 	{
-		var delay = GetDelay((PersistedScheduledEvent)scheduledEvent);
+		var persistedEvent = (PersistedScheduledEvent)scheduledEvent;
+		var delay = persistedEvent.FireOn - PersistentTimeProvider.GetUtcNow().UtcDateTime;
 
 		if (delay > TimeSpan.Zero)
 		{
-			await Task.Delay(delay, scheduledEvent.CancellationToken).ConfigureAwait(false);
+			await Task.Delay(delay, PersistentTimeProvider, persistedEvent.CancellationToken).ConfigureAwait(false);
 		}
 
-		await RemoveEvents([(PersistedScheduledEvent)scheduledEvent], CancellationToken.None).ConfigureAwait(false);
+		await RemoveEvents([persistedEvent], CancellationToken.None).ConfigureAwait(false);
 	}
 
 	private async ValueTask AddEvent(PersistedScheduledEvent scheduledEvent, CancellationToken token)

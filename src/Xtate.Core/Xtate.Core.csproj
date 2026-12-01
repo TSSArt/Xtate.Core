@@ -20,6 +20,7 @@
 
 	<ItemGroup Condition="'$(TargetFramework)'=='netstandard2.0' or '$(TargetFramework)'=='net472'">
 		<PackageReference Include="Microsoft.Bcl.AsyncInterfaces" />
+		<PackageReference Include="Microsoft.Bcl.TimeProvider" />
 		<PackageReference Include="System.Collections.Immutable" />
 		<PackageReference Include="System.Text.Json" />
 	</ItemGroup>

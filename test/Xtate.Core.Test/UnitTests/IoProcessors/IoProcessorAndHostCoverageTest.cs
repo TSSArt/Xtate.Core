@@ -41,8 +41,6 @@ namespace Xtate.Core.Test.UnitTests.IoProcessors;
 [TestClass]
 public class IoProcessorAndHostCoverageTest
 {
-	private static readonly HttpClient SharedHttpClient = new();
-
 	[TestMethod]
 	public async Task StartingAfterLinkedCancellationReplacesTheCancelledWorkerToken()
 	{
@@ -115,24 +113,34 @@ public class IoProcessorAndHostCoverageTest
 	[TestMethod]
 	public async Task HttpHostProcessesARequestAndStopsItsListenerAfterShutdown()
 	{
-		var address = $"http://localhost:{TestPort.Next()}/";
+		var address = $"http://{IPAddress.Loopback}:{TestPort.Next()}/";
 		var options = new HttpIoProcessorOptions { ListenUrl = address, PublicBaseUrl = address };
 		var optionSource = Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options);
 		var dispatcher = new Mock<IExternalEventDispatcher<HttpIoProcessor>>();
 		var monitor = new CapturingTaskMonitor();
+		using var client = new HttpClient(new HttpClientHandler { UseProxy = false });
 		using var host = new LoopbackHttpHost(optionSource)
 						 {
 							 HttpController = new HttpController(optionSource) { ExternalEventDispatcher = dispatcher.Object, HttpClientFactory = () => new HttpClient() },
 							 DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor,
 							 LoggerBase = Mock.Of<ILogger<ResilientIoProcessorHostBase>>()
 						 };
-		dispatcher.Setup(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()))
-				  .Returns(() => ((IIoProcessorHost)host).Stop());
+		IIoProcessorHost processorHost = host;
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-		await ((IIoProcessorHost)host).Start();
-		await host.Started.Task.WaitAsync(timeout.Token);
-		using var response = await SharedHttpClient.PostAsync(address + "session/receiver", content: null, timeout.Token);
-		Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+		await processorHost.Start();
+
+		try
+		{
+			await host.Started.Task.WaitAsync(timeout.Token);
+			using var response = await client.PostAsync(address + "session/receiver", content: null, timeout.Token);
+			Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+		}
+		finally
+		{
+			// The listener can stop before an accepted response reaches the client.
+			await processorHost.Stop();
+		}
+
 		await monitor.LastTask!.WaitAsync(timeout.Token);
 		Assert.IsFalse(host.IsListening);
 		dispatcher.Verify(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()), Times.Once);

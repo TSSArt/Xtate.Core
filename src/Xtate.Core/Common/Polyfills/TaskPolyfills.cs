@@ -17,12 +17,24 @@
 
 #if !NET6_0_OR_GREATER
 using Xtate;
+#endif
 
 // ReSharper disable once CheckNamespace
 namespace System.Threading.Tasks;
 
 internal static class TaskPolyfills
 {
+#if !NET8_0_OR_GREATER
+	extension(Task)
+	{
+		public static Task Delay(TimeSpan delay, TimeProvider timeProvider) => timeProvider.Delay(delay);
+
+		public static Task Delay(TimeSpan delay, TimeProvider timeProvider, CancellationToken token) => timeProvider.Delay(delay, token);
+	}
+
+#endif
+
+#if !NET6_0_OR_GREATER
 	extension(Task task)
 	{
 		public Task WaitAsync(CancellationToken token) =>
@@ -135,6 +147,6 @@ internal static class TaskPolyfills
 			Cleanup();
 		}
 	}
-}
 
 #endif
+}

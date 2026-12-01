@@ -21,7 +21,6 @@ using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
-using Xtate.IoC.TransformArgs.DependencyInjection;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
 using Xtate.Persistence.Services;
@@ -129,10 +128,10 @@ public class HostStateMachineResumptionTest
 		var persistenceOptions = Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState);
 		var sessionId = SessionId.FromString("host-scheduled-event-session");
 		var stateMachinePartition = "sm-" + sessionId;
-
 		var labels = new Labels();
+		var clock = new SchedulerClock();
 
-		await using (var firstContainer = CreateContainer(storageProvider, persistenceOptions, labels))
+		await using (var firstContainer = CreateContainer(storageProvider, persistenceOptions, labels, clock))
 		{
 			var host = await firstContainer.GetRequiredService<IStateMachineHost>();
 			await host.Start();
@@ -142,7 +141,7 @@ public class HostStateMachineResumptionTest
 								   """
 								   <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
 								     <state id="waiting">
-								       <onentry><send event="wake" delay="3600s"/><log label="scheduled"/></onentry>
+								       <onentry><send event="wake" delay="1s"/><log label="scheduled"/></onentry>
 								       <transition event="wake" target="fin"/>
 								     </state>
 								     <final id="fin"/>
@@ -162,8 +161,9 @@ public class HostStateMachineResumptionTest
 			await host.Stop();
 		}
 
-		// On the next start the scheduler observes a time past the persisted deadline.
-		await using (var secondContainer = CreateContainer(storageProvider, persistenceOptions, schedulerClockOffset: TimeSpan.FromHours(2)))
+		clock.Advance(TimeSpan.FromSeconds(2));
+
+		await using (var secondContainer = CreateContainer(storageProvider, persistenceOptions, clock: clock))
 		{
 			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
 			await host.Start();
@@ -236,7 +236,7 @@ public class HostStateMachineResumptionTest
 	}
 
 	private static Container CreateContainer(
-		IStorageProvider storageProvider, IPersistenceOptions persistenceOptions, Labels? labels = null, TimeSpan? schedulerClockOffset = null) =>
+		IStorageProvider storageProvider, IPersistenceOptions persistenceOptions, Labels? labels = null, TimeProvider? clock = null) =>
 		Container.Create<StateMachineProcessorModule, PersistenceModule>(services =>
 																		 {
 																			 services.AddConstant(storageProvider);
@@ -247,17 +247,9 @@ public class HostStateMachineResumptionTest
 																				 services.AddConstant<ILogController>(labels);
 																			 }
 
-																			 if (schedulerClockOffset is { } offset)
+																			 if (clock is not null)
 																			 {
-																				 services.AddConstant(offset);
-																				 services.AddSharedImplementation<ShiftedEventScheduler>(SharedWithin.Scope).For<IEventScheduler>();
-																				 services.ForService<ITransactionalStorage, StorageType>()
-																						 .UseArgValue(StorageType.StateMachineScheduledEvents).IfAncestor<ShiftedEventScheduler>();
+																				 services.AddConstant(clock);
 																			 }
 																		 });
-
-	private sealed class ShiftedEventScheduler(TimeSpan clockOffset) : PersistentEventScheduler
-	{
-		protected override TimeSpan GetDelay(PersistedScheduledEvent scheduledEvent) => base.GetDelay(scheduledEvent) - clockOffset;
-	}
 }

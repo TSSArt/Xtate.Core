@@ -8,6 +8,7 @@
 	<ItemGroup>
 		<PackageVersion Include="Xtate.IoC" Version="1.9.2" />
 
+		<PackageVersion Include="Microsoft.Bcl.TimeProvider" Version="10.0.0" />
 		<PackageVersion Include="System.Threading.Channels" Version="11.0.0" />
 	</ItemGroup>
 

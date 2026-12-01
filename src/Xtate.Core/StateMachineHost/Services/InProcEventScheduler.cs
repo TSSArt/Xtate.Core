@@ -29,6 +29,8 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 
 	private readonly ExtCollection<SendId, ScheduledEvent> _scheduledEvents = [];
 
+	public required TimeProvider TimeProvider { private get; [SetByIoC] init; }
+
 	public required IReadOnlyCollection<IEventRouter> EventRouters { private get; [SetByIoC] init; }
 
 	public required ILogger<IEventScheduler> Logger { private get; [SetByIoC] init; }
@@ -163,7 +165,7 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 		await eventRouter.Dispatch(scheduledEvent, cts.Token).ConfigureAwait(false);
 	}
 
-	protected virtual Task WaitForDispatch(ScheduledEvent scheduledEvent) => Task.Delay(scheduledEvent.DelayMs, scheduledEvent.CancellationToken);
+	protected virtual Task WaitForDispatch(ScheduledEvent scheduledEvent) => Task.Delay(TimeSpan.FromMilliseconds(scheduledEvent.DelayMs), TimeProvider, scheduledEvent.CancellationToken);
 
 	private async Task DelayedFire(ScheduledEvent scheduledEvent)
 	{

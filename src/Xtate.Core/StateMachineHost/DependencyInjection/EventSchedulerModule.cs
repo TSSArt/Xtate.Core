@@ -26,6 +26,11 @@ public class EventSchedulerModule : Module<IoCModule>
 {
 	protected override void AddServices()
 	{
+		if (!Services.IsRegistered<TimeProvider>())
+		{
+			Services.AddConstant(TimeProvider.System);
+		}
+
 		Services.AddImplementation<InProcEventScheduler>().For<IEventScheduler>();
 	}
 }

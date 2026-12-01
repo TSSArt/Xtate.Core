@@ -191,12 +191,14 @@ public class PersistedEventCoverageTest
 					 };
 		var bucket = CreateBucket();
 
-		new PersistedScheduledEvent(source).Store(bucket);
+		var scheduledAt = new DateTimeOffset(2026, 1, 1, 8, 0, 0, TimeSpan.FromHours(1));
+		new PersistedScheduledEvent(source, scheduledAt).Store(bucket);
 		var restored = new PersistedScheduledEvent(bucket);
 
 		Assert.AreEqual(targetServiceId, restored.TargetServiceId);
 		Assert.AreEqual(source.SenderServiceId, restored.SenderServiceId);
 		Assert.AreEqual(source.Target, restored.Target);
+		Assert.AreEqual(scheduledAt.UtcDateTime.AddMilliseconds(source.DelayMs), restored.FireOn);
 	}
 
 	[TestMethod]

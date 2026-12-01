@@ -62,6 +62,10 @@ Console.WriteLine(result);
 
 Features are registered through module classes such as `StateMachineInterpreterModule`, `ScxmlModule`, and `PersistenceModule`.
 
+Delayed SCXML sends use the host's `TimeProvider`, with `TimeProvider.System` as the default. A host can register a
+different provider in its service collection. The persistent scheduler stores a UTC delivery deadline and uses the same
+provider to determine how much time is left when a machine resumes.
+
 ## Supported frameworks
 
 The library targets .NET 11, .NET 10, .NET 9, .NET 8, .NET Standard 2.0, and .NET Framework 4.6.2.

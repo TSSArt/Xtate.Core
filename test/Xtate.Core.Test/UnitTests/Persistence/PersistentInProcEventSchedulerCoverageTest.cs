@@ -37,7 +37,7 @@ public class PersistentEventSchedulerCoverageTest
 		var survivingId = SendId.FromString("surviving-event");
 		var canceledId = SendId.FromString("canceled-event");
 		var addedAfterCompactionId = SendId.FromString("added-after-compaction");
-		var firstScheduler = CreateScheduler(storage, CreateRouter(type).Object, new CapturingTaskMonitor(), TimeSpan.Zero);
+		var firstScheduler = CreateScheduler(storage, CreateRouter(type).Object, new CapturingTaskMonitor());
 		await firstScheduler.InitializeAsync();
 
 		await firstScheduler.ScheduleEvent(CreateRouterEvent(delayMs: 60_000, type, survivingId), CancellationToken.None);
@@ -46,7 +46,7 @@ public class PersistentEventSchedulerCoverageTest
 		await firstScheduler.DisposeAsync();
 
 		var resumedMonitor = new CapturingTaskMonitor();
-		var resumedScheduler = CreateScheduler(storage, CreateRouter(type).Object, resumedMonitor, TimeSpan.Zero);
+		var resumedScheduler = CreateScheduler(storage, CreateRouter(type).Object, resumedMonitor);
 		await resumedScheduler.InitializeAsync();
 
 		Assert.HasCount(expected: 1, resumedMonitor.Tasks);
@@ -55,7 +55,7 @@ public class PersistentEventSchedulerCoverageTest
 		await resumedScheduler.DisposeAsync();
 
 		var finalMonitor = new CapturingTaskMonitor();
-		await using var finalScheduler = CreateScheduler(storage, CreateRouter(type).Object, finalMonitor, TimeSpan.Zero);
+		await using var finalScheduler = CreateScheduler(storage, CreateRouter(type).Object, finalMonitor);
 		await finalScheduler.InitializeAsync();
 
 		Assert.HasCount(expected: 2, finalMonitor.Tasks);
@@ -72,7 +72,7 @@ public class PersistentEventSchedulerCoverageTest
 		firstRouter
 			.Setup(router => router.Dispatch(It.IsAny<IRouterEvent>(), It.IsAny<CancellationToken>()))
 			.Returns((IRouterEvent _, CancellationToken cancellationToken) => WaitUntilCancelled(dispatchStarted, cancellationToken));
-		var firstScheduler = CreateScheduler(storage, firstRouter.Object, new CapturingTaskMonitor(), TimeSpan.Zero);
+		var firstScheduler = CreateScheduler(storage, firstRouter.Object, new CapturingTaskMonitor());
 		await firstScheduler.InitializeAsync();
 
 		await firstScheduler.ScheduleEvent(CreateRouterEvent(delayMs: 0, type, sendId), CancellationToken.None);
@@ -83,7 +83,7 @@ public class PersistentEventSchedulerCoverageTest
 		Assert.AreEqual(expected: 2, storage.CheckPointCount);
 
 		var resumedRouter = CreateRouter(type);
-		await using var resumedScheduler = CreateScheduler(storage, resumedRouter.Object, new CapturingTaskMonitor(), TimeSpan.Zero);
+		await using var resumedScheduler = CreateScheduler(storage, resumedRouter.Object, new CapturingTaskMonitor());
 		await resumedScheduler.InitializeAsync();
 
 		resumedRouter.Verify(
@@ -97,7 +97,7 @@ public class PersistentEventSchedulerCoverageTest
 		await using var storage = new TestTransactionalStorage();
 		var type = new FullUri("urn:persistent-scheduler");
 		var sendId = SendId.FromString("shared-send-id");
-		await using var scheduler = CreateScheduler(storage, CreateRouter(type).Object, new CapturingTaskMonitor(), TimeSpan.Zero);
+		await using var scheduler = CreateScheduler(storage, CreateRouter(type).Object, new CapturingTaskMonitor());
 		await scheduler.InitializeAsync();
 
 		await scheduler.ScheduleEvent(CreateRouterEvent(delayMs: 60_000, type, sendId), CancellationToken.None);
@@ -115,7 +115,8 @@ public class PersistentEventSchedulerCoverageTest
 		var missedId = SendId.FromString("missed-event");
 		var futureId = SendId.FromString("future-event");
 		var firstRouter = CreateRouter(type);
-		var firstScheduler = CreateScheduler(storage, firstRouter.Object, new CapturingTaskMonitor(), TimeSpan.Zero);
+		var clock = new SchedulerClock();
+		var firstScheduler = CreateScheduler(storage, firstRouter.Object, new CapturingTaskMonitor(), clock);
 		await firstScheduler.InitializeAsync();
 
 		await firstScheduler.ScheduleEvent(CreateRouterEvent(delayMs: 60_000, type, missedId), CancellationToken.None);
@@ -124,9 +125,10 @@ public class PersistentEventSchedulerCoverageTest
 
 		Assert.AreEqual(expected: 2, storage.CheckPointCount);
 
+		clock.Advance(TimeSpan.FromMinutes(2));
 		var resumedRouter = CreateRouter(type);
 		var resumedMonitor = new CapturingTaskMonitor();
-		await using var resumedScheduler = CreateScheduler(storage, resumedRouter.Object, resumedMonitor, TimeSpan.FromMinutes(2));
+		await using var resumedScheduler = CreateScheduler(storage, resumedRouter.Object, resumedMonitor, clock);
 		await resumedScheduler.InitializeAsync();
 
 		Assert.HasCount(expected: 2, resumedMonitor.Tasks);
@@ -137,10 +139,20 @@ public class PersistentEventSchedulerCoverageTest
 			router => router.Dispatch(It.Is<IRouterEvent>(scheduledEvent => scheduledEvent.SendId == futureId), It.IsAny<CancellationToken>()),
 			Times.Never);
 
-		await resumedScheduler.CancelEvent(futureId, CancellationToken.None);
+		clock.Advance(TimeSpan.FromSeconds(59));
+		resumedRouter.Verify(
+			router => router.Dispatch(It.Is<IRouterEvent>(scheduledEvent => scheduledEvent.SendId == futureId), It.IsAny<CancellationToken>()),
+			Times.Never);
+
+		clock.Advance(TimeSpan.FromSeconds(1));
+		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+		await Task.WhenAll(resumedMonitor.Tasks).WaitAsync(timeout.Token);
+		resumedRouter.Verify(
+			router => router.Dispatch(It.Is<IRouterEvent>(scheduledEvent => scheduledEvent.SendId == futureId), It.IsAny<CancellationToken>()),
+			Times.Once);
 
 		var finalMonitor = new CapturingTaskMonitor();
-		await using var finalScheduler = CreateScheduler(storage, CreateRouter(type).Object, finalMonitor, TimeSpan.FromHours(1));
+		await using var finalScheduler = CreateScheduler(storage, CreateRouter(type).Object, finalMonitor, clock);
 		await finalScheduler.InitializeAsync();
 
 		Assert.IsEmpty(finalMonitor.Tasks);
@@ -152,7 +164,7 @@ public class PersistentEventSchedulerCoverageTest
 		await using var storage = new TestTransactionalStorage();
 		var type = new FullUri("urn:rollback");
 		var monitor = new CapturingTaskMonitor();
-		var scheduler = CreateScheduler(storage, CreateRouter(type).Object, monitor, TimeSpan.Zero);
+		var scheduler = CreateScheduler(storage, CreateRouter(type).Object, monitor);
 		await scheduler.InitializeAsync();
 		storage.FailNextCheckpoint = true;
 		await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await scheduler.ScheduleEvent(
@@ -161,7 +173,7 @@ public class PersistentEventSchedulerCoverageTest
 		await scheduler.ScheduleEvent(CreateRouterEvent(delayMs: 60_000, type, SendId.FromString("retry")), CancellationToken.None);
 		await scheduler.DisposeAsync();
 		var resumedMonitor = new CapturingTaskMonitor();
-		await using var resumed = CreateScheduler(storage, CreateRouter(type).Object, resumedMonitor, TimeSpan.Zero);
+		await using var resumed = CreateScheduler(storage, CreateRouter(type).Object, resumedMonitor);
 		await resumed.InitializeAsync();
 		Assert.HasCount(expected: 1, resumedMonitor.Tasks);
 	}
@@ -172,14 +184,14 @@ public class PersistentEventSchedulerCoverageTest
 		await using var storage = new TestTransactionalStorage();
 		var type = new FullUri("urn:rollback");
 		var sendId = SendId.FromString("preserved");
-		var scheduler = CreateScheduler(storage, CreateRouter(type).Object, new CapturingTaskMonitor(), TimeSpan.Zero);
+		var scheduler = CreateScheduler(storage, CreateRouter(type).Object, new CapturingTaskMonitor());
 		await scheduler.InitializeAsync();
 		await scheduler.ScheduleEvent(CreateRouterEvent(delayMs: 60_000, type, sendId), CancellationToken.None);
 		storage.FailNextCheckpoint = true;
 		await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await scheduler.CancelEvent(sendId, CancellationToken.None));
 		await scheduler.DisposeAsync();
 		var resumedMonitor = new CapturingTaskMonitor();
-		await using var resumed = CreateScheduler(storage, CreateRouter(type).Object, resumedMonitor, TimeSpan.Zero);
+		await using var resumed = CreateScheduler(storage, CreateRouter(type).Object, resumedMonitor);
 		await resumed.InitializeAsync();
 		Assert.HasCount(expected: 1, resumedMonitor.Tasks);
 	}
@@ -211,22 +223,23 @@ public class PersistentEventSchedulerCoverageTest
 		return routerEvent.Object;
 	}
 
-	private static TestPersistentEventScheduler CreateScheduler(ITransactionalStorage storage,
-																IEventRouter router,
-																CapturingTaskMonitor monitor,
-																TimeSpan utcNowOffset) =>
-		new(utcNowOffset)
-		{
-			Storage = storage,
-			EventRouters = [router],
-			Logger = Mock.Of<ILogger<IEventScheduler>>(),
-			TaskMonitor = monitor,
-			DisposeToken = new DisposeToken()
-		};
-
-	private sealed class TestPersistentEventScheduler(TimeSpan utcNowOffset) : PersistentEventScheduler
+	private static PersistentEventScheduler CreateScheduler(ITransactionalStorage storage,
+															IEventRouter router,
+															CapturingTaskMonitor monitor,
+															TimeProvider? clock = null)
 	{
-		protected override TimeSpan GetDelay(PersistedScheduledEvent scheduledEvent) => scheduledEvent.FireOn - DateTime.UtcNow - utcNowOffset;
+		var timeProvider = clock ?? new SchedulerClock();
+
+		return new PersistentEventScheduler
+			   {
+				   Storage = storage,
+				   EventRouters = [router],
+				   Logger = Mock.Of<ILogger<IEventScheduler>>(),
+				   TaskMonitor = monitor,
+				   DisposeToken = new DisposeToken(),
+				   TimeProvider = timeProvider,
+				   PersistentTimeProvider = timeProvider
+			   };
 	}
 
 	private sealed class CapturingTaskMonitor : ITaskMonitor
