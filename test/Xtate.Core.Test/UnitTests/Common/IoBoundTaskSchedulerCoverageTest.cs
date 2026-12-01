@@ -126,7 +126,7 @@ public class IoBoundTaskSchedulerCoverageTest
 		using var allStarted = new CountdownEvent(concurrency);
 		var burst = factory.StartNew(() =>
 									 {
-										 var tasks = Enumerable.Range(start: 0, count: concurrency - 1)
+										 var tasks = Enumerable.Range(start: 0, concurrency - 1)
 															   .Select(_ => factory.StartNew(BlockWorker))
 															   .ToArray();
 										 BlockWorker();

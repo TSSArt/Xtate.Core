@@ -25,8 +25,7 @@ namespace Xtate.Persistence;
 
 public class PersistedScheduledEvent : ScheduledEvent, IStoreSupport
 {
-	public PersistedScheduledEvent(IRouterEvent routerEvent, DateTimeOffset scheduledAt) : base(routerEvent) =>
-		FireOn = scheduledAt.AddMilliseconds(routerEvent.DelayMs).UtcDateTime;
+	public PersistedScheduledEvent(IRouterEvent routerEvent, DateTimeOffset scheduledAt) : base(routerEvent) => FireOn = scheduledAt.AddMilliseconds(routerEvent.DelayMs).UtcDateTime;
 
 	public PersistedScheduledEvent(Bucket bucket)
 	{

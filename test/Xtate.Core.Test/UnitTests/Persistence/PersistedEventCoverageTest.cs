@@ -191,7 +191,7 @@ public class PersistedEventCoverageTest
 					 };
 		var bucket = CreateBucket();
 
-		var scheduledAt = new DateTimeOffset(2026, 1, 1, 8, 0, 0, TimeSpan.FromHours(1));
+		var scheduledAt = new DateTimeOffset(year: 2026, month: 1, day: 1, hour: 8, minute: 0, second: 0, TimeSpan.FromHours(1));
 		new PersistedScheduledEvent(source, scheduledAt).Store(bucket);
 		var restored = new PersistedScheduledEvent(bucket);
 

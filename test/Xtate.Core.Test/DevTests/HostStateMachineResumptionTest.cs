@@ -235,8 +235,10 @@ public class HostStateMachineResumptionTest
 		}
 	}
 
-	private static Container CreateContainer(
-		IStorageProvider storageProvider, IPersistenceOptions persistenceOptions, Labels? labels = null, TimeProvider? clock = null) =>
+	private static Container CreateContainer(IStorageProvider storageProvider,
+											 IPersistenceOptions persistenceOptions,
+											 Labels? labels = null,
+											 TimeProvider? clock = null) =>
 		Container.Create<StateMachineProcessorModule, PersistenceModule>(services =>
 																		 {
 																			 services.AddConstant(storageProvider);
