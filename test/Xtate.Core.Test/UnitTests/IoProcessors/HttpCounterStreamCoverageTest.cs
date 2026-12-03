@@ -65,6 +65,37 @@ public class HttpCounterStreamCoverageTest
 	}
 
 	[TestMethod]
+	public void CounterStreamInvokesHooksForBeginEndReadAndWritePaths()
+	{
+		using var readStream = new ObservedCounterStream(new MemoryStream([1, 2, 3]));
+		var buffer = new byte[4];
+
+		var readResult = readStream.BeginRead(buffer, offset: 0, count: 2, callback: null, state: null);
+
+		Assert.AreEqual(expected: 2, readStream.EndRead(readResult));
+		CollectionAssert.AreEqual(new[] { "pre-read:2", "post-read:2" }, readStream.Events);
+
+		using var destination = new MemoryStream();
+		using var writeStream = new ObservedCounterStream(destination);
+
+		var writeResult = writeStream.BeginWrite([4, 5, 6], offset: 0, count: 3, callback: null, state: null);
+		writeStream.EndWrite(writeResult);
+
+		CollectionAssert.AreEqual(new[] { "pre-write:3", "post-write:3" }, writeStream.Events);
+		CollectionAssert.AreEqual(new byte[] { 4, 5, 6 }, destination.ToArray());
+	}
+
+	[TestMethod]
+	public void WriteLimitStreamAppliesLimitToBeginWrite()
+	{
+		using var stream = new WriteLimitStream(maxWriteBytes: 2);
+
+		stream.EndWrite(stream.BeginWrite([1, 2], offset: 0, count: 2, callback: null, state: null));
+
+		Assert.ThrowsExactly<IOException>([ExcludeFromCodeCoverage]() => stream.BeginWrite([3], offset: 0, count: 1, callback: null, state: null));
+	}
+
+	[TestMethod]
 	public void CounterStreamBaseHooksAndSpanOperationsAreNoOpsAroundDelegatedAccess()
 	{
 		using var readStream = new CounterStream(new MemoryStream([1, 2]));

@@ -21,15 +21,21 @@ using Xtate.Interpreter;
 namespace Xtate.Persistence.Services;
 
 /// <summary>
-///     The host data of a resumed state machine. <see cref="ResumedStateMachineGetter" /> sets it when it reads the
-///     storage
-///     of the machine, before the machine runs.
+///     The host data and the inherited invoke data of a resumed state machine. <see cref="ResumedStateMachineGetter" />
+///     sets
+///     them when it reads the storage of the machine, before the machine runs.
 /// </summary>
-public class ResumedStateMachineHostData : IStateMachineHostData
+public class ResumedStateMachineData : IStateMachineHostData, IStateMachineInheritedInvokeData
 {
 #region Interface IStateMachineHostData
 
 	public DataModelValue HostData { get; internal set; }
+
+#endregion
+
+#region Interface IStateMachineInheritedInvokeData
+
+	public DataModelValue InheritedInvokeData { get; internal set; }
 
 #endregion
 }

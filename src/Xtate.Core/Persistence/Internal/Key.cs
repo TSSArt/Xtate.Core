@@ -201,5 +201,7 @@ internal enum Key
 
 	Version,
 
-	HostData
+	HostData,
+
+	InvokeData
 }

@@ -29,5 +29,7 @@ public enum StorageType
 
 	StateMachineExternalServices,
 
+	StateMachineInvokeData,
+
 	HostContext
 }

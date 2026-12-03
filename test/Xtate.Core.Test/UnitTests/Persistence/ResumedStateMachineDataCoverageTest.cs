@@ -23,27 +23,32 @@ using Xtate.StateMachine;
 namespace Xtate.Core.Test.UnitTests.Persistence;
 
 [TestClass]
-public class ResumedStateMachineHostDataCoverageTest
+public class ResumedStateMachineDataCoverageTest
 {
 	/// <summary>
-	///     The services a resumed machine invokes ask for its host data from their own scopes. They must get the one instance
-	///     of the machine: a reader of the storage created in their scope would read and dispose the storage of that scope.
+	///     The services a resumed machine invokes ask for its host data and inherited invoke data from their own scopes. They
+	///     must get the one instance of the machine: a reader of the storage created in their scope would read and dispose the
+	///     storage of that scope.
 	/// </summary>
 	[TestMethod]
-	public async Task AScopeBelowAResumedMachineGetsTheHostDataOfTheMachine()
+	public async Task AScopeBelowAResumedMachineGetsTheDataOfTheMachine()
 	{
 		var stateMachine = new ResumedStateMachine(SessionId.FromString("resumed"));
 
 		await using var container = Container.Create(stateMachine.AddServices);
 
 		var hostData = await container.GetRequiredService<IStateMachineHostData>();
+		var invokeData = await container.GetRequiredService<IStateMachineInheritedInvokeData>();
 		var scopeFactory = await container.GetRequiredService<IServiceScopeFactory>();
 
 		await using var scope = scopeFactory.CreateScope();
 
 		var hostDataInScope = await scope.ServiceProvider.GetRequiredService<IStateMachineHostData>();
+		var invokeDataInScope = await scope.ServiceProvider.GetRequiredService<IStateMachineInheritedInvokeData>();
 
-		Assert.IsInstanceOfType<ResumedStateMachineHostData>(hostData);
+		Assert.IsInstanceOfType<ResumedStateMachineData>(hostData);
 		Assert.AreSame(hostData, hostDataInScope);
+		Assert.AreSame<object>(hostData, invokeData);
+		Assert.AreSame(invokeData, invokeDataInScope);
 	}
 }

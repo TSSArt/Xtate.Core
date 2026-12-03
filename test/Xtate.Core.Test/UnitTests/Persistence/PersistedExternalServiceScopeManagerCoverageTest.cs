@@ -94,7 +94,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 						  StateMachineCollection = stateMachineCollection.Object,
 						  ParentStateMachineSessionId = Mock.Of<IStateMachineSessionId>(value => value.SessionId == SessionId.FromString("parent")),
 						  ParentStateMachineHostData = Mock.Of<IStateMachineHostData>(),
-						  ParentStateMachineLineage = Mock.Of<IStateMachineLineage>(lineage => lineage.Lineage == Array.Empty<SessionId>()),
+						  ParentStateMachineInvokeData = Mock.Of<IStateMachineInvokeData>(),
 						  ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(value => value.InvokeId == invokeId),
 						  ExternalServiceType = Mock.Of<IExternalServiceType>(value => value.Type == Const.ScxmlServiceTypeId),
 						  TaskMonitor = taskMonitor,
@@ -140,7 +140,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 						  StateMachineCollection = stateMachineCollection.Object,
 						  ParentStateMachineSessionId = Mock.Of<IStateMachineSessionId>(value => value.SessionId == SessionId.FromString("parent")),
 						  ParentStateMachineHostData = Mock.Of<IStateMachineHostData>(),
-						  ParentStateMachineLineage = Mock.Of<IStateMachineLineage>(lineage => lineage.Lineage == Array.Empty<SessionId>()),
+						  ParentStateMachineInvokeData = Mock.Of<IStateMachineInvokeData>(),
 						  ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(value => value.InvokeId == invokeId),
 						  ExternalServiceType = Mock.Of<IExternalServiceType>(value => value.Type == Const.ScxmlServiceTypeId),
 						  TaskMonitor = taskMonitor,
@@ -685,7 +685,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 			Mock.Of<IStateMachineSessionId>(service => service.SessionId == SessionId.FromString("parent")),
 			Mock.Of<IStateMachineLocation>(),
 			Mock.Of<ICaseSensitivity>(),
-			Mock.Of<IEventScheduler>());
+			Mock.Of<IEventScheduler>(),
+			Mock.Of<IStateMachineInvokeData>());
 
 	private static ResumeExternalServiceClass CreateResumeExternalServiceClass(InvokeData invokeData, IExternalServiceCollection _) =>
 		new(
@@ -694,7 +695,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 			Mock.Of<IStateMachineSessionId>(service => service.SessionId == SessionId.FromString("parent")),
 			Mock.Of<IStateMachineLocation>(),
 			Mock.Of<ICaseSensitivity>(),
-			Mock.Of<IEventScheduler>());
+			Mock.Of<IEventScheduler>(),
+			Mock.Of<IStateMachineInvokeData>());
 
 	[ExcludeFromCodeCoverage]
 	private sealed class CapturingTaskMonitor : ITaskMonitor

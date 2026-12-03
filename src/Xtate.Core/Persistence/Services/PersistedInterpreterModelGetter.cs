@@ -35,6 +35,8 @@ public class PersistedInterpreterModelGetter
 
 	public required IStateMachineHostData? StateMachineHostData { private get; [SetByIoC] init; }
 
+	public required IStateMachineInheritedInvokeData? StateMachineInheritedInvokeData { private get; [SetByIoC] init; }
+
 	public required InterpreterModelBuilder InterpreterModelBuilder { private get; [SetByIoC] init; }
 
 	public required IErrorProcessor ErrorProcessor { private get; [SetByIoC] init; }
@@ -106,6 +108,7 @@ public class PersistedInterpreterModelGetter
 			bucket.Add(Key.Location, StateMachineLocation?.Location);
 			bucket.AddDataModelValue(Key.Arguments, StateMachineArguments?.Arguments ?? DataModelValue.Undefined);
 			bucket.AddDataModelValue(Key.HostData, StateMachineHostData?.HostData ?? DataModelValue.Undefined);
+			bucket.AddDataModelValue(Key.InvokeData, StateMachineInheritedInvokeData?.InheritedInvokeData ?? DataModelValue.Undefined);
 			bucket.Add(Key.StateMachineDefinition, span);
 		}
 		finally

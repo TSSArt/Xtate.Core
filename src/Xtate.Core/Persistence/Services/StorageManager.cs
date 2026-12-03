@@ -37,6 +37,7 @@ public class StorageManager
 			StorageType.StateMachineIncomingEvents   => StorageProvider.GetTransactionalStorage(GetPartition(StateMachineSessionId.SessionId), key: @"evt"),
 			StorageType.StateMachineScheduledEvents  => StorageProvider.GetTransactionalStorage(GetPartition(StateMachineSessionId.SessionId), key: @"sch"),
 			StorageType.StateMachineExternalServices => StorageProvider.GetTransactionalStorage(GetPartition(StateMachineSessionId.SessionId), key: @"inv"),
+			StorageType.StateMachineInvokeData       => StorageProvider.GetTransactionalStorage(GetPartition(StateMachineSessionId.SessionId), key: @"ivd"),
 			StorageType.HostContext                  => StorageProvider.GetTransactionalStorage(partition: @"host", key: @"ctx"),
 			_                                        => throw Infra.Unmatched(storageType)
 		};

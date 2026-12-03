@@ -89,11 +89,6 @@ public class StateMachineHostDataTest
 
 		CollectionAssert.AreEqual(new[] { "instance-1", "instance-1" }, probes.InstanceIds);
 		Assert.AreEqual(expected: 0, labels.Count("failed"));
-
-		// The probe of the root sees the root; the probe of the child sees the child, then the root.
-		var lineages = probes.Lineages;
-		CollectionAssert.Contains(lineages, element: "host-data-inherited");
-		Assert.IsTrue(lineages.Exists(static lineage => lineage.Split('/') is [_, "host-data-inherited"]), string.Join(separator: ", ", lineages));
 	}
 
 	[TestMethod]
@@ -160,10 +155,6 @@ public class StateMachineHostDataTest
 		var instanceIds = probes.InstanceIds;
 		Assert.IsGreaterThanOrEqualTo(lowerBound: 3, instanceIds.Count);
 		Assert.IsTrue(instanceIds.TrueForAll(static key => key == "instance-1"), string.Join(separator: ", ", instanceIds));
-
-		// The resumed child is below the root again: the lineage is built again from its parent.
-		var lineages = probes.Lineages;
-		Assert.IsTrue(lineages.FindAll(static lineage => lineage.Split('/') is [_, "host-data-resumed"]).Count >= 2, string.Join(separator: ", ", lineages));
 		Assert.AreEqual(expected: 0, labels.Count("failed"));
 	}
 
@@ -188,8 +179,6 @@ public class StateMachineHostDataTest
 
 		private readonly List<string> _instanceIds = [];
 
-		private readonly List<string> _lineages = [];
-
 		public List<string> InstanceIds
 		{
 			get
@@ -198,26 +187,6 @@ public class StateMachineHostDataTest
 				{
 					return [.. _instanceIds];
 				}
-			}
-		}
-
-		/// <summary>The lineage each probe saw, the session ids joined with <c>/</c>.</summary>
-		public List<string> Lineages
-		{
-			get
-			{
-				lock (_lineages)
-				{
-					return [.. _lineages];
-				}
-			}
-		}
-
-		public void AddLineage(IReadOnlyList<SessionId> lineage)
-		{
-			lock (_lineages)
-			{
-				_lineages.Add(string.Join(separator: "/", lineage.Select(static id => id.Value)));
 			}
 		}
 
@@ -244,13 +213,10 @@ public class StateMachineHostDataTest
 
 		public required IStateMachineHostData StateMachineHostData { private get; [SetByIoC] init; }
 
-		public required IStateMachineLineage StateMachineLineage { private get; [SetByIoC] init; }
-
 		public required Probes Probes { private get; [SetByIoC] init; }
 
 		protected override ValueTask<DataModelValue> Execute()
 		{
-			Probes.AddLineage(StateMachineLineage.Lineage);
 			Probes.Add(StateMachineHostData.HostData);
 
 			return default;

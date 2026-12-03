@@ -121,7 +121,7 @@ public class ScopeManagerCompletionTest
 			var serviceClass = new ExternalServiceClass(
 				invokeData, Mock.Of<IEventDispatcher>(),
 				Mock.Of<IStateMachineSessionId>(value => value.SessionId == SessionId.FromString("parent")),
-				Mock.Of<IStateMachineLocation>(), Mock.Of<ICaseSensitivity>(), Mock.Of<IEventScheduler>());
+				Mock.Of<IStateMachineLocation>(), Mock.Of<ICaseSensitivity>(), Mock.Of<IEventScheduler>(), Mock.Of<IStateMachineInvokeData>());
 			owner = manager;
 			start = async () => (await manager.Start(serviceClass, CancellationToken.None)).WaitForCompletion().AsTask();
 		}

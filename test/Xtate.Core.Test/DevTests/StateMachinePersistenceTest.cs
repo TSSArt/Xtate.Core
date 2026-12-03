@@ -31,6 +31,8 @@ public class StateMachinePersistenceTest
 
 		private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, MemoryStream>> _storage = new();
 
+		public ICollection<string> Partitions => _storage.Keys;
+
 	#region Interface IStorageProvider
 
 		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key)

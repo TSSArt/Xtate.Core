@@ -30,8 +30,9 @@ public class ResumeExternalServiceClass(
 	IStateMachineSessionId stateMachineSessionId,
 	IStateMachineLocation stateMachineLocation,
 	ICaseSensitivity caseSensitivity,
-	IEventScheduler eventScheduler)
-	: ExternalServiceClass(invokeData, eventDispatcher, stateMachineSessionId, stateMachineLocation, caseSensitivity, eventScheduler), IResumeExternalService
+	IEventScheduler eventScheduler,
+	IStateMachineInvokeData stateMachineInvokeData)
+	: ExternalServiceClass(invokeData, eventDispatcher, stateMachineSessionId, stateMachineLocation, caseSensitivity, eventScheduler, stateMachineInvokeData), IResumeExternalService
 {
 	public override void AddServices(IServiceCollection services)
 	{

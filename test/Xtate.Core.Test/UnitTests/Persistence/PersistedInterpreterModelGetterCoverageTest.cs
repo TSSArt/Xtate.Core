@@ -45,6 +45,7 @@ public class PersistedInterpreterModelGetterCoverageTest
 					 {
 						 StateMachineSessionId = Mock.Of<IStateMachineSessionId>(value => value.SessionId == SessionId.FromString("session")),
 						 StateMachineLocation = null, StateMachineArguments = null, StateMachineHostData = null, TransactionalStorage = storage,
+						 StateMachineInheritedInvokeData = Mock.Of<IStateMachineInheritedInvokeData>(value => value.InheritedInvokeData == "inherited"),
 						 InterpreterModelBuilder = null!, ErrorProcessor = null!
 					 };
 		var save = typeof(PersistedInterpreterModelGetter).GetMethod(name: "SaveInterpreterModel", BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -52,6 +53,7 @@ public class PersistedInterpreterModelGetterCoverageTest
 		Assert.AreEqual(expected: 1, bucket.GetInt32(Key.Version));
 		Assert.IsNull(bucket.GetString("obsolete"));
 		Assert.AreEqual(SessionId.FromString("session"), bucket.GetSessionId(Key.SessionId));
+		Assert.AreEqual(expected: "inherited", bucket.GetDataModelValue(Key.InvokeData).AsString(), message: "the inherited invoke data are stored with the definition");
 		Assert.IsTrue(bucket.TryGet(Key.StateMachineDefinition, out var definition));
 		using var restored = new InMemoryStorage(definition.Span);
 		Assert.AreEqual(expected: "new value", new Bucket(restored).GetString("fresh"));
@@ -95,6 +97,17 @@ public class PersistedInterpreterModelGetterCoverageTest
 	}
 
 	[TestMethod]
+	public void InheritedInvokeDataAreRestoredFromTheDefinitionStorage()
+	{
+		using var storage = new TestTransactionalStorage();
+		new Bucket(storage).AddDataModelValue(Key.InvokeData, item: "inherited");
+		var data = new ResumedStateMachineData();
+		_ = CreateGetter(storage, SessionId.FromString("session"), data);
+
+		Assert.AreEqual(expected: "inherited", data.InheritedInvokeData.AsString());
+	}
+
+	[TestMethod]
 	public void MissingStateMachineDefinitionIsRejectedWhenRequested()
 	{
 		using var storage = new TestTransactionalStorage();
@@ -103,8 +116,8 @@ public class PersistedInterpreterModelGetterCoverageTest
 		Assert.ThrowsExactly<PersistenceException>(getter.GetStateMachine);
 	}
 
-	private static ResumedStateMachineGetter CreateGetter(IStorage storage, SessionId sessionId) =>
-		new(Mock.Of<IStateMachineSessionId>(value => value.SessionId == sessionId), storage, static memory => new InMemoryStorage(memory.Span), new ResumedStateMachineHostData());
+	private static ResumedStateMachineGetter CreateGetter(IStorage storage, SessionId sessionId, ResumedStateMachineData? data = null) =>
+		new(Mock.Of<IStateMachineSessionId>(value => value.SessionId == sessionId), storage, static memory => new InMemoryStorage(memory.Span), data ?? new ResumedStateMachineData());
 
 	private sealed class StoredModelRoot() : StateMachineNode(
 												 new DocumentIdNode(null), new StateMachineEntity

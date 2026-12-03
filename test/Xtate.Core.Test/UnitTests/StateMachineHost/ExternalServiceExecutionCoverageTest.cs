@@ -54,7 +54,8 @@ public class ExternalServiceExecutionCoverageTest
 			Mock.Of<IStateMachineSessionId>(s => s.SessionId == sessionId),
 			Mock.Of<IStateMachineLocation>(l => l.Location == location),
 			Mock.Of<ICaseSensitivity>(c => c.CaseInsensitive),
-			parentScheduler);
+			parentScheduler,
+			Mock.Of<IStateMachineInvokeData>());
 
 		Assert.AreSame(invokeId, ((IExternalServiceInvokeId)serviceClass).InvokeId);
 		Assert.AreEqual(invokeData.Type, ((IExternalServiceType)serviceClass).Type);

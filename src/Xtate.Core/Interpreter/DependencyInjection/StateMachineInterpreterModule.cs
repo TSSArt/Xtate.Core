@@ -33,7 +33,7 @@ public class StateMachineInterpreterModule : Module<InterpreterModelBuilderModul
 		Services.AddSharedImplementation<UniqueStateMachineSessionId>(SharedWithin.Scope).For<IStateMachineSessionId>(Option.IfNotRegistered);
 		Services.AddSharedImplementation<NoStateMachineArguments>(SharedWithin.Scope).For<IStateMachineArguments>(Option.IfNotRegistered);
 		Services.AddSharedImplementation<NoStateMachineHostData>(SharedWithin.Scope).For<IStateMachineHostData>(Option.IfNotRegistered);
-		Services.AddSharedImplementation<NoStateMachineLineage>(SharedWithin.Scope).For<IStateMachineLineage>(Option.IfNotRegistered);
+		Services.AddSharedImplementation<StateMachineInvokeData>(SharedWithin.Scope).For<IStateMachineInvokeData>(Option.IfNotRegistered);
 
 		Services.AddImplementation<NoExternalConnections>().For<IExternalCommunication>(Option.IfNotRegistered).For<IExternalServiceManager>(Option.IfNotRegistered);
 
@@ -61,6 +61,7 @@ public class StateMachineInterpreterModule : Module<InterpreterModelBuilderModul
 		Services.AddImplementation<ArgsXDataModelProperty>().For<IXDataModelProperty>();
 		Services.AddImplementation<ConfigurationXDataModelProperty>().For<IXDataModelProperty>();
 		Services.AddImplementation<HostXDataModelProperty>().For<IXDataModelProperty>();
+		Services.AddImplementation<InvokeXDataModelProperty>().For<IXDataModelProperty>();
 
 		Services.AddType<StateMachineRuntimeError>(Option.IfNotRegistered);
 

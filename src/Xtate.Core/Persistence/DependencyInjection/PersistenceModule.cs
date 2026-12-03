@@ -60,6 +60,7 @@ public class PersistenceModule : Module<StateMachineInterpreterModule, Persisten
 		Services.ForService<ITransactionalStorage, StorageType>().UseArgValue(StorageType.StateMachineIncomingEvents).IfAncestor<PersistentEventQueue>();
 		Services.ForService<ITransactionalStorage, StorageType>().UseArgValue(StorageType.StateMachineScheduledEvents).IfAncestor<PersistentEventScheduler>();
 		Services.ForService<ITransactionalStorage, StorageType>().UseArgValue(StorageType.StateMachineExternalServices).IfAncestor<PersistedExternalServiceScopeManager>();
+		Services.ForService<ITransactionalStorage, StorageType>().UseArgValue(StorageType.StateMachineInvokeData).IfAncestor<PersistedStateMachineInvokeData>();
 		Services.ForService<ITransactionalStorage, StorageType>().UseArgValue(StorageType.HostContext).IfAncestor<PersistedStateMachineScopeManager>();
 		Services.ForService<IStorage, StorageType>().UseArgValue(StorageType.StateMachineDefinition).IfAncestor<ResumedStateMachineGetter>();
 
@@ -68,6 +69,7 @@ public class PersistenceModule : Module<StateMachineInterpreterModule, Persisten
 		Services.AddSharedImplementation<PersistentEventQueue>(SharedWithin.Scope).For<IEventReader>().For<IEventDispatcher>();
 		Services.AddSharedImplementation<PersistedStateMachineScopeManager>(SharedWithin.Container).For<IPersistedStateMachineScopeManager>().For<IStateMachineScopeManager>();
 		Services.AddSharedImplementation<PersistentEventScheduler>(SharedWithin.Scope).For<IEventScheduler>();
+		Services.AddSharedImplementation<PersistedStateMachineInvokeData>(SharedWithin.Scope).For<IStateMachineInvokeData>();
 		Services.AddSharedImplementation<PersistedExternalServiceScopeManager>(SharedWithin.Scope).For<PersistedExternalServiceScopeManager>().For<IExternalServiceScopeManager>();
 		Services.AddSharedImplementation<PersistedExternalServiceController>(SharedWithin.Scope).For<IExternalServiceController>();
 		Services.AddImplementation<PersistedStateMachineExternalService>().For<StateMachineExternalService>();

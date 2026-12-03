@@ -102,59 +102,35 @@ internal class CounterStream(Stream stream) : DelegatedStream(stream)
 		PostWrite(1);
 	}
 
-	// The APM methods go through the counting Task-based methods; the base class forwards them straight to the inner stream.
+	// The base class forwards the APM methods straight to the inner stream, past the counting.
 	// .NET Framework's HttpContent writes the request body with BeginWrite/EndWrite.
 	public override IAsyncResult BeginRead(byte[] buffer,
 										   int offset,
 										   int count,
 										   AsyncCallback? callback,
 										   object? state) =>
-		ToAsyncResult(ReadAsync(buffer, offset, count, CancellationToken.None), callback, state);
+		base.BeginRead(buffer, offset, PreReadInt(count), callback, state);
 
-	public override int EndRead(IAsyncResult asyncResult) => ((Task<int>)asyncResult).GetAwaiter().GetResult();
+	public override int EndRead(IAsyncResult asyncResult) => PostReadInt(base.EndRead(asyncResult));
 
 	public override IAsyncResult BeginWrite(byte[] buffer,
 											int offset,
 											int count,
 											AsyncCallback? callback,
-											object? state) =>
-		ToAsyncResult(WriteAsyncWithResult(buffer, offset, count), callback, state);
-
-	public override void EndWrite(IAsyncResult asyncResult) => ((Task<int>)asyncResult).GetAwaiter().GetResult();
-
-	private async Task<int> WriteAsyncWithResult(byte[] buffer, int offset, int count)
+											object? state)
 	{
-		await WriteAsync(buffer, offset, count, CancellationToken.None).ConfigureAwait(false);
+		PreWrite(count);
 
-		return count;
+		return new AsyncResultWrapper(base.BeginWrite(buffer, offset, count, callback, state), count);
 	}
 
-	private static Task<T> ToAsyncResult<T>(Task<T> task, AsyncCallback? callback, object? state)
+	public override void EndWrite(IAsyncResult asyncResult)
 	{
-		var tcs = new TaskCompletionSource<T>(state);
+		var asyncResultWrapper = (AsyncResultWrapper)asyncResult;
 
-		task.ContinueWith(
-			static (completedTask, arg) =>
-			{
-				var (taskCompletionSource, asyncCallback) = ((TaskCompletionSource<T>, AsyncCallback?))arg!;
+		base.EndWrite(asyncResultWrapper.UnderlyingAsyncResult);
 
-				if (completedTask.IsFaulted)
-				{
-					taskCompletionSource.TrySetException(completedTask.Exception!.InnerExceptions);
-				}
-				else if (completedTask.IsCanceled)
-				{
-					taskCompletionSource.TrySetCanceled();
-				}
-				else
-				{
-					taskCompletionSource.TrySetResult(completedTask.Result);
-				}
-
-				asyncCallback?.Invoke(taskCompletionSource.Task);
-			}, (tcs, callback), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-
-		return tcs.Task;
+		PostWrite(asyncResultWrapper.WriteCount);
 	}
 
 	public override int Read(Span<byte> buffer) => PostReadInt(base.Read(buffer[..PreReadInt(buffer.Length)]));
@@ -178,5 +154,24 @@ internal class CounterStream(Stream stream) : DelegatedStream(stream)
 		base.Write(buffer);
 
 		PostWrite(buffer.Length);
+	}
+
+	private class AsyncResultWrapper(IAsyncResult underlyingAsyncResult, int writeCount) : IAsyncResult
+	{
+		public IAsyncResult UnderlyingAsyncResult => underlyingAsyncResult;
+
+		public int WriteCount { get; } = writeCount;
+
+	#region Interface IAsyncResult
+
+		public object? AsyncState => UnderlyingAsyncResult.AsyncState;
+
+		public WaitHandle AsyncWaitHandle => UnderlyingAsyncResult.AsyncWaitHandle;
+
+		public bool CompletedSynchronously => UnderlyingAsyncResult.CompletedSynchronously;
+
+		public bool IsCompleted => UnderlyingAsyncResult.IsCompleted;
+
+	#endregion
 	}
 }

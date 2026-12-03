@@ -464,7 +464,8 @@ public static class XmlConverter
 	/// </summary>
 	/// <remarks>
 	///     A struct, because one lives on the stack of every element level. A text read in one piece, the usual case, is kept
-	///     as the string of the reader; a <see cref="StringBuilder" /> is created only when a second piece follows, and is reused
+	///     as the string of the reader; a <see cref="StringBuilder" /> is created only when a second piece follows, and is
+	///     reused
 	///     for the next text of the element.
 	/// </remarks>
 	private struct ElementContent

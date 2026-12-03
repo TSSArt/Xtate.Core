@@ -31,7 +31,8 @@ public class ExternalServiceClass(
 	IStateMachineSessionId stateMachineSessionId,
 	IStateMachineLocation stateMachineLocation,
 	ICaseSensitivity caseSensitivity,
-	IEventScheduler eventScheduler)
+	IEventScheduler eventScheduler,
+	IStateMachineInvokeData stateMachineInvokeData)
 	: IExternalServiceInvokeId,
 	  IExternalServiceType,
 	  IExternalServiceSource,
@@ -130,6 +131,9 @@ public class ExternalServiceClass(
 		services.AddForwarding<IParentStateMachineSessionId>(self);
 
 		services.AddForwarding<IEventScheduler>(_ => eventScheduler);
+
+		// The services of the invoke work for the machine that invokes them: they read and set its invoke data, not a copy.
+		services.AddForwarding<IStateMachineInvokeData>(_ => stateMachineInvokeData);
 		services.AddConstant<IStateMachineContext?>(null);
 	}
 }

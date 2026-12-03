@@ -26,10 +26,10 @@ namespace Xtate.Persistence.Services;
 public class ResumedStateMachine : StateMachineClass
 {
 	/// <summary>
-	///     The host data read from the storage of the machine. One instance for the machine: the services it invokes ask for
-	///     the host data from their own scopes, and must get this value, not a new reader of the storage.
+	///     The host data and the inherited invoke data read from the storage of the machine. One instance for the machine: the
+	///     services it invokes ask for them from their own scopes, and must get these values, not a new reader of the storage.
 	/// </summary>
-	private readonly ResumedStateMachineHostData _hostData = new();
+	private readonly ResumedStateMachineData _data = new();
 
 	public ResumedStateMachine(SessionId sessionId) => SessionId = sessionId;
 
@@ -39,7 +39,8 @@ public class ResumedStateMachine : StateMachineClass
 
 		services.AddModule<PersistenceModule>();
 		services.AddSharedFactory<ResumedStateMachineGetter>(SharedWithin.Scope).For<IStateMachine>().For<IStateMachineLocation>().For<IStateMachineArguments>();
-		services.AddForwarding(_ => _hostData);
-		services.AddForwarding<IStateMachineHostData>(_ => _hostData);
+		services.AddForwarding(_ => _data);
+		services.AddForwarding<IStateMachineHostData>(_ => _data);
+		services.AddForwarding<IStateMachineInheritedInvokeData>(_ => _data);
 	}
 }

@@ -137,7 +137,8 @@ public class HostDispatchAndOptionsCoverageTest
 			Mock.Of<IStateMachineSessionId>(),
 			Mock.Of<IStateMachineLocation>(),
 			Mock.Of<ICaseSensitivity>(),
-			Mock.Of<IEventScheduler>());
+			Mock.Of<IEventScheduler>(),
+			Mock.Of<IStateMachineInvokeData>());
 
 	[TestMethod]
 	public async Task ExternalEventDispatcherRoutesSessionsHandledAndUnhandledInvokesAndUnknownServices()

@@ -61,8 +61,8 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 	/// <summary>The host data of the machine that invokes: the invoked machine inherits it.</summary>
 	public required IStateMachineHostData ParentStateMachineHostData { private get; [SetByIoC] init; }
 
-	/// <summary>The lineage of the machine that invokes: the invoked machine is below it.</summary>
-	public required IStateMachineLineage ParentStateMachineLineage { protected get; [SetByIoC] init; }
+	/// <summary>The invoke data of the machine that invokes: the invoked machine starts with a copy of them.</summary>
+	public required IStateMachineInvokeData ParentStateMachineInvokeData { private get; [SetByIoC] init; }
 
 	public SessionId ParentSessionId => ParentStateMachineSessionId.SessionId;
 
@@ -143,7 +143,7 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 									Location = StateMachineLocation.Location!,
 									Arguments = Parameters,
 									HostData = ParentStateMachineHostData.HostData,
-									ParentLineage = ParentStateMachineLineage.Lineage
+									InvokeData = ParentStateMachineInvokeData.InvokeData
 								};
 		}
 
@@ -157,7 +157,7 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 									Type = Type,
 									Arguments = Parameters,
 									HostData = ParentStateMachineHostData.HostData,
-									ParentLineage = ParentStateMachineLineage.Lineage
+									InvokeData = ParentStateMachineInvokeData.InvokeData
 								};
 		}
 

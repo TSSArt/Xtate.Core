@@ -128,13 +128,13 @@ public class DataConverterAndForEachCoverageTest
 		Assert.AreEqual(expected: "platform", converter.FromEvent(new IncomingEvent { Name = (EventName)"platform", Type = EventType.Platform }).AsList()["type"].AsString());
 		Assert.AreEqual(expected: "internal", converter.FromEvent(new IncomingEvent { Name = (EventName)"internal", Type = EventType.Internal }).AsList()["type"].AsString());
 
-		var exceptionList = converter.FromException(new InvalidOperationException("boom", new ApplicationException("inner"))).AsList();
+		var exceptionList = converter.FromException(new InvalidOperationException(message: "boom", new ApplicationException("inner"))).AsList();
 
 		Assert.AreEqual(expected: "boom", exceptionList["MESSAGE"].AsString());
 		Assert.AreEqual(nameof(InvalidOperationException), exceptionList["typename"].AsString());
 		Assert.IsTrue(exceptionList.ContainsKey("TYPEFULLNAME"));
 		Assert.IsTrue(exceptionList.ContainsKey("innerException"));
-		Assert.AreEqual("inner", exceptionList["innerException"]["MESSAGE"].AsString());
+		Assert.AreEqual(expected: "inner", exceptionList["innerException"]["MESSAGE"].AsString());
 	}
 
 	[TestMethod]

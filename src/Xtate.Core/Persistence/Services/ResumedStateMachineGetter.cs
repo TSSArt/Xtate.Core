@@ -34,7 +34,7 @@ public class ResumedStateMachineGetter
 	public ResumedStateMachineGetter(IStateMachineSessionId sessionId,
 									 IStorage storage,
 									 Func<ReadOnlyMemory<byte>, InMemoryStorage> storageFactory,
-									 ResumedStateMachineHostData hostData)
+									 ResumedStateMachineData data)
 	{
 		try
 		{
@@ -56,7 +56,9 @@ public class ResumedStateMachineGetter
 
 			_stateMachineArguments = new Arguments(bucket.GetDataModelValue(Key.Arguments));
 
-			hostData.HostData = StateMachineHostData.Combine(bucket.GetDataModelValue(Key.HostData), DataModelValue.Undefined);
+			data.HostData = StateMachineHostData.Combine(bucket.GetDataModelValue(Key.HostData), DataModelValue.Undefined);
+
+			data.InheritedInvokeData = bucket.GetDataModelValue(Key.InvokeData);
 
 			_stateMachine = bucket.TryGet(Key.StateMachineDefinition, out var memory) ? new StateMachineReader().Build(new Bucket(storageFactory(memory))) : null;
 		}

@@ -22,17 +22,15 @@ using Xtate.StateMachine;
 
 namespace Xtate.Class;
 
-public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineArguments, IStateMachineHostData, IStateMachineLineage, IStateMachineLocation
+public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineArguments, IStateMachineHostData, IStateMachineInheritedInvokeData, IStateMachineLocation
 {
 	private readonly DataModelValue _arguments;
 
 	private readonly DataModelValue _hostData;
 
+	private readonly DataModelValue _invokeData;
+
 	private readonly Uri? _location;
-
-	private readonly IReadOnlyList<SessionId> _parentLineage = [];
-
-	private IReadOnlyList<SessionId>? _lineage;
 
 	public Uri Location
 	{
@@ -55,13 +53,12 @@ public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineA
 	}
 
 	/// <summary>
-	///     The lineage of the machine that invokes this one (<see cref="IStateMachineLineage" />); empty for a root. The
-	///     engine
-	///     sets it for a machine it invokes.
+	///     The invoke data the machine starts with (<see cref="IStateMachineInvokeData" />): the engine sets the invoke data
+	///     of the machine that invokes this one; undefined for a root.
 	/// </summary>
-	public IReadOnlyList<SessionId> ParentLineage
+	public DataModelValue InvokeData
 	{
-		init => _parentLineage = value ?? [];
+		init => _invokeData = value;
 	}
 
 #region Interface IStateMachineArguments
@@ -76,9 +73,9 @@ public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineA
 
 #endregion
 
-#region Interface IStateMachineLineage
+#region Interface IStateMachineInheritedInvokeData
 
-	IReadOnlyList<SessionId> IStateMachineLineage.Lineage => _lineage ??= [SessionId, .. _parentLineage];
+	DataModelValue IStateMachineInheritedInvokeData.InheritedInvokeData => _invokeData;
 
 #endregion
 
@@ -105,7 +102,7 @@ public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineA
 		services.AddForwarding<IStateMachineSessionId>(self);
 		services.AddForwarding<IStateMachineArguments>(self);
 		services.AddForwarding<IStateMachineHostData>(self);
-		services.AddForwarding<IStateMachineLineage>(self);
+		services.AddForwarding<IStateMachineInheritedInvokeData>(self);
 		services.AddForwarding<IStateMachineLocation>(self);
 	}
 }
