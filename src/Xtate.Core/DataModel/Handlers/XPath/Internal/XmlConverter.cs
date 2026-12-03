@@ -462,43 +462,80 @@ public static class XmlConverter
 	///     What has been read inside an element. The value of an element that has only text is the text; next to child
 	///     elements every piece of text is an item of its own.
 	/// </summary>
-	private sealed class ElementContent
+	/// <remarks>
+	///     A struct, because one lives on the stack of every element level. A text read in one piece, the usual case, is kept
+	///     as the string of the reader; a <see cref="StringBuilder" /> is created only when a second piece follows, and is reused
+	///     for the next text of the element.
+	/// </remarks>
+	private struct ElementContent
 	{
 		private DataModelList? _list;
 
-		private StringBuilder? _text;
+		private string? _text;
 
-		public void AddText(string text) => (_text ??= new StringBuilder()).Append(text);
+		private StringBuilder? _textBuilder;
+
+		public void AddText(string text)
+		{
+			if (_text is null)
+			{
+				_text = text;
+
+				return;
+			}
+
+			if (_textBuilder is null)
+			{
+				_textBuilder = new StringBuilder(_text.Length + text.Length);
+				_textBuilder.Append(_text);
+			}
+
+			_textBuilder.Append(text);
+		}
 
 		public void AddElement(string? key, in DataModelValue value, DataModelList? metadata)
 		{
 			_list ??= [];
 
-			FlushText(_list);
+			if (TakeText() is { } text)
+			{
+				_list.Add(key: null, text, metadata: null);
+			}
 
 			_list.Add(key, value, metadata);
 		}
 
 		public DataModelValue ToValue()
 		{
+			var text = TakeText();
+
 			if (_list is null)
 			{
-				return _text?.ToString();
+				return text;
 			}
 
-			FlushText(_list);
+			if (text is not null)
+			{
+				_list.Add(key: null, text, metadata: null);
+			}
 
 			return _list;
 		}
 
-		private void FlushText(DataModelList list)
+		private string? TakeText()
 		{
-			if (_text is not null)
-			{
-				list.Add(key: null, _text.ToString(), metadata: null);
+			var text = _text;
 
-				_text = null;
+			if (_textBuilder is { Length: > 0 })
+			{
+				text = _textBuilder.ToString();
+
+				_textBuilder.Clear();
 			}
+
+			_text = null;
+
+			return text;
 		}
 	}
 }

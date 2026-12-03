@@ -201,6 +201,5 @@ internal enum Key
 
 	Version,
 
-	// Appended: the values of the keys are stored.
 	HostData
 }

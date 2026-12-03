@@ -15,9 +15,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Text;
 using Xtate.Ancestor.Extensions;
 using Xtate.DataTypes;
-using Xtate.IoC;
 using Xtate.ResourceLoaders;
 using Xtate.StateMachine;
 
@@ -151,34 +151,74 @@ public class DataConverter(ICaseSensitivity? caseSensitivity)
 			};
 	}
 
-	public DataModelValue FromException(Exception exception)
+	public DataModelValue FromException(Exception exception) => LazyValue.Create(exception, _caseInsensitive, FromExceptionFactory);
+
+	private DataModelValue FromExceptionFactory(Exception exception, bool caseInsensitive)
 	{
-		Infra.Requires(exception);
+		var exceptionData = new DataModelList(caseInsensitive)
+							{
+								{ @"message", exception.Message },
+								{ @"typeName", exception.GetType().Name },
+								{ @"source", exception.Source },
+								{ @"typeFullName", exception.GetType().FullName },
+								{ @"text", GetText(exception) }
+							};
 
-		return LazyValue.Create(exception, _caseInsensitive, ValueFactory);
-
-		static DataModelValue ValueFactory(Exception exception, bool caseInsensitive)
+		if (exception.InnerException is { } innerException)
 		{
-			var exceptionData = new DataModelList(caseInsensitive)
-								{
-									{ @"message", Message(exception) },
-									{ @"typeName", exception.GetType().Name },
-									{ @"source", exception.Source },
-									{ @"typeFullName", exception.GetType().FullName },
-									{ @"stackTrace", exception.StackTrace },
-									{ @"text", exception.ToString() }
-								};
-
-			exceptionData.MakeDeepConstant();
-
-			return exceptionData;
+			exceptionData[@"innerException"] = FromException(innerException);
 		}
+
+		exceptionData.MakeDeepConstant();
+
+		return exceptionData;
 	}
 
-	// A failed factory of the container (a state machine that cannot be built, a service whose start failed) is wrapped in
-	// DependencyInjectionException, whose message names only the type: the message gives the cause after it.
-	private static string Message(Exception exception) =>
-		exception is DependencyInjectionException && exception.GetBaseException() is { } cause && cause != exception ? exception.Message + @": " + cause.Message : exception.Message;
+	private string GetText(Exception exception)
+	{
+		var sb = new StringBuilder();
+
+		AppendException(sb, exception);
+
+		return sb.ToString();
+	}
+
+	private static void AppendException(StringBuilder sb, Exception exception)
+	{
+		while (true)
+		{
+			if (exception is AggregateException aggregateException)
+			{
+				sb.Append(@"(");
+				sb.Append(aggregateException.Message);
+
+				foreach (var ex in aggregateException.InnerExceptions)
+				{
+					sb.Append(@", ");
+
+					AppendException(sb, ex);
+				}
+
+				sb.Append(@")");
+
+				break;
+			}
+
+			sb.Append(exception.GetType().FullName);
+			sb.Append(@": ");
+			sb.Append(exception.Message);
+
+			if (exception.InnerException is not { } innerException)
+			{
+				break;
+			}
+
+			sb.AppendLine();
+			sb.Append(@" ---> ");
+
+			exception = innerException;
+		}
+	}
 
 	public readonly struct Param(IParam param)
 	{

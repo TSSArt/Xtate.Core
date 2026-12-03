@@ -17,7 +17,6 @@
 
 namespace Xtate.Security;
 
-[Serializable]
 public class StateMachineSecurityException : XtateException
 {
 	public StateMachineSecurityException() { }

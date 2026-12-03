@@ -173,10 +173,7 @@ public readonly struct EventName : IReadOnlyList<IIdentifier>, IEquatable<EventN
 #pragma warning restore IDE0028
 	}
 
-	private static EventName GetEventName(IIdentifier id1,
-										  IIdentifier id2,
-										  string name,
-										  IIdentifier? suffix = null)
+	private static EventName GetEventName(IIdentifier id1, IIdentifier id2, string name)
 	{
 		if (name is null)
 		{
@@ -185,17 +182,12 @@ public readonly struct EventName : IReadOnlyList<IIdentifier>, IEquatable<EventN
 
 		var count = GetCount(name);
 
-		var buf = new IIdentifier[2 + count + (suffix is not null ? 1 : 0)];
+		var buf = new IIdentifier[2 + count];
 
 		buf[0] = id1;
 		buf[1] = id2;
 
 		SetParts(buf.AsSpan(start: 2, count), name);
-
-		if (suffix is not null)
-		{
-			buf[^1] = suffix;
-		}
 
 #pragma warning disable IDE0028
 		return new EventName(ImmutableCollectionsMarshal.AsImmutableArray(buf));

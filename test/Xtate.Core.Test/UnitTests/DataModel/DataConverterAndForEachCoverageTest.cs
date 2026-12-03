@@ -64,7 +64,8 @@ public class DataConverterAndForEachCoverageTest
 		var wrapped = converter.FromException(new DependencyInjectionException(message: "[Controller] factory exception", new InvalidOperationException("Target Id does not exist.")));
 		var plain = converter.FromException(new InvalidOperationException(message: "outer", new IOException("inner")));
 
-		Assert.AreEqual(expected: "[Controller] factory exception: Target Id does not exist.", wrapped.AsList()["message"].AsString());
+		Assert.AreEqual(expected: "[Controller] factory exception", wrapped.AsList()["message"].AsString());
+		Assert.AreEqual(expected: "Target Id does not exist.", wrapped["innerException"]["message"].AsString());
 		Assert.AreEqual(expected: "outer", plain.AsList()["message"].AsString());
 	}
 
@@ -127,12 +128,13 @@ public class DataConverterAndForEachCoverageTest
 		Assert.AreEqual(expected: "platform", converter.FromEvent(new IncomingEvent { Name = (EventName)"platform", Type = EventType.Platform }).AsList()["type"].AsString());
 		Assert.AreEqual(expected: "internal", converter.FromEvent(new IncomingEvent { Name = (EventName)"internal", Type = EventType.Internal }).AsList()["type"].AsString());
 
-		var exceptionList = converter.FromException(new InvalidOperationException("boom")).AsList();
+		var exceptionList = converter.FromException(new InvalidOperationException("boom", new ApplicationException("inner"))).AsList();
 
 		Assert.AreEqual(expected: "boom", exceptionList["MESSAGE"].AsString());
 		Assert.AreEqual(nameof(InvalidOperationException), exceptionList["typename"].AsString());
 		Assert.IsTrue(exceptionList.ContainsKey("TYPEFULLNAME"));
-		Assert.IsTrue(exceptionList.ContainsKey("text"));
+		Assert.IsTrue(exceptionList.ContainsKey("innerException"));
+		Assert.AreEqual("inner", exceptionList["innerException"]["MESSAGE"].AsString());
 	}
 
 	[TestMethod]
