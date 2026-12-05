@@ -23,5 +23,9 @@ public interface IStateMachineInterpreter
 {
 	ValueTask<DataModelValue> Run();
 
-	void TriggerDestroySignal();
+	/// <summary>
+	///     Ends the machine: it fails with <see cref="StateMachineDestroyedException" />, whose inner exception is
+	///     <paramref name="reason" /> when the caller gives one.
+	/// </summary>
+	void TriggerDestroySignal(Exception? reason = null);
 }

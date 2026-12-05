@@ -56,7 +56,7 @@ public class PersistedStateMachineInvokeData : StateMachineInvokeData, IAsyncIni
 	{
 		if (_bucket.GetDataModelValue(Key.InvokeData) is { Type: DataModelValueType.List } stored)
 		{
-			Restore(stored.AsConstant().AsList());
+			Restore(stored);
 
 			await Storage.Shrink().ConfigureAwait(false);
 		}

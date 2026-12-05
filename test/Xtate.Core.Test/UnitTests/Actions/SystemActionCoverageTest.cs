@@ -269,8 +269,8 @@ public class SystemActionCoverageTest
 
 		var collection = new Mock<IStateMachineCollection>();
 		SessionId? destroyed = null;
-		collection.Setup(static value => value.Destroy(It.IsAny<SessionId>()))
-				  .Callback<SessionId>(sessionId => destroyed = sessionId)
+		collection.Setup(static value => value.Destroy(It.IsAny<SessionId>(), null))
+				  .Callback<SessionId, Exception?>((sessionId, _) => destroyed = sessionId)
 				  .Returns(ValueTask.CompletedTask);
 		var action = CreateDestroy(
 			xml: "<destroy sessionId='child-session' />", new ErrorCollector<DestroyAction>(), collection.Object,

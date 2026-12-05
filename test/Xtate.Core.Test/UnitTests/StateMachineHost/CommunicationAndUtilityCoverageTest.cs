@@ -108,7 +108,8 @@ public class CommunicationAndUtilityCoverageTest
 		Assert.AreEqual(expected: 1, schedulerResolutions);
 		var serviceClass = new ExternalServiceClass(
 			new InvokeData(InvokeId.FromString("service"), new FullUri("urn:service"), Source: null, RawContent: null, Content: default, Parameters: default),
-			Mock.Of<IEventDispatcher>(), Mock.Of<IStateMachineSessionId>(), Mock.Of<IStateMachineLocation>(), Mock.Of<ICaseSensitivity>(), parentScheduler, Mock.Of<IStateMachineInvokeData>());
+			Mock.Of<IEventDispatcher>(), Mock.Of<IStateMachineSessionId>(), Mock.Of<IStateMachineLocation>(), Mock.Of<ICaseSensitivity>(), parentScheduler, Mock.Of<IStateMachineInvokeData>(),
+			Mock.Of<IStateMachineRuntimeData>());
 		var scopeFactory = await provider.GetRequiredService<IServiceScopeFactory>();
 
 		await using (var scope = scopeFactory.CreateScope(serviceClass.AddServices))

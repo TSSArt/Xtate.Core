@@ -95,7 +95,7 @@ public class StateMachineDestroyOnIdleCoverageTest
 	{
 		var destroyed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var interpreter = new Mock<IStateMachineInterpreter>();
-		interpreter.Setup(static item => item.TriggerDestroySignal()).Callback(destroyed.SetResult);
+		interpreter.Setup(static item => item.TriggerDestroySignal(null)).Callback(destroyed.SetResult);
 		var service = CreateService(TimeSpan.Zero, interpreter.Object, Mock.Of<ILogger<StateMachineDestroyOnIdle>>());
 		var tracker = await service.Factory();
 		Assert.IsNotNull(tracker);
@@ -106,7 +106,7 @@ public class StateMachineDestroyOnIdleCoverageTest
 		await destroyed.Task.WaitAsync(cts.Token);
 		await ((IAsyncDisposable)tracker).DisposeAsync();
 
-		interpreter.Verify(static item => item.TriggerDestroySignal(), Times.Once);
+		interpreter.Verify(static item => item.TriggerDestroySignal(null), Times.Once);
 	}
 
 	[TestMethod]
@@ -115,7 +115,7 @@ public class StateMachineDestroyOnIdleCoverageTest
 		var logged = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
 		var failure = new InvalidOperationException("destroy failed");
 		var interpreter = new Mock<IStateMachineInterpreter>();
-		interpreter.Setup(static item => item.TriggerDestroySignal()).Throws(failure);
+		interpreter.Setup(static item => item.TriggerDestroySignal(null)).Throws(failure);
 		var logger = new Mock<ILogger<StateMachineDestroyOnIdle>>();
 		logger.Setup(item => item.Write(Level.Error, 1, It.IsAny<string>(), It.IsAny<Exception>()))
 			  .Callback<Level, int, string?, Exception>((_, _, _,
@@ -145,7 +145,7 @@ public class StateMachineDestroyOnIdleCoverageTest
 		var monitorLogger = new Mock<ILogger<MonitoredTask>>();
 		var monitor = new MonitoredTask { Logger = monitorLogger.Object };
 		var interpreter = new Mock<IStateMachineInterpreter>();
-		interpreter.Setup(static item => item.TriggerDestroySignal()).Throws(failure);
+		interpreter.Setup(static item => item.TriggerDestroySignal(null)).Throws(failure);
 		var logger = new Mock<ILogger<StateMachineDestroyOnIdle>>();
 		logger.Setup(item => item.Write(Level.Error, 1, It.IsAny<string>(), It.IsAny<Exception>())).Returns(logging.ValueTask);
 		var service = CreateService(TimeSpan.Zero, interpreter.Object, logger.Object, monitor);

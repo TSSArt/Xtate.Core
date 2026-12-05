@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.DataModel;
+using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.StateMachine;
 
@@ -48,14 +49,26 @@ public class StateMachineCollection : IStateMachineCollection
 		}
 	}
 
-	public virtual async ValueTask Destroy(SessionId sessionId)
+	public virtual async ValueTask Destroy(SessionId sessionId, Exception? reason)
 	{
 		var (found, controller) = await _controllers.TryGetValueAsync(sessionId).ConfigureAwait(false);
 
 		if (found)
 		{
-			await controller.Destroy().ConfigureAwait(false);
+			await controller.Destroy(reason).ConfigureAwait(false);
 		}
+	}
+
+	public virtual async ValueTask SetRuntimeDataProperty(SessionId sessionId, string property, DataModelValue value)
+	{
+		var (found, controller) = await _controllers.TryGetValueAsync(sessionId).ConfigureAwait(false);
+
+		if (!found)
+		{
+			throw new KeyNotFoundException(Res.Format(Resources.Exception_KeyNotFound, sessionId));
+		}
+
+		await controller.SetRuntimeDataProperty(property, value).ConfigureAwait(false);
 	}
 
 	public virtual void Register(SessionId sessionId)

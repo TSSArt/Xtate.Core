@@ -203,5 +203,7 @@ internal enum Key
 
 	HostData,
 
-	InvokeData
+	InvokeData,
+
+	RuntimeData
 }

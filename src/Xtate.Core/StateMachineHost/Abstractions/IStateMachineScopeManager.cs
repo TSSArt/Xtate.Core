@@ -34,9 +34,9 @@ public interface IStateMachineScopeManager
 	/// <summary>Starts the state machine as <see cref="Start" /> does and waits for its result.</summary>
 	ValueTask<DataModelValue> Execute(StateMachineClass stateMachineClass, SecurityContext securityContext);
 
-	ValueTask Destroy(SessionId sessionId);
+	ValueTask Destroy(SessionId sessionId, Exception? reason = null);
 
-	ValueTask DestroyAll();
+	ValueTask DestroyAll(Exception? reason = null);
 
 	ValueTask Terminate(SessionId sessionId);
 

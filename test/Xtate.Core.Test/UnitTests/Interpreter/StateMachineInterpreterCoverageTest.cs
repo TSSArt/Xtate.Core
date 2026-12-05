@@ -94,7 +94,7 @@ public class StateMachineInterpreterCoverageTest
 		var eventReader = new Mock<IEventReader>();
 		var interpreter = CreateInterpreter(eventReader.Object, CancellationToken.None);
 
-		interpreter.TriggerDestroySignal();
+		interpreter.TriggerDestroySignal(reason: null);
 		eventReader.Verify(static reader => reader.Complete(), Times.Once);
 		var failedDestroyReader = new Mock<IEventReader>();
 		CreateInterpreter(failedDestroyReader.Object, CancellationToken.None).TriggerDestroySignal(new InvalidOperationException("destroy"));
@@ -414,7 +414,7 @@ public class StateMachineInterpreterCoverageTest
 
 		public bool IsInterpreterError(Exception exception) => IsError(exception);
 
-		public override void TriggerDestroySignal(Exception? innerException) => base.TriggerDestroySignal(innerException);
+		public override void TriggerDestroySignal(Exception? reason) => base.TriggerDestroySignal(reason);
 
 		protected override ValueTask EnterSteps() => base.EnterSteps();
 

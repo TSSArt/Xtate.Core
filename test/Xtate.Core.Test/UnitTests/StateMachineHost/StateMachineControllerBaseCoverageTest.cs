@@ -101,15 +101,15 @@ public class StateMachineControllerBaseCoverageTest
 		var run = new TaskCompletionSource<DataModelValue>(TaskCreationOptions.RunContinuationsAsynchronously);
 		var interpreter = new Mock<IStateMachineInterpreter>();
 		interpreter.Setup(static i => i.Run()).Returns(new ValueTask<DataModelValue>(run.Task));
-		interpreter.Setup(static i => i.TriggerDestroySignal()).Callback(() => run.TrySetException(destroyed));
+		interpreter.Setup(static i => i.TriggerDestroySignal(null)).Callback(() => run.TrySetException(destroyed));
 		var monitor = new CapturingTaskMonitor();
 		var controller = CreateController(interpreter.Object, CreateAcceptedStatus().Object, Mock.Of<IEventDispatcher>(), monitor);
 
 		await ((IAsyncInitialization)controller).InitializeAsync();
-		await controller.Destroy();
+		await controller.Destroy(reason: null);
 		await Assert.ThrowsExactlyAsync<StateMachineDestroyedException>([ExcludeFromCodeCoverage] async () => await monitor.Tasks.Single());
 
-		interpreter.Verify(static i => i.TriggerDestroySignal(), Times.Once);
+		interpreter.Verify(static i => i.TriggerDestroySignal(null), Times.Once);
 	}
 
 	private static Mock<IStateMachineStatus> CreateAcceptedStatus()
@@ -129,6 +129,7 @@ public class StateMachineControllerBaseCoverageTest
 			StateMachineInterpreter = interpreter,
 			StateMachineStatus = status,
 			EventDispatcher = dispatcher,
+			StateMachineRuntimeData = Mock.Of<IStateMachineRuntimeData>(),
 			TaskMonitor = monitor
 		};
 

@@ -15,7 +15,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.ComponentModel;
 using Xtate.DataModel;
+using Xtate.DataTypes;
+using Xtate.Interpreter;
 using Xtate.StateMachine;
 
 namespace Xtate.StateMachineHost;
@@ -30,5 +33,17 @@ public interface IStateMachineCollection
 
 	ValueTask Dispatch(SessionId sessionId, IIncomingEvent incomingEvent, CancellationToken token);
 
-	ValueTask Destroy(SessionId sessionId);
+	/// <summary>
+	///     Destroys the machine of the session, if it runs, and waits until it ended. Its result is
+	///     <see cref="StateMachineDestroyedException" />, whose inner exception is <paramref name="reason" /> when the caller
+	///     gives one.
+	/// </summary>
+	ValueTask Destroy(SessionId sessionId, Exception? reason = null);
+
+	/// <summary>
+	///     Sets one property of the runtime data (<see cref="IStateMachineRuntimeData" />) that the machine of the session
+	///     works on: for an invoked machine, the object of the machine that started its tree. Fails with
+	///     <see cref="KeyNotFoundException" /> when no machine of the session runs, so a change is never lost unnoticed.
+	/// </summary>
+	ValueTask SetRuntimeDataProperty(SessionId sessionId, [Localizable(false)] string property, DataModelValue value);
 }

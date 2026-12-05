@@ -32,6 +32,8 @@ public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineA
 
 	private readonly Uri? _location;
 
+	private readonly IStateMachineRuntimeData? _runtimeData;
+
 	public Uri Location
 	{
 		init => _location = value;
@@ -59,6 +61,16 @@ public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineA
 	public DataModelValue InvokeData
 	{
 		init => _invokeData = value;
+	}
+
+	/// <summary>
+	///     The runtime data the machine works on (<see cref="IStateMachineRuntimeData" />): the engine sets the object of the
+	///     machine that invokes this one; none for a machine started by the host or by <c>&lt;start&gt;</c>, which gets a new
+	///     one.
+	/// </summary>
+	public IStateMachineRuntimeData? RuntimeData
+	{
+		init => _runtimeData = value;
 	}
 
 #region Interface IStateMachineArguments
@@ -104,5 +116,10 @@ public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineA
 		services.AddForwarding<IStateMachineHostData>(self);
 		services.AddForwarding<IStateMachineInheritedInvokeData>(self);
 		services.AddForwarding<IStateMachineLocation>(self);
+
+		if (_runtimeData is { } runtimeData)
+		{
+			services.AddForwarding<IStateMachineRuntimeData>(_ => runtimeData);
+		}
 	}
 }

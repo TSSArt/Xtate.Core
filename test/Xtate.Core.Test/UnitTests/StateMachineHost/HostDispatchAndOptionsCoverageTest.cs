@@ -138,7 +138,7 @@ public class HostDispatchAndOptionsCoverageTest
 			Mock.Of<IStateMachineLocation>(),
 			Mock.Of<ICaseSensitivity>(),
 			Mock.Of<IEventScheduler>(),
-			Mock.Of<IStateMachineInvokeData>());
+			Mock.Of<IStateMachineInvokeData>(), Mock.Of<IStateMachineRuntimeData>());
 
 	[TestMethod]
 	public async Task ExternalEventDispatcherRoutesSessionsHandledAndUnhandledInvokesAndUnknownServices()
@@ -223,15 +223,15 @@ public class HostDispatchAndOptionsCoverageTest
 		var incomingEvent = new IncomingEvent { Name = EventName.FromString("event") };
 		await collection.Dispatch(sessionId, incomingEvent, cancellation.Token);
 		controller.Verify(c => c.Dispatch(incomingEvent, cancellation.Token), Times.Once);
-		await collection.Destroy(sessionId);
-		controller.Verify(static c => c.Destroy(), Times.Once);
+		await collection.Destroy(sessionId, reason: null);
+		controller.Verify(static c => c.Destroy(null), Times.Once);
 		controller.Setup(static c => c.GetResult()).ReturnsAsync(new DataModelValue("result"));
 
 		collection.Unregister(sessionId);
 		await collection.Dispatch(sessionId, sourceEvent, cancellation.Token);
-		await collection.Destroy(sessionId);
+		await collection.Destroy(sessionId, reason: null);
 		deadLetters.Verify(d => d.Enqueue(sessionId, sourceEvent), Times.Once);
-		controller.Verify(static c => c.Destroy(), Times.Once);
+		controller.Verify(static c => c.Destroy(null), Times.Once);
 	}
 
 	// Moq must be able to proxy this source type at runtime.

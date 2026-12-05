@@ -31,5 +31,7 @@ public enum StorageType
 
 	StateMachineInvokeData,
 
+	StateMachineRuntimeData,
+
 	HostContext
 }

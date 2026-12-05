@@ -71,13 +71,13 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 	public ValueTask<StateMachineResult> Start(StateMachineClass stateMachineClass, SecurityContext securityContext) => Run(stateMachineClass, securityContext);
 
-	public virtual async ValueTask Destroy(SessionId sessionId)
+	public virtual async ValueTask Destroy(SessionId sessionId, Exception? reason = null)
 	{
 		if (_scopes?.TryGetValue(sessionId, out var entry) == true)
 		{
 			if (await entry.Controller.ConfigureAwait(false) is { } controller)
 			{
-				await controller.Destroy().ConfigureAwait(false);
+				await controller.Destroy(reason).ConfigureAwait(false);
 			}
 
 			try
@@ -102,7 +102,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		}
 	}
 
-	public virtual ValueTask DestroyAll() => new(Task.WhenAll(DestroyTasks()));
+	public virtual ValueTask DestroyAll(Exception? reason = null) => new(Task.WhenAll(DestroyTasks(reason)));
 
 	public virtual ValueTask WaitAll() => new(Task.WhenAll(WaitTasks()));
 
@@ -187,7 +187,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		}
 	}
 
-	private IEnumerable<Task> DestroyTasks()
+	private IEnumerable<Task> DestroyTasks(Exception? reason)
 	{
 		if (_scopes is not { } scopes)
 		{
@@ -196,7 +196,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 		foreach (var entry in scopes)
 		{
-			yield return Destroy(entry.Key).AsTask();
+			yield return Destroy(entry.Key, reason).AsTask();
 		}
 	}
 

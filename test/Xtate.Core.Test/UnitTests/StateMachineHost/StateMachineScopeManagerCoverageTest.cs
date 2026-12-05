@@ -88,7 +88,7 @@ public class StateMachineScopeManagerCoverageTest
 		var destroyed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var controller = new Mock<IStateMachineController>();
 		controller.Setup(static value => value.GetResult()).Returns(new ValueTask<DataModelValue>(result.Task));
-		controller.Setup(static value => value.Destroy()).Callback(() => destroyed.SetResult()).Returns(default(ValueTask));
+		controller.Setup(static value => value.Destroy(null)).Callback(() => destroyed.SetResult()).Returns(default(ValueTask));
 		var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var started = new TaskCompletionSource<IStateMachineController>(TaskCreationOptions.RunContinuationsAsynchronously);
 		await using var container = CreateStartingContainer(entered, started.Task);
@@ -98,7 +98,7 @@ public class StateMachineScopeManagerCoverageTest
 		await entered.Task;
 		var destroy = manager.Destroy(sessionId).AsTask();
 		Assert.IsFalse(destroy.IsCompleted);
-		controller.Verify(static value => value.Destroy(), Times.Never);
+		controller.Verify(static value => value.Destroy(null), Times.Never);
 
 		started.SetResult(controller.Object);
 		await start;
@@ -108,7 +108,7 @@ public class StateMachineScopeManagerCoverageTest
 
 		result.SetResult(DataModelValue.Undefined);
 		await destroy.WaitAsync(timeout.Token);
-		controller.Verify(static value => value.Destroy(), Times.Once);
+		controller.Verify(static value => value.Destroy(null), Times.Once);
 	}
 
 	[TestMethod]
@@ -229,7 +229,7 @@ public class StateMachineScopeManagerCoverageTest
 		controller.SetupSequence(static value => value.GetResult())
 				  .Returns(new ValueTask<DataModelValue>(resultCompletion.Task))
 				  .Returns(new ValueTask<DataModelValue>(terminatedResultCompletion.Task));
-		controller.Setup(static value => value.Destroy()).Returns(new ValueTask(destroyCompletion.Task));
+		controller.Setup(static value => value.Destroy(null)).Returns(new ValueTask(destroyCompletion.Task));
 		var collection = new Mock<IStateMachineCollection>();
 		var monitor = new CapturingTaskMonitor();
 		var manager = await CreateManager(controller.Object, collection.Object, monitor);
@@ -255,7 +255,7 @@ public class StateMachineScopeManagerCoverageTest
 		await scopeManager.DestroyAll();
 		await manager.Terminate(sessionId);
 		await manager.Destroy(sessionId);
-		controller.Verify(static value => value.Destroy(), Times.Once);
+		controller.Verify(static value => value.Destroy(null), Times.Once);
 
 		// Terminate disposes an active scope and waits for its result, which a disposed machine ends as canceled.
 		var terminatedResult = await manager.Start(CreateStateMachine(terminatedSessionId), SecurityContext.FullAccess);

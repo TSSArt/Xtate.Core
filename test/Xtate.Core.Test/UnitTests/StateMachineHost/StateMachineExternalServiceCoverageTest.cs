@@ -61,7 +61,7 @@ public class StateMachineExternalServiceCoverageTest
 
 		service.Dispose();
 		service.Dispose();
-		collection.Verify(c => c.Destroy(scxmlChild.SessionId), Times.Once);
+		collection.Verify(c => c.Destroy(scxmlChild.SessionId, null), Times.Once);
 	}
 
 	[TestMethod]
@@ -90,7 +90,7 @@ public class StateMachineExternalServiceCoverageTest
 
 		await service.DisposeAsync();
 		await service.DisposeAsync();
-		collection.Verify(c => c.Destroy(locationChild.SessionId), Times.Once);
+		collection.Verify(c => c.Destroy(locationChild.SessionId, null), Times.Once);
 	}
 
 	[TestMethod]
@@ -200,6 +200,7 @@ public class StateMachineExternalServiceCoverageTest
 				   ParentStateMachineSessionId = Mock.Of<IStateMachineSessionId>(s => s.SessionId == SessionId.FromString("parent-session")),
 				   ParentStateMachineHostData = Mock.Of<IStateMachineHostData>(),
 				   ParentStateMachineInvokeData = Mock.Of<IStateMachineInvokeData>(),
+				   ParentStateMachineRuntimeData = Mock.Of<IStateMachineRuntimeData>(),
 				   ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(i => i.InvokeId == invokeId),
 				   ExternalServiceType = Mock.Of<IExternalServiceType>(t => t.Type == new FullUri("scxml")),
 				   TaskMonitor = taskMonitor,

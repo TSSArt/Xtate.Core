@@ -342,7 +342,9 @@ public class PersistedStateMachineScopeManagerCoverageTest
 
 	#region Interface IStateMachineController
 
-		public ValueTask Destroy() => ValueTask.CompletedTask;
+		public ValueTask Destroy(Exception? reason) => ValueTask.CompletedTask;
+
+		public ValueTask SetRuntimeDataProperty(string property, DataModelValue value) => ValueTask.CompletedTask;
 
 	#endregion
 	}
@@ -380,7 +382,9 @@ public class PersistedStateMachineScopeManagerCoverageTest
 
 	#region Interface IStateMachineController
 
-		public ValueTask Destroy() => ValueTask.CompletedTask;
+		public ValueTask Destroy(Exception? reason) => ValueTask.CompletedTask;
+
+		public ValueTask SetRuntimeDataProperty(string property, DataModelValue value) => ValueTask.CompletedTask;
 
 	#endregion
 	}

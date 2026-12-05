@@ -34,6 +34,7 @@ public class StateMachineInterpreterModule : Module<InterpreterModelBuilderModul
 		Services.AddSharedImplementation<NoStateMachineArguments>(SharedWithin.Scope).For<IStateMachineArguments>(Option.IfNotRegistered);
 		Services.AddSharedImplementation<NoStateMachineHostData>(SharedWithin.Scope).For<IStateMachineHostData>(Option.IfNotRegistered);
 		Services.AddSharedImplementation<StateMachineInvokeData>(SharedWithin.Scope).For<IStateMachineInvokeData>(Option.IfNotRegistered);
+		Services.AddSharedImplementation<StateMachineRuntimeData>(SharedWithin.Scope).For<IStateMachineRuntimeData>(Option.IfNotRegistered);
 
 		Services.AddImplementation<NoExternalConnections>().For<IExternalCommunication>(Option.IfNotRegistered).For<IExternalServiceManager>(Option.IfNotRegistered);
 

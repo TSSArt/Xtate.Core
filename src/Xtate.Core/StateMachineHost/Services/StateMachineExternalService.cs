@@ -64,6 +64,9 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 	/// <summary>The invoke data of the machine that invokes: the invoked machine starts with a copy of them.</summary>
 	public required IStateMachineInvokeData ParentStateMachineInvokeData { private get; [SetByIoC] init; }
 
+	/// <summary>The runtime data of the machine that invokes: the invoked machine works on the same object.</summary>
+	public required IStateMachineRuntimeData ParentStateMachineRuntimeData { protected get; [SetByIoC] init; }
+
 	public SessionId ParentSessionId => ParentStateMachineSessionId.SessionId;
 
 	public FullUri Type => ExternalServiceType.Type;
@@ -143,7 +146,8 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 									Location = StateMachineLocation.Location!,
 									Arguments = Parameters,
 									HostData = ParentStateMachineHostData.HostData,
-									InvokeData = ParentStateMachineInvokeData.InvokeData
+									InvokeData = ParentStateMachineInvokeData.InvokeData,
+									RuntimeData = ParentStateMachineRuntimeData
 								};
 		}
 
@@ -157,7 +161,8 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 									Type = Type,
 									Arguments = Parameters,
 									HostData = ParentStateMachineHostData.HostData,
-									InvokeData = ParentStateMachineInvokeData.InvokeData
+									InvokeData = ParentStateMachineInvokeData.InvokeData,
+									RuntimeData = ParentStateMachineRuntimeData
 								};
 		}
 
@@ -212,7 +217,7 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 		{
 			_disposed = true;
 
-			StateMachineCollection.Destroy(SessionId).Forget(TaskMonitor);
+			StateMachineCollection.Destroy(SessionId, reason: null).Forget(TaskMonitor);
 		}
 	}
 
@@ -222,7 +227,7 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 		{
 			_disposed = true;
 
-			await StateMachineCollection.Destroy(SessionId).ConfigureAwait(false);
+			await StateMachineCollection.Destroy(SessionId, reason: null).ConfigureAwait(false);
 		}
 	}
 

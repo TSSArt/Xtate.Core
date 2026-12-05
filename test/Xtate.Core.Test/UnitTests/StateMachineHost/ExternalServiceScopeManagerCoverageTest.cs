@@ -170,7 +170,7 @@ public class ExternalServiceScopeManagerCoverageTest
 			Mock.Of<IStateMachineLocation>(),
 			Mock.Of<ICaseSensitivity>(),
 			Mock.Of<IEventScheduler>(),
-			Mock.Of<IStateMachineInvokeData>());
+			Mock.Of<IStateMachineInvokeData>(), Mock.Of<IStateMachineRuntimeData>());
 
 	private static InvokeData CreateInvokeData(InvokeId invokeId) => new(invokeId, new FullUri("urn:service"), Source: null, RawContent: null, DataModelValue.Undefined, DataModelValue.Undefined);
 

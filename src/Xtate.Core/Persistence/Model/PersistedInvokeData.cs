@@ -50,6 +50,12 @@ public record PersistedInvokeData : InvokeData, IStoreSupport
 
 	public int RefId { get; set; }
 
+	/// <summary>
+	///     The last state the service of the invoke set (<see cref="IExternalServiceState" />); kept by the record of the
+	///     invoke, not by <see cref="Store" />.
+	/// </summary>
+	public DataModelValue State { get; set; }
+
 #region Interface IStoreSupport
 
 	public void Store(Bucket bucket)

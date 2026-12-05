@@ -25,67 +25,19 @@ namespace Xtate.Interpreter.Services;
 ///     reader always sees a complete object.
 /// </summary>
 [InstantiatedByIoC]
-public class StateMachineInvokeData : IStateMachineInvokeData
+public class StateMachineInvokeData : StoredProperties, IStateMachineInvokeData
 {
-	private readonly SemaphoreSlim _lock = new(initialCount: 1, maxCount: 1);
-
-	private DataModelList? _invokeData;
-
 	/// <summary>The invoke data the machine starts with; none when the machine was not created by <c>&lt;invoke&gt;</c>.</summary>
 	public required IStateMachineInheritedInvokeData? StateMachineInheritedInvokeData
 	{
-		[SetByIoC] init => _invokeData = value?.InheritedInvokeData is { Type: DataModelValueType.List } inherited ? inherited.AsConstant().AsList() : null;
+		[SetByIoC] init => Restore(value?.InheritedInvokeData ?? DataModelValue.Undefined);
 	}
 
 #region Interface IStateMachineInvokeData
 
-	public async ValueTask SetInvokeDataProperty(string property, DataModelValue value)
-	{
-		Infra.Requires(property);
+	public ValueTask SetInvokeDataProperty(string property, DataModelValue value) => SetProperty(property, value);
 
-		await _lock.WaitAsync().ConfigureAwait(false);
-
-		try
-		{
-			var invokeData = With(Volatile.Read(ref _invokeData), property, value);
-
-			await Store(invokeData).ConfigureAwait(false);
-
-			Volatile.Write(ref _invokeData, invokeData);
-		}
-		finally
-		{
-			_lock.Release();
-		}
-	}
-
-	public DataModelValue InvokeData => Volatile.Read(ref _invokeData) is { } invokeData ? new DataModelValue(invokeData) : DataModelValue.Undefined;
+	public DataModelValue InvokeData => Properties;
 
 #endregion
-
-	/// <summary>Replaces the invoke data, for a derived class that restores them before the machine runs.</summary>
-	protected void Restore(DataModelList invokeData) => Volatile.Write(ref _invokeData, invokeData);
-
-	/// <summary>Called with the new invoke data before anyone can read them.</summary>
-	protected virtual ValueTask Store(DataModelList invokeData) => default;
-
-	private static DataModelList With(DataModelList? invokeData, string property, DataModelValue value)
-	{
-		var result = new DataModelList();
-
-		if (invokeData is not null)
-		{
-			foreach (var keyValue in invokeData.KeyValues)
-			{
-				if (keyValue.Key is { } key && !string.Equals(key, property, StringComparison.Ordinal))
-				{
-					result.Add(key, keyValue.Value);
-				}
-			}
-		}
-
-		result.Add(property, value);
-
-		return new DataModelValue(result).AsConstant().AsList();
-	}
 }

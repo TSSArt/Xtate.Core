@@ -95,16 +95,14 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 		return StateMachineContext.DoneData;
 	}
 
-	public virtual void TriggerDestroySignal() => TriggerDestroySignal(null);
-
-#endregion
-
-	public virtual void TriggerDestroySignal(Exception? innerException)
+	public virtual void TriggerDestroySignal(Exception? reason = null)
 	{
-		_stateMachineDestroyedException = StateMachineRuntimeError.DestroySignalError(innerException);
+		_stateMachineDestroyedException = StateMachineRuntimeError.DestroySignalError(reason);
 
 		StopWaitingExternalEvents();
 	}
+
+#endregion
 
 	protected void StopWaitingExternalEvents() => EventReader.Complete();
 

@@ -95,6 +95,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 						  ParentStateMachineSessionId = Mock.Of<IStateMachineSessionId>(value => value.SessionId == SessionId.FromString("parent")),
 						  ParentStateMachineHostData = Mock.Of<IStateMachineHostData>(),
 						  ParentStateMachineInvokeData = Mock.Of<IStateMachineInvokeData>(),
+						  ParentStateMachineRuntimeData = Mock.Of<IStateMachineRuntimeData>(),
 						  ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(value => value.InvokeId == invokeId),
 						  ExternalServiceType = Mock.Of<IExternalServiceType>(value => value.Type == Const.ScxmlServiceTypeId),
 						  TaskMonitor = taskMonitor,
@@ -119,7 +120,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		Assert.AreEqual(expected: "child-result", (await completion).AsString());
 
 		await service.DisposeAsync();
-		stateMachineCollection.Verify(collection => collection.Destroy(childSessionId), Times.Once);
+		stateMachineCollection.Verify(collection => collection.Destroy(childSessionId, null), Times.Once);
 	}
 
 	[TestMethod]
@@ -141,6 +142,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 						  ParentStateMachineSessionId = Mock.Of<IStateMachineSessionId>(value => value.SessionId == SessionId.FromString("parent")),
 						  ParentStateMachineHostData = Mock.Of<IStateMachineHostData>(),
 						  ParentStateMachineInvokeData = Mock.Of<IStateMachineInvokeData>(),
+						  ParentStateMachineRuntimeData = Mock.Of<IStateMachineRuntimeData>(),
 						  ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(value => value.InvokeId == invokeId),
 						  ExternalServiceType = Mock.Of<IExternalServiceType>(value => value.Type == Const.ScxmlServiceTypeId),
 						  TaskMonitor = taskMonitor,
@@ -161,7 +163,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		Assert.AreSame(childFailure, actualFailure);
 
 		await service.DisposeAsync();
-		stateMachineCollection.Verify(collection => collection.Destroy(It.Is<SessionId>(sessionId => sessionId.Value == invokeId.UniqueId.Value)), Times.Once);
+		stateMachineCollection.Verify(collection => collection.Destroy(It.Is<SessionId>(sessionId => sessionId.Value == invokeId.UniqueId.Value), null), Times.Once);
 	}
 
 	[TestMethod]
@@ -686,7 +688,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 			Mock.Of<IStateMachineLocation>(),
 			Mock.Of<ICaseSensitivity>(),
 			Mock.Of<IEventScheduler>(),
-			Mock.Of<IStateMachineInvokeData>());
+			Mock.Of<IStateMachineInvokeData>(), Mock.Of<IStateMachineRuntimeData>());
 
 	private static ResumeExternalServiceClass CreateResumeExternalServiceClass(InvokeData invokeData, IExternalServiceCollection _) =>
 		new(
@@ -696,7 +698,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 			Mock.Of<IStateMachineLocation>(),
 			Mock.Of<ICaseSensitivity>(),
 			Mock.Of<IEventScheduler>(),
-			Mock.Of<IStateMachineInvokeData>());
+			Mock.Of<IStateMachineInvokeData>(), Mock.Of<IStateMachineRuntimeData>());
 
 	[ExcludeFromCodeCoverage]
 	private sealed class CapturingTaskMonitor : ITaskMonitor

@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.DataModel;
+using Xtate.DataTypes;
 using Xtate.IoC;
 using Xtate.IoC.Tools;
 using Xtate.Persistence.Extensions;
@@ -36,6 +37,14 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 	private const int Invoke = 3;
 
 	private const int RefId = 4;
+
+	/// <summary>
+	///     The operation that sets the state of an invoke (<see cref="IExternalServiceState" />), and the key of the
+	///     state.
+	/// </summary>
+	private const int SetState = 5;
+
+	private const int State = 6;
 
 	private readonly Bucket _bucket;
 
@@ -69,6 +78,7 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 	private async ValueTask Init()
 	{
 		var refIds = new HashSet<int>();
+		var states = new Dictionary<int, DataModelValue>();
 		var shrink = false;
 
 		while (true)
@@ -84,6 +94,13 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 			{
 				case Add:
 					refIds.Add(_record);
+					states[_record] = recordBucket.GetDataModelValue(State);
+
+					break;
+
+				case SetState:
+					shrink = true;
+					states[recordBucket.GetInt32(RefId)] = recordBucket.GetDataModelValue(State);
 
 					break;
 
@@ -104,7 +121,7 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 		foreach (var refId in refIds)
 		{
-			invokes.Add(new PersistedInvokeData(_bucket.Nested(refId).Nested(Invoke)) { RefId = refId });
+			invokes.Add(new PersistedInvokeData(_bucket.Nested(refId).Nested(Invoke)) { RefId = refId, State = states[refId] });
 		}
 
 		if (shrink)
@@ -118,6 +135,7 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 				var recordBucket = _bucket.Nested(invokeData.RefId);
 				recordBucket.Add(Operation, Add);
 				invokeData.Store(recordBucket.Nested(Invoke));
+				recordBucket.AddDataModelValue(State, invokeData.State);
 			}
 
 			await Storage.CheckPoint(level: 0).ConfigureAwait(false);
@@ -158,7 +176,7 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 	{
 		try
 		{
-			var result = await base.Start(externalServiceClass, token).ConfigureAwait(false);
+			var result = await Start(externalServiceClass, new PersistedExternalServiceState(this, invokeData), token).ConfigureAwait(false);
 
 			return new ExternalServiceResult(WaitForCompletionAndRemoveStorage(invokeData, result));
 		}
@@ -225,6 +243,37 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 				throw;
 			}
+		}
+		finally
+		{
+			_lock.Release();
+		}
+	}
+
+	/// <summary>Writes the new state of a running invoke; it is restored with the invoke and dropped with it.</summary>
+	internal async ValueTask StoreState(PersistedInvokeData invokeData, DataModelList state)
+	{
+		await _lock.WaitAsync().ConfigureAwait(false);
+
+		try
+		{
+			var recordBucket = _bucket.Nested(_record++);
+			recordBucket.Add(Operation, SetState);
+			recordBucket.Add(RefId, invokeData.RefId);
+			recordBucket.AddDataModelValue(State, new DataModelValue(state));
+
+			try
+			{
+				await Storage.CheckPoint(level: 0).ConfigureAwait(false);
+			}
+			catch
+			{
+				_bucket.RemoveSubtree(--_record);
+
+				throw;
+			}
+
+			invokeData.State = new DataModelValue(state);
 		}
 		finally
 		{

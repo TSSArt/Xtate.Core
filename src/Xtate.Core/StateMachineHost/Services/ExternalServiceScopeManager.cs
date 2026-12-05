@@ -57,9 +57,16 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 
 #region Interface IExternalServiceScopeManager
 
-	public virtual async ValueTask<ExternalServiceResult> Start(ExternalServiceClass externalServiceClass, CancellationToken token)
+	public virtual ValueTask<ExternalServiceResult> Start(ExternalServiceClass externalServiceClass, CancellationToken token) => Start(externalServiceClass, new ExternalServiceState(), token);
+
+	public virtual ValueTask Cancel(InvokeId invokeId, CancellationToken token) => _scopes?.TryRemove(invokeId, out var serviceScope) == true ? serviceScope.DisposeAsync() : default;
+
+#endregion
+
+	/// <summary>Starts the service of the invoke with its state: a new one, or the one a persisted invoke kept.</summary>
+	protected async ValueTask<ExternalServiceResult> Start(ExternalServiceClass externalServiceClass, IExternalServiceState state, CancellationToken token)
 	{
-		var serviceProvider = CreateServiceScope(externalServiceClass).ServiceProvider;
+		var serviceProvider = CreateServiceScope(externalServiceClass, state).ServiceProvider;
 
 		IExternalServiceController? controller = null;
 		var resultTcs = new TaskCompletionSource();
@@ -83,10 +90,6 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 		}
 	}
 
-	public virtual ValueTask Cancel(InvokeId invokeId, CancellationToken token) => _scopes?.TryRemove(invokeId, out var serviceScope) == true ? serviceScope.DisposeAsync() : default;
-
-#endregion
-
 	private async ValueTask<IExternalServiceController> Start(IServiceProvider serviceProvider, InvokeId invokeId)
 	{
 		ExternalServiceCollection.Register(invokeId);
@@ -98,12 +101,16 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 		return externalServiceController;
 	}
 
-	private IServiceScope CreateServiceScope(ExternalServiceClass externalServiceClass)
+	private IServiceScope CreateServiceScope(ExternalServiceClass externalServiceClass, IExternalServiceState state)
 	{
 		var scopes = _scopes;
 		Infra.EnsureNotDisposed(scopes is not null, this);
 
-		var serviceScope = ServiceScopeFactory.CreateScope(externalServiceClass.AddServices);
+		var serviceScope = ServiceScopeFactory.CreateScope(services =>
+														   {
+															   externalServiceClass.AddServices(services);
+															   services.AddForwarding<IExternalServiceState>(_ => state);
+														   });
 
 		if (scopes.TryAdd(externalServiceClass.InvokeId, serviceScope))
 		{
