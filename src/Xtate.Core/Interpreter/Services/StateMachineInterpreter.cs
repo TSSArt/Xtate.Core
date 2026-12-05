@@ -1230,16 +1230,19 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 	protected virtual async ValueTask CancelInvoke(InvokeNode invoke)
 	{
+		// A state left in the macrostep that entered it never started its invoke (W3C SCXML, 6.4): nothing to cancel.
+		if (invoke.CurrentInvokeId is not { } invokeId)
+		{
+			return;
+		}
+
 		try
 		{
-			var tmpInvokeId = invoke.CurrentInvokeId;
-			Infra.NotNull(tmpInvokeId);
-
 			StateMachineContext.ActiveInvokes.Delete(invoke);
 
 			invoke.CurrentInvokeId = null;
 
-			await InvokeController.Cancel(tmpInvokeId, _stateMachineDestroyedException?.InnerException).ConfigureAwait(false);
+			await InvokeController.Cancel(invokeId, _stateMachineDestroyedException?.InnerException).ConfigureAwait(false);
 		}
 		catch (Exception ex) when (IsError(ex))
 		{
