@@ -202,14 +202,15 @@ public class StateMachineRuntimeDataTest
 		await runtimeData.SetProperty(property: "mode", value: "plan");
 
 		var previous = DataModelValue.Null;
-		await runtimeData.UpdateProperty(property: "grants", value =>
-															  {
-																  previous = value;
+		await runtimeData.UpdateProperty(
+			property: "grants", value =>
+								{
+									previous = value;
 
-																  return "write";
-															  });
+									return "write";
+								});
 
-		Assert.IsTrue(previous.IsUndefined, "the update saw an unset property");
+		Assert.IsTrue(previous.IsUndefined, message: "the update saw an unset property");
 		Assert.AreEqual(expected: "plan", runtimeData.RuntimeData["mode"].AsString());
 		Assert.AreEqual(expected: "write", runtimeData.RuntimeData["grants"].AsString());
 	}

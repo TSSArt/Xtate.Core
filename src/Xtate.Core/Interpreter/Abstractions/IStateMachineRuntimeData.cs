@@ -22,9 +22,10 @@ namespace Xtate.Interpreter;
 
 /// <summary>
 ///     Key-values the runtime keeps for the C# code working for a tree of state machines: the services of its invokes. No
-///     machine sees them: they are not in the <c>_x</c> data model. A machine started by the host or by <c>&lt;start&gt;</c> gets a
-///     new, empty object; every machine it invokes, directly or below, works on that same object, not on a copy. A
-///     persisted tree keeps them across a restart, and they are removed with the machine that owns them.
+///     machine sees them: they are not in the <c>_x</c> data model. A machine started by the host or by
+///     <c>&lt;start&gt;</c> gets a new, empty object; every machine it invokes, directly or below, works on that same
+///     object, not on a copy. A persisted tree keeps them across a restart, and they are removed with the machine that
+///     owns them.
 /// </summary>
 public interface IStateMachineRuntimeData
 {

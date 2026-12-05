@@ -97,18 +97,18 @@ public abstract class ExternalServiceBase : IExternalService, IEventDispatcher
 
 #region Interface IExternalService
 
+	/// <summary>
+	///     Nothing to do by default: the disposal of the scope, which follows, cancels <see cref="DestroyToken" />. A service
+	///     that runs something with an end of its own (an invoked state machine) ends it here with the reason.
+	/// </summary>
+	public virtual ValueTask Destroy(Exception? reason = null) => default;
+
 	ValueTask<DataModelValue> IExternalService.GetResult()
 	{
 		Infra.NotNull(_lazyTask);
 
 		return new ValueTask<DataModelValue>(_lazyTask.Task);
 	}
-
-	/// <summary>
-	///     Nothing to do by default: the disposal of the scope, which follows, cancels <see cref="DestroyToken" />. A service
-	///     that runs something with an end of its own (an invoked state machine) ends it here with the reason.
-	/// </summary>
-	public virtual ValueTask Destroy(Exception? reason = null) => default;
 
 #endregion
 
@@ -133,11 +133,15 @@ public abstract class ExternalServiceBase : IExternalService, IEventDispatcher
 	/// <summary>The parameter <paramref name="name" /> as a boolean; <paramref name="defaultValue" /> when it has no value.</summary>
 	protected bool GetBool([Localizable(false)] string name, bool defaultValue = false) => Parameters[name] is { IsUndefinedOrNull: false } value ? value.AsBoolean() : defaultValue;
 
-	/// <summary>The value of the parameter <paramref name="name" />, of any shape, as JSON text; <c>null</c> when it has no value.</summary>
+	/// <summary>
+	///     The value of the parameter <paramref name="name" />, of any shape, as JSON text; <c>null</c> when it has no
+	///     value.
+	/// </summary>
 	protected string? GetJson([Localizable(false)] string name) => Parameters[name] is { IsUndefinedOrNull: false } value ? DataModelConverter.ToJson(value) : null;
 
 	/// <summary>
-	///     Completes only when the invoke is destroyed, with <see cref="DataModelValue.Null" />: for a long-lived service whose
+	///     Completes only when the invoke is destroyed, with <see cref="DataModelValue.Null" />: for a long-lived service
+	///     whose
 	///     invoke ends with the state that started it.
 	/// </summary>
 	protected async ValueTask<DataModelValue> WaitForDestroy()

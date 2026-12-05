@@ -123,7 +123,6 @@ public class ExternalServiceBaseTest
 
 	private sealed class ProbeService(Func<ValueTask<DataModelValue>> work) : ExternalServiceBase
 	{
-
 		public string? String(string name) => GetString(name);
 
 		public string RequiredString(string name) => GetRequiredString(name);

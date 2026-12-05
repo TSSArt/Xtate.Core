@@ -54,10 +54,6 @@ public class StateMachineRuntimeController : IStateMachineController, IAsyncInit
 
 	public virtual ValueTask<DataModelValue> GetResult() => new(_completedTcs.Task);
 
-#endregion
-
-#region Interface IStateMachineController
-
 	public virtual async ValueTask Destroy(Exception? reason = null)
 	{
 		StateMachineInterpreter.TriggerDestroySignal(reason);

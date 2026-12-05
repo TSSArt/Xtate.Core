@@ -20,7 +20,7 @@ using Xtate.Interpreter;
 namespace Xtate.StateMachineHost;
 
 /// <summary>
-///     The running state machine. <see cref="IExternalService.Destroy" /> destroys it and waits until it ended: its result is
-///     <see cref="StateMachineDestroyedException" />, whose inner exception is the reason when the caller gives one.
+///     The running state machine. <see cref="IExternalService.Destroy" /> destroys it and waits until it ended: its result
+///     is <see cref="StateMachineDestroyedException" />, whose inner exception is the reason when the caller gives one.
 /// </summary>
 public interface IStateMachineController : IExternalService, IEventDispatcher;
