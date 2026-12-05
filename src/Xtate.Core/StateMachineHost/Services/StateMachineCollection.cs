@@ -59,7 +59,14 @@ public class StateMachineCollection : IStateMachineCollection
 		}
 	}
 
-	public virtual async ValueTask SetRuntimeDataProperty(SessionId sessionId, string property, DataModelValue value)
+	public virtual async ValueTask DestroyInvoked(SessionId parentSessionId, SessionId sessionId)
+	{
+		var (_, parent) = await _controllers.TryGetValueAsync(parentSessionId).ConfigureAwait(false);
+
+		await Destroy(sessionId, parent?.DestroyReason).ConfigureAwait(false);
+	}
+
+	public virtual async ValueTask<TResult> UpdateRuntimeDataProperty<TResult>(SessionId sessionId, string property, Func<DataModelValue, (DataModelValue Value, TResult Result)> update)
 	{
 		var (found, controller) = await _controllers.TryGetValueAsync(sessionId).ConfigureAwait(false);
 
@@ -68,7 +75,7 @@ public class StateMachineCollection : IStateMachineCollection
 			throw new KeyNotFoundException(Res.Format(Resources.Exception_KeyNotFound, sessionId));
 		}
 
-		await controller.SetRuntimeDataProperty(property, value).ConfigureAwait(false);
+		return await controller.UpdateRuntimeDataProperty(property, update).ConfigureAwait(false);
 	}
 
 	public virtual void Register(SessionId sessionId)

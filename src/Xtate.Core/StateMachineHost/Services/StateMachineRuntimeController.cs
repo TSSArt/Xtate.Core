@@ -60,6 +60,8 @@ public class StateMachineRuntimeController : IStateMachineController, IAsyncInit
 
 #region Interface IStateMachineController
 
+	public Exception? DestroyReason => StateMachineInterpreter.DestroyReason;
+
 	public virtual async ValueTask Destroy(Exception? reason = null)
 	{
 		StateMachineInterpreter.TriggerDestroySignal(reason);
@@ -71,7 +73,8 @@ public class StateMachineRuntimeController : IStateMachineController, IAsyncInit
 		catch (StateMachineDestroyedException) { }
 	}
 
-	public virtual ValueTask SetRuntimeDataProperty(string property, DataModelValue value) => StateMachineRuntimeData.SetRuntimeDataProperty(property, value);
+	public virtual ValueTask<TResult> UpdateRuntimeDataProperty<TResult>(string property, Func<DataModelValue, (DataModelValue Value, TResult Result)> update) =>
+		StateMachineRuntimeData.UpdateRuntimeDataProperty(property, update);
 
 #endregion
 

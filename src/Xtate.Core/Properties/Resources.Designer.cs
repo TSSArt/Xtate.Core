@@ -1992,6 +1992,24 @@ namespace Xtate {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Parameter &apos;{0}&apos; is required..
+        /// </summary>
+        internal static string Exception_ParameterIsRequired {
+            get {
+                return ResourceManager.GetString("Exception_ParameterIsRequired", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Parameter &apos;{0}&apos; is required and is a number..
+        /// </summary>
+        internal static string Exception_ParameterIsRequiredNumber {
+            get {
+                return ResourceManager.GetString("Exception_ParameterIsRequiredNumber", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Partially closed type not supported..
         /// </summary>
         internal static string Exception_PartiallyClosedTypeNotSupported {

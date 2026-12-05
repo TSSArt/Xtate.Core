@@ -21,6 +21,7 @@ using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.ExternalServices;
 using Xtate.Interpreter;
+using Xtate.Interpreter.Services;
 using Xtate.IoC;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
@@ -98,7 +99,7 @@ public class StateMachineRuntimeDataTest
 		await labels.WaitFor(label: "child-idle", count: 1);
 		await labels.WaitFor(label: "root-idle", count: 1);
 
-		await collection.SetRuntimeDataProperty(sessionId, property: "mode", value: "plan");
+		await collection.UpdateRuntimeDataProperty(sessionId, property: "mode", _ => ((DataModelValue)"plan", true));
 		await Dispatch(collection, sessionId, name: "probeChild");
 		await labels.WaitFor(label: "child-idle", count: 2);
 		var childAfterHost = probes.Seen("child");
@@ -131,7 +132,7 @@ public class StateMachineRuntimeDataTest
 			var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 			await labels.WaitFor(label: "child-idle", count: 1);
 			await labels.WaitFor(label: "root-idle", count: 1);
-			await collection.SetRuntimeDataProperty(sessionId, property: "mode", value: "plan");
+			await collection.UpdateRuntimeDataProperty(sessionId, property: "mode", _ => ((DataModelValue)"plan", true));
 			var suspendEventDispatcher = await firstContainer.GetRequiredService<SuspendEventDispatcher>();
 			suspendEventDispatcher.Suspend(setSuspendRequestedFlag: true);
 			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
@@ -163,7 +164,49 @@ public class StateMachineRuntimeDataTest
 		await using var container = Container.Create<StateMachineProcessorModule>();
 		var collection = await container.GetRequiredService<IStateMachineCollection>();
 
-		await Assert.ThrowsExactlyAsync<KeyNotFoundException>(async () => await collection.SetRuntimeDataProperty(SessionId.FromString("no-machine"), property: "mode", value: "plan"));
+		await Assert.ThrowsExactlyAsync<KeyNotFoundException>(async () => await collection.UpdateRuntimeDataProperty(SessionId.FromString("no-machine"), property: "mode", _ => ((DataModelValue)"plan", true)));
+	}
+
+	[TestMethod]
+	public async Task ConcurrentUpdatesOfOneProperty_LoseNoChange()
+	{
+		var runtimeData = new YieldingRuntimeData();
+
+		var results = await Task.WhenAll(Enumerable.Range(start: 0, count: 50).Select(_ => runtimeData.UpdateRuntimeDataProperty(property: "count", Increment).AsTask()));
+
+		Assert.AreEqual(expected: 50, runtimeData.RuntimeData["count"].AsNumber().ToInt32());
+		CollectionAssert.AreEquivalent(Enumerable.Range(start: 1, count: 50).ToArray(), results, message: "every update sees the value the one before it wrote");
+
+		static (DataModelValue Value, int Result) Increment(DataModelValue value)
+		{
+			var count = value.IsUndefined ? 1 : value.AsNumber().ToInt32() + 1;
+
+			return (count, count);
+		}
+	}
+
+	[TestMethod]
+	public async Task AnUpdateThatThrows_ChangesNothing()
+	{
+		var runtimeData = new StateMachineRuntimeData();
+		await runtimeData.UpdateRuntimeDataProperty(property: "mode", _ => ((DataModelValue)"plan", true));
+
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await runtimeData.UpdateRuntimeDataProperty<bool>(property: "mode", _ => throw new InvalidOperationException()));
+
+		Assert.AreEqual(expected: "plan", runtimeData.RuntimeData["mode"].AsString());
+	}
+
+	[TestMethod]
+	public async Task AnUpdate_KeepsTheOtherProperties()
+	{
+		var runtimeData = new StateMachineRuntimeData();
+		await runtimeData.UpdateRuntimeDataProperty(property: "mode", _ => ((DataModelValue)"plan", true));
+
+		var previous = await runtimeData.UpdateRuntimeDataProperty(property: "grants", value => ((DataModelValue)"write", value.IsUndefined));
+
+		Assert.IsTrue(previous, "the update saw an unset property");
+		Assert.AreEqual(expected: "plan", runtimeData.RuntimeData["mode"].AsString());
+		Assert.AreEqual(expected: "write", runtimeData.RuntimeData["grants"].AsString());
 	}
 
 	private static ValueTask Dispatch(IStateMachineCollection collection, SessionId sessionId, string name) =>
@@ -241,9 +284,15 @@ public class StateMachineRuntimeDataTest
 
 		protected override async ValueTask<DataModelValue> Execute()
 		{
-			await StateMachineRuntimeData.SetRuntimeDataProperty(property: "mode", RawContent!);
+			await StateMachineRuntimeData.UpdateRuntimeDataProperty(property: "mode", _ => ((DataModelValue)RawContent!, true));
 
 			return default;
 		}
+	}
+
+	/// <summary>Yields while it stores, so updates that are not applied one after the other would interleave.</summary>
+	private sealed class YieldingRuntimeData : StateMachineRuntimeData
+	{
+		protected override async ValueTask Store(DataModelList properties) => await Task.Yield();
 	}
 }

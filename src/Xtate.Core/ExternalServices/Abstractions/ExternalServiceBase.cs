@@ -15,7 +15,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.ComponentModel;
 using Xtate.DataModel;
+using Xtate.DataModel.Services;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC.Tools;
@@ -104,7 +106,47 @@ public abstract class ExternalServiceBase : IExternalService, IEventDispatcher
 
 #endregion
 
+	/// <summary>
+	///     The work of the service. Once its invoke is destroyed, the result is cancelled, whatever the work still returns or
+	///     throws.
+	/// </summary>
 	protected abstract ValueTask<DataModelValue> Execute();
+
+	/// <summary>The parameter <paramref name="name" /> as a string; <c>null</c> when it has no string value.</summary>
+	protected string? GetString([Localizable(false)] string name) => Parameters[name].AsStringOrDefault();
+
+	/// <summary>The parameter <paramref name="name" /> as a string; a refusal when it has no string value.</summary>
+	protected string GetRequiredString([Localizable(false)] string name) => GetString(name) ?? throw new InvalidOperationException(Res.Format(Resources.Exception_ParameterIsRequired, name));
+
+	/// <summary>The parameter <paramref name="name" /> as an integer; a refusal when it is not a number or out of range.</summary>
+	protected int GetRequiredInt([Localizable(false)] string name) =>
+		Parameters[name] is { Type: DataModelValueType.Number } value
+			? checked((int)value.AsNumber().ToDouble())
+			: throw new InvalidOperationException(Res.Format(Resources.Exception_ParameterIsRequiredNumber, name));
+
+	/// <summary>The parameter <paramref name="name" /> as a boolean; <paramref name="defaultValue" /> when it has no value.</summary>
+	protected bool GetBool([Localizable(false)] string name, bool defaultValue = false) => Parameters[name] is { IsUndefinedOrNull: false } value ? value.AsBoolean() : defaultValue;
+
+	/// <summary>The value of the parameter <paramref name="name" />, of any shape, as JSON text; <c>null</c> when it has no value.</summary>
+	protected string? GetJson([Localizable(false)] string name) => Parameters[name] is { IsUndefinedOrNull: false } value ? DataModelConverter.ToJson(value) : null;
+
+	/// <summary>
+	///     Completes only when the invoke is destroyed, with <see cref="DataModelValue.Null" />: for a long-lived service whose
+	///     invoke ends with the state that started it.
+	/// </summary>
+	protected async ValueTask<DataModelValue> WaitForDestroy()
+	{
+		try
+		{
+			await Task.Delay(Timeout.Infinite, DestroyToken).ConfigureAwait(false);
+		}
+		catch (OperationCanceledException) when (DestroyToken.IsCancellationRequested)
+		{
+			// destroyed
+		}
+
+		return DataModelValue.Null;
+	}
 
 	protected virtual ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token) => ValueTask.CompletedTask;
 }

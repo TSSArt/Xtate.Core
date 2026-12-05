@@ -61,7 +61,7 @@ public class StateMachineExternalServiceCoverageTest
 
 		service.Dispose();
 		service.Dispose();
-		collection.Verify(c => c.Destroy(scxmlChild.SessionId, null), Times.Once);
+		collection.Verify(c => c.DestroyInvoked(scxmlChild.ParentSessionId, scxmlChild.SessionId), Times.Once);
 	}
 
 	[TestMethod]
@@ -90,7 +90,7 @@ public class StateMachineExternalServiceCoverageTest
 
 		await service.DisposeAsync();
 		await service.DisposeAsync();
-		collection.Verify(c => c.Destroy(locationChild.SessionId, null), Times.Once);
+		collection.Verify(c => c.DestroyInvoked(locationChild.ParentSessionId, locationChild.SessionId), Times.Once);
 	}
 
 	[TestMethod]

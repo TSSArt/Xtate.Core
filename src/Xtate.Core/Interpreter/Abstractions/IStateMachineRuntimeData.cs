@@ -22,12 +22,10 @@ namespace Xtate.Interpreter;
 
 /// <summary>
 ///     Key-values the runtime keeps for the C# code working for a tree of state machines: the services of its invokes and
-///     the host (<see cref="StateMachineHost.IStateMachineCollection.SetRuntimeDataProperty" />). No machine sees them:
-///     they
-///     are not in the <c>_x</c> data model. A machine started by the host or by <c>&lt;start&gt;</c> gets a new, empty
-///     object; every machine it invokes, directly or below, works on that same object, not on a copy. A persisted tree
-///     keeps
-///     them across a restart, and they are removed with the machine that owns them.
+///     the host (<see cref="StateMachineHost.IStateMachineCollection.UpdateRuntimeDataProperty{TResult}" />). No machine
+///     sees them: they are not in the <c>_x</c> data model. A machine started by the host or by <c>&lt;start&gt;</c> gets a
+///     new, empty object; every machine it invokes, directly or below, works on that same object, not on a copy. A
+///     persisted tree keeps them across a restart, and they are removed with the machine that owns them.
 /// </summary>
 public interface IStateMachineRuntimeData
 {
@@ -38,8 +36,11 @@ public interface IStateMachineRuntimeData
 	DataModelValue RuntimeData { get; }
 
 	/// <summary>
-	///     Sets one property, keeping the others. The new value is seen once it is stored: for a persisted machine, after it
-	///     was written. Concurrent calls are applied one after the other.
+	///     Replaces one property with the value <paramref name="update" /> makes of its current value (
+	///     <see cref="DataModelValue.Undefined" /> when it was not set), keeping the others, and returns the result
+	///     <paramref name="update" /> gives. Changes are applied one after the other, so no other change runs between the read
+	///     and the write. The new value is seen once it is stored: for a persisted machine, after it was written. When
+	///     <paramref name="update" /> throws, nothing changes.
 	/// </summary>
-	ValueTask SetRuntimeDataProperty([Localizable(false)] string property, DataModelValue value);
+	ValueTask<TResult> UpdateRuntimeDataProperty<TResult>([Localizable(false)] string property, Func<DataModelValue, (DataModelValue Value, TResult Result)> update);
 }

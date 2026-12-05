@@ -34,19 +34,30 @@ public abstract class StoredProperties
 	protected DataModelValue Properties => _properties is { } properties ? new DataModelValue(properties) : DataModelValue.Undefined;
 
 	/// <summary>Sets one property, keeping the others.</summary>
-	protected async ValueTask SetProperty(string property, DataModelValue value)
+	protected async ValueTask SetProperty(string property, DataModelValue value) => await UpdateProperty(property, _ => (value, true)).ConfigureAwait(false);
+
+	/// <summary>
+	///     Replaces one property with what <paramref name="update" /> makes of its value, keeping the others, and returns the
+	///     result <paramref name="update" /> gives. No other change of the object runs between the read and the write.
+	/// </summary>
+	protected async ValueTask<TResult> UpdateProperty<TResult>(string property, Func<DataModelValue, (DataModelValue Value, TResult Result)> update)
 	{
 		Infra.Requires(property);
+		Infra.Requires(update);
 
 		await _lock.WaitAsync().ConfigureAwait(false);
 
 		try
 		{
+			var (value, result) = update(Properties[property]);
+
 			var properties = With(_properties, property, value);
 
 			await Store(properties).ConfigureAwait(false);
 
 			_properties = properties;
+
+			return result;
 		}
 		finally
 		{

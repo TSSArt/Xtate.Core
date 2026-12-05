@@ -217,7 +217,7 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 		{
 			_disposed = true;
 
-			StateMachineCollection.Destroy(SessionId, reason: null).Forget(TaskMonitor);
+			StateMachineCollection.DestroyInvoked(ParentSessionId, SessionId).Forget(TaskMonitor);
 		}
 	}
 
@@ -227,7 +227,7 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 		{
 			_disposed = true;
 
-			await StateMachineCollection.Destroy(SessionId, reason: null).ConfigureAwait(false);
+			await StateMachineCollection.DestroyInvoked(ParentSessionId, SessionId).ConfigureAwait(false);
 		}
 	}
 

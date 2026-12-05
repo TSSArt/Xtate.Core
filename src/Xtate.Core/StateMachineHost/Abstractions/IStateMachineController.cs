@@ -29,6 +29,16 @@ public interface IStateMachineController : IExternalService, IEventDispatcher
 	/// </summary>
 	ValueTask Destroy(Exception? reason = null);
 
-	/// <summary>Sets one property of the runtime data of the machine (<see cref="IStateMachineRuntimeData" />).</summary>
-	ValueTask SetRuntimeDataProperty([Localizable(false)] string property, DataModelValue value);
+	/// <summary>
+	///     The reason the machine is destroyed with (<see cref="IStateMachineInterpreter.DestroyReason" />): the one given to
+	///     <see cref="Destroy" />, or the unhandled error it destroyed itself on. The machines this one invoked are destroyed
+	///     with it when it cancels their invokes (<see cref="IStateMachineCollection.DestroyInvoked" />).
+	/// </summary>
+	Exception? DestroyReason { get; }
+
+	/// <summary>
+	///     Updates one property of the runtime data of the machine (
+	///     <see cref="IStateMachineRuntimeData.UpdateRuntimeDataProperty{TResult}" />).
+	/// </summary>
+	ValueTask<TResult> UpdateRuntimeDataProperty<TResult>([Localizable(false)] string property, Func<DataModelValue, (DataModelValue Value, TResult Result)> update);
 }
