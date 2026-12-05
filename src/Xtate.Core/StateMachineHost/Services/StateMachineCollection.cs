@@ -59,13 +59,6 @@ public class StateMachineCollection : IStateMachineCollection
 		}
 	}
 
-	public virtual async ValueTask DestroyInvoked(SessionId parentSessionId, SessionId sessionId)
-	{
-		var (_, parent) = await _controllers.TryGetValueAsync(parentSessionId).ConfigureAwait(false);
-
-		await Destroy(sessionId, parent?.DestroyReason).ConfigureAwait(false);
-	}
-
 	public virtual async ValueTask<TResult> UpdateRuntimeDataProperty<TResult>(SessionId sessionId, string property, Func<DataModelValue, (DataModelValue Value, TResult Result)> update)
 	{
 		var (found, controller) = await _controllers.TryGetValueAsync(sessionId).ConfigureAwait(false);

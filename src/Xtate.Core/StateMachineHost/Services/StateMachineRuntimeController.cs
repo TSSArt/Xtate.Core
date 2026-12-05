@@ -60,8 +60,6 @@ public class StateMachineRuntimeController : IStateMachineController, IAsyncInit
 
 #region Interface IStateMachineController
 
-	public Exception? DestroyReason => StateMachineInterpreter.DestroyReason;
-
 	public virtual async ValueTask Destroy(Exception? reason = null)
 	{
 		StateMachineInterpreter.TriggerDestroySignal(reason);

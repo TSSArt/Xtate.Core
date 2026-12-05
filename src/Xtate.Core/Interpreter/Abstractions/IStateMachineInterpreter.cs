@@ -28,11 +28,4 @@ public interface IStateMachineInterpreter
 	///     <paramref name="reason" /> when the caller gives one.
 	/// </summary>
 	void TriggerDestroySignal(Exception? reason = null);
-
-	/// <summary>
-	///     The reason the machine is destroyed with, once it is: the one given to <see cref="TriggerDestroySignal" />, also
-	///     when the machine destroys itself on an unhandled error. <see langword="null" /> while it is not destroyed or when
-	///     no reason was given.
-	/// </summary>
-	Exception? DestroyReason { get; }
 }

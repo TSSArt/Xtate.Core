@@ -120,7 +120,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		Assert.AreEqual(expected: "child-result", (await completion).AsString());
 
 		await service.DisposeAsync();
-		stateMachineCollection.Verify(collection => collection.DestroyInvoked(SessionId.FromString("parent"), childSessionId), Times.Once);
+		stateMachineCollection.Verify(collection => collection.Destroy(childSessionId, null), Times.Once);
 	}
 
 	[TestMethod]
@@ -163,7 +163,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		Assert.AreSame(childFailure, actualFailure);
 
 		await service.DisposeAsync();
-		stateMachineCollection.Verify(collection => collection.DestroyInvoked(SessionId.FromString("parent"), It.Is<SessionId>(sessionId => sessionId.Value == invokeId.UniqueId.Value)), Times.Once);
+		stateMachineCollection.Verify(collection => collection.Destroy(It.Is<SessionId>(sessionId => sessionId.Value == invokeId.UniqueId.Value), null), Times.Once);
 	}
 
 	[TestMethod]

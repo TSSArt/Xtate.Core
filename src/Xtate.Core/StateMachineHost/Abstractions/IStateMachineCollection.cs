@@ -41,13 +41,6 @@ public interface IStateMachineCollection
 	ValueTask Destroy(SessionId sessionId, Exception? reason = null);
 
 	/// <summary>
-	///     Destroys the machine of the session that the machine of <paramref name="parentSessionId" /> invoked, when that invoke
-	///     is cancelled. While the parent is destroyed, its <see cref="IStateMachineController.DestroyReason" /> is the reason,
-	///     so a destroyed root ends its whole tree with the reason of its caller.
-	/// </summary>
-	ValueTask DestroyInvoked(SessionId parentSessionId, SessionId sessionId);
-
-	/// <summary>
 	///     Updates one property of the runtime data (<see cref="IStateMachineRuntimeData.UpdateRuntimeDataProperty{TResult}" />)
 	///     that the machine of the session works on: for an invoked machine, the object of the machine that started its tree.
 	///     Fails with <see cref="KeyNotFoundException" /> when no machine of the session runs, so a change is never lost

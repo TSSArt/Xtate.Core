@@ -344,8 +344,6 @@ public class PersistedStateMachineScopeManagerCoverageTest
 
 		public ValueTask Destroy(Exception? reason) => ValueTask.CompletedTask;
 
-		public Exception? DestroyReason => null;
-
 		public ValueTask<TResult> UpdateRuntimeDataProperty<TResult>(string property, Func<DataModelValue, (DataModelValue Value, TResult Result)> update) => new(update(DataModelValue.Undefined).Result);
 
 	#endregion
@@ -385,8 +383,6 @@ public class PersistedStateMachineScopeManagerCoverageTest
 	#region Interface IStateMachineController
 
 		public ValueTask Destroy(Exception? reason) => ValueTask.CompletedTask;
-
-		public Exception? DestroyReason => null;
 
 		public ValueTask<TResult> UpdateRuntimeDataProperty<TResult>(string property, Func<DataModelValue, (DataModelValue Value, TResult Result)> update) => new(update(DataModelValue.Undefined).Result);
 

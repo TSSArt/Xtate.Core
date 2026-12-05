@@ -102,8 +102,6 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 		StopWaitingExternalEvents();
 	}
 
-	public Exception? DestroyReason => _stateMachineDestroyedException?.InnerException;
-
 #endregion
 
 	protected void StopWaitingExternalEvents() => EventReader.Complete();
