@@ -47,7 +47,7 @@ public class InterpreterLoggingAndConnectionsCoverageTest
 		await Assert.ThrowsExactlyAsync<CommunicationException>([ExcludeFromCodeCoverage] async () => await communication.Cancel(sendId));
 		await Assert.ThrowsExactlyAsync<CommunicationException>([ExcludeFromCodeCoverage] async () => await services.Start(invokeData));
 		await Assert.ThrowsExactlyAsync<CommunicationException>([ExcludeFromCodeCoverage] async () => await services.Forward(invokeId, incomingEvent));
-		await Assert.ThrowsExactlyAsync<CommunicationException>([ExcludeFromCodeCoverage] async () => await services.Cancel(invokeId));
+		await Assert.ThrowsExactlyAsync<CommunicationException>([ExcludeFromCodeCoverage] async () => await services.Cancel(invokeId, reason: null));
 	}
 
 	[TestMethod]

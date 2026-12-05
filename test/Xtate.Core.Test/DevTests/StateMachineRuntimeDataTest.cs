@@ -34,10 +34,9 @@ using Xtate.StateMachineHost.DependencyInjection;
 namespace Xtate.Core.Test.DevTests;
 
 /// <summary>
-///     A machine started by the host and every machine it invokes work on one runtime data object: what the host sets
-///     reaches a child that already runs, and what a service of the child sets reaches the services of the root. A
-///     persisted
-///     tree gets the object back after a resume.
+///     A machine started by the host and every machine it invokes work on one runtime data object: what a service of the
+///     root sets reaches a child that already runs, and what a service of the child sets reaches the services of the root.
+///     A persisted tree gets the object back after a resume.
 /// </summary>
 [TestClass]
 public class StateMachineRuntimeDataTest
@@ -75,10 +74,15 @@ public class StateMachineRuntimeDataTest
 								       <state id="idle">
 								         <onentry><log label="root-idle" /></onentry>
 								         <transition event="probeRoot" target="probing" />
+								         <transition event="setRoot" target="setting" />
 								       </state>
 								       <state id="probing">
 								         <invoke id="probe" type="urn:test:runtime-data-probe"><content>root</content></invoke>
 								         <transition event="done.invoke.probe" target="idle" />
+								       </state>
+								       <state id="setting">
+								         <invoke id="set" type="urn:test:runtime-data-set"><content>root</content></invoke>
+								         <transition event="done.invoke.set" target="idle" />
 								       </state>
 								     </state>
 								     <final id="fin"><onentry><log label="fin" /></onentry></final>
@@ -87,7 +91,7 @@ public class StateMachineRuntimeDataTest
 								   """;
 
 	[TestMethod]
-	public async Task TheHostAndTheServicesOfEveryMachineInTheTreeWorkOnOneObject()
+	public async Task TheServicesOfEveryMachineInTheTreeWorkOnOneObject()
 	{
 		var labels = new Labels();
 		var probes = new Probes();
@@ -99,19 +103,20 @@ public class StateMachineRuntimeDataTest
 		await labels.WaitFor(label: "child-idle", count: 1);
 		await labels.WaitFor(label: "root-idle", count: 1);
 
-		await collection.UpdateRuntimeDataProperty(sessionId, property: "mode", _ => ((DataModelValue)"plan", true));
+		await Dispatch(collection, sessionId, name: "setRoot");
+		await labels.WaitFor(label: "root-idle", count: 2);
 		await Dispatch(collection, sessionId, name: "probeChild");
 		await labels.WaitFor(label: "child-idle", count: 2);
-		var childAfterHost = probes.Seen("child");
+		var childAfterRoot = probes.Seen("child");
 
 		await Dispatch(collection, sessionId, name: "setChild");
 		await labels.WaitFor(label: "child-idle", count: 3);
 		await Dispatch(collection, sessionId, name: "probeRoot");
-		await labels.WaitFor(label: "root-idle", count: 2);
+		await labels.WaitFor(label: "root-idle", count: 3);
 		await Dispatch(collection, sessionId, name: "finish");
 		await result.GetResult();
 
-		Assert.AreEqual(expected: "plan", childAfterHost, message: "the host write reaches a child started before it");
+		Assert.AreEqual(expected: "root", childAfterRoot, message: "a service of the root sets the object of a child started before it");
 		Assert.AreEqual(expected: "child", probes.Seen("root"), message: "a service of the child sets the object of the root");
 		Assert.AreEqual(expected: 0, labels.Count("failed"));
 	}
@@ -132,7 +137,8 @@ public class StateMachineRuntimeDataTest
 			var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 			await labels.WaitFor(label: "child-idle", count: 1);
 			await labels.WaitFor(label: "root-idle", count: 1);
-			await collection.UpdateRuntimeDataProperty(sessionId, property: "mode", _ => ((DataModelValue)"plan", true));
+			await Dispatch(collection, sessionId, name: "setRoot");
+			await labels.WaitFor(label: "root-idle", count: 2);
 			var suspendEventDispatcher = await firstContainer.GetRequiredService<SuspendEventDispatcher>();
 			suspendEventDispatcher.Suspend(setSuspendRequestedFlag: true);
 			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
@@ -147,51 +153,44 @@ public class StateMachineRuntimeDataTest
 			await Dispatch(collection, sessionId, name: "probeChild");
 			await labels.WaitFor(label: "child-idle", count: 2);
 			await Dispatch(collection, sessionId, name: "probeRoot");
-			await labels.WaitFor(label: "root-idle", count: 2);
+			await labels.WaitFor(label: "root-idle", count: 3);
 			await Dispatch(collection, sessionId, name: "finish");
 			await labels.WaitFor(label: "fin", count: 1);
 			await host.Stop();
 		}
 
-		Assert.AreEqual(expected: "plan", probes.Seen("child"));
-		Assert.AreEqual(expected: "plan", probes.Seen("root"));
+		Assert.AreEqual(expected: "root", probes.Seen("child"));
+		Assert.AreEqual(expected: "root", probes.Seen("root"));
 		Assert.AreEqual(expected: 0, labels.Count("failed"));
-	}
-
-	[TestMethod]
-	public async Task AWriteForASessionWithoutAMachineFails()
-	{
-		await using var container = Container.Create<StateMachineProcessorModule>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
-
-		await Assert.ThrowsExactlyAsync<KeyNotFoundException>(async () => await collection.UpdateRuntimeDataProperty(SessionId.FromString("no-machine"), property: "mode", _ => ((DataModelValue)"plan", true)));
 	}
 
 	[TestMethod]
 	public async Task ConcurrentUpdatesOfOneProperty_LoseNoChange()
 	{
-		var runtimeData = new YieldingRuntimeData();
+		IStateMachineRuntimeData runtimeData = new YieldingRuntimeData();
+		var seen = new ConcurrentQueue<int>();
 
-		var results = await Task.WhenAll(Enumerable.Range(start: 0, count: 50).Select(_ => runtimeData.UpdateRuntimeDataProperty(property: "count", Increment).AsTask()));
+		await Task.WhenAll(Enumerable.Range(start: 0, count: 50).Select(_ => runtimeData.UpdateProperty(property: "count", Increment).AsTask()));
 
 		Assert.AreEqual(expected: 50, runtimeData.RuntimeData["count"].AsNumber().ToInt32());
-		CollectionAssert.AreEquivalent(Enumerable.Range(start: 1, count: 50).ToArray(), results, message: "every update sees the value the one before it wrote");
+		CollectionAssert.AreEquivalent(Enumerable.Range(start: 0, count: 50).ToArray(), seen.ToArray(), message: "every update sees the value the one before it wrote");
 
-		static (DataModelValue Value, int Result) Increment(DataModelValue value)
+		DataModelValue Increment(DataModelValue value)
 		{
-			var count = value.IsUndefined ? 1 : value.AsNumber().ToInt32() + 1;
+			var count = value.IsUndefined ? 0 : value.AsNumber().ToInt32();
+			seen.Enqueue(count);
 
-			return (count, count);
+			return count + 1;
 		}
 	}
 
 	[TestMethod]
 	public async Task AnUpdateThatThrows_ChangesNothing()
 	{
-		var runtimeData = new StateMachineRuntimeData();
-		await runtimeData.UpdateRuntimeDataProperty(property: "mode", _ => ((DataModelValue)"plan", true));
+		IStateMachineRuntimeData runtimeData = new StateMachineRuntimeData();
+		await runtimeData.SetProperty(property: "mode", value: "plan");
 
-		await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await runtimeData.UpdateRuntimeDataProperty<bool>(property: "mode", _ => throw new InvalidOperationException()));
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await runtimeData.UpdateProperty(property: "mode", _ => throw new InvalidOperationException()));
 
 		Assert.AreEqual(expected: "plan", runtimeData.RuntimeData["mode"].AsString());
 	}
@@ -199,12 +198,18 @@ public class StateMachineRuntimeDataTest
 	[TestMethod]
 	public async Task AnUpdate_KeepsTheOtherProperties()
 	{
-		var runtimeData = new StateMachineRuntimeData();
-		await runtimeData.UpdateRuntimeDataProperty(property: "mode", _ => ((DataModelValue)"plan", true));
+		IStateMachineRuntimeData runtimeData = new StateMachineRuntimeData();
+		await runtimeData.SetProperty(property: "mode", value: "plan");
 
-		var previous = await runtimeData.UpdateRuntimeDataProperty(property: "grants", value => ((DataModelValue)"write", value.IsUndefined));
+		var previous = DataModelValue.Null;
+		await runtimeData.UpdateProperty(property: "grants", value =>
+															  {
+																  previous = value;
 
-		Assert.IsTrue(previous, "the update saw an unset property");
+																  return "write";
+															  });
+
+		Assert.IsTrue(previous.IsUndefined, "the update saw an unset property");
 		Assert.AreEqual(expected: "plan", runtimeData.RuntimeData["mode"].AsString());
 		Assert.AreEqual(expected: "write", runtimeData.RuntimeData["grants"].AsString());
 	}
@@ -284,7 +289,7 @@ public class StateMachineRuntimeDataTest
 
 		protected override async ValueTask<DataModelValue> Execute()
 		{
-			await StateMachineRuntimeData.UpdateRuntimeDataProperty(property: "mode", _ => ((DataModelValue)RawContent!, true));
+			await StateMachineRuntimeData.SetProperty(property: "mode", RawContent!);
 
 			return default;
 		}

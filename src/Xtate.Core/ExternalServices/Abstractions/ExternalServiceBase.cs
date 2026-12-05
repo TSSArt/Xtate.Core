@@ -104,6 +104,12 @@ public abstract class ExternalServiceBase : IExternalService, IEventDispatcher
 		return new ValueTask<DataModelValue>(_lazyTask.Task);
 	}
 
+	/// <summary>
+	///     Nothing to do by default: the disposal of the scope, which follows, cancels <see cref="DestroyToken" />. A service
+	///     that runs something with an end of its own (an invoked state machine) ends it here with the reason.
+	/// </summary>
+	public virtual ValueTask Destroy(Exception? reason = null) => default;
+
 #endregion
 
 	/// <summary>

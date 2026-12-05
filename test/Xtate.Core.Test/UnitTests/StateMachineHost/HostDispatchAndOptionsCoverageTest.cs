@@ -123,11 +123,12 @@ public class HostDispatchAndOptionsCoverageTest
 
 		await manager.Forward(invokeId, incomingEvent);
 		await manager.Start(invokeData);
-		await manager.Cancel(invokeId);
+		var reason = new InvalidOperationException("the invoking machine is destroyed");
+		await manager.Cancel(invokeId, reason);
 
 		collection.Verify(c => c.Dispatch(invokeId, incomingEvent, cancellation.Token), Times.Once);
 		scopes.Verify(s => s.Start(externalServiceClass!, cancellation.Token), Times.Once);
-		scopes.Verify(s => s.Cancel(invokeId, cancellation.Token), Times.Once);
+		scopes.Verify(s => s.Cancel(invokeId, reason, cancellation.Token), Times.Once);
 	}
 
 	private static ExternalServiceClass CreateExternalServiceClass(InvokeData invokeData) =>

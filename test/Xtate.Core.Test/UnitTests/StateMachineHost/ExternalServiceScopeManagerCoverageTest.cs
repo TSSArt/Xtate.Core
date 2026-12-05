@@ -76,7 +76,7 @@ public class ExternalServiceScopeManagerCoverageTest
 		cts.CancelAfter(TimeSpan.FromSeconds(10));
 		await monitor.ForgottenTasks[0].WaitAsync(cts.Token);
 		collection.Verify(c => c.Unregister(invokeId), Times.Once);
-		await manager.Cancel(invokeId, CancellationToken.None);
+		await manager.Cancel(invokeId, reason: null, CancellationToken.None);
 		await manager.DisposeAsync();
 	}
 
@@ -92,14 +92,31 @@ public class ExternalServiceScopeManagerCoverageTest
 		var manager = await CreateManager(controller.Object, collection.Object, monitor);
 
 		await manager.Start(CreateExternalServiceClass(CreateInvokeData(invokeId)), CancellationToken.None);
-		await manager.Cancel(invokeId, CancellationToken.None);
-		await manager.Cancel(invokeId, CancellationToken.None);
+		await manager.Cancel(invokeId, reason: null, CancellationToken.None);
+		await manager.Cancel(invokeId, reason: null, CancellationToken.None);
 		controllerCompletion.SetResult();
 		var cts = new CancellationTokenSource();
 		cts.CancelAfter(TimeSpan.FromSeconds(10));
 		await monitor.ForgottenTasks.Single().WaitAsync(cts.Token);
 
 		collection.Verify(c => c.Unregister(invokeId), Times.Once);
+		manager.Dispose();
+	}
+
+	[TestMethod]
+	public async Task CancelDestroysTheServiceWithTheReason()
+	{
+		var invokeId = InvokeId.FromString("invoke");
+		var controller = new Mock<IExternalServiceController>();
+		controller.Setup(static c => c.WaitForCompletion()).Returns(new ValueTask(new TaskCompletionSource().Task));
+		var service = new Mock<IExternalService>();
+		var manager = await CreateManager(controller.Object, Mock.Of<IExternalServiceCollection>(), new CapturingTaskMonitor(), service.Object);
+		await manager.Start(CreateExternalServiceClass(CreateInvokeData(invokeId)), CancellationToken.None);
+		var reason = new InvalidOperationException("the invoking machine is destroyed");
+
+		await manager.Cancel(invokeId, reason, CancellationToken.None);
+
+		service.Verify(s => s.Destroy(reason), Times.Once);
 		manager.Dispose();
 	}
 
@@ -148,10 +165,12 @@ public class ExternalServiceScopeManagerCoverageTest
 
 	private static async ValueTask<TestExternalServiceScopeManager> CreateManager(IExternalServiceController controller,
 																				  IExternalServiceCollection collection,
-																				  ITaskMonitor taskMonitor)
+																				  ITaskMonitor taskMonitor,
+																				  IExternalService? service = null)
 	{
 		var services = new ServiceCollection();
 		services.AddConstant(controller);
+		services.AddConstant(service ?? Mock.Of<IExternalService>());
 		var provider = services.BuildProvider();
 
 		return new TestExternalServiceScopeManager

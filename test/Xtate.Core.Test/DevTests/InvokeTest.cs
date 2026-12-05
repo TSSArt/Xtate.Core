@@ -120,7 +120,7 @@ public class InvokeTest
 		await task;
 
 		_externalCommunicationMock.Verify(l => l.Start(It.IsAny<InvokeData>()));
-		_externalCommunicationMock.Verify(l => l.Cancel(InvokeId.FromString("invoke_id", invokeUniqueId)));
+		_externalCommunicationMock.Verify(l => l.Cancel(InvokeId.FromString("invoke_id", invokeUniqueId), null));
 		_externalCommunicationMock.VerifyNoOtherCalls();
 
 		_loggerMockL.Verify(l => l.Write(Level.Info, 1, "FinalizeExecuted", It.IsAny<IEnumerable<LoggingParameter>>()));

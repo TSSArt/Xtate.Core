@@ -405,11 +405,12 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 		}
 	}
 
+	// An invoke started again keeps the id of the document, so the unique id tells its events from those of the cancelled one.
 	private bool IsInvokeActive(InvokeId invokeId)
 	{
 		foreach (var invoke in StateMachineContext.ActiveInvokes)
 		{
-			if (invoke.CurrentInvokeId == invokeId)
+			if (invoke.CurrentInvokeId?.UniqueId == invokeId.UniqueId)
 			{
 				return true;
 			}
@@ -1238,7 +1239,7 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 			invoke.CurrentInvokeId = null;
 
-			await InvokeController.Cancel(tmpInvokeId).ConfigureAwait(false);
+			await InvokeController.Cancel(tmpInvokeId, _stateMachineDestroyedException?.InnerException).ConfigureAwait(false);
 		}
 		catch (Exception ex) when (IsError(ex))
 		{

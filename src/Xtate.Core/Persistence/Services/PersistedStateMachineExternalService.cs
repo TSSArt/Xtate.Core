@@ -41,8 +41,8 @@ public class PersistedStateMachineExternalService : StateMachineExternalService,
 	protected override StateMachineClass GetInvokedStateMachineClass() => _stateMachineClass ?? base.GetInvokedStateMachineClass();
 
 	// When the host is suspended, the invoked state machine suspends itself, as every other one does. The parent may suspend
-	// first and dispose its invoke while the invoked one still runs a macrostep: destroying it then would end it with an error
-	// and remove its persisted state, so it could not be resumed with its parent.
+	// first and cancel or dispose its invoke while the invoked one still runs a macrostep: destroying it then would end it
+	// with an error and remove its persisted state, so it could not be resumed with its parent.
 	protected override void Dispose(bool disposing)
 	{
 		if (!SuspendEventDispatcher.IsSuspendRequested)
@@ -50,6 +50,8 @@ public class PersistedStateMachineExternalService : StateMachineExternalService,
 			base.Dispose(disposing);
 		}
 	}
+
+	public override ValueTask Destroy(Exception? reason = null) => SuspendEventDispatcher.IsSuspendRequested ? default : base.Destroy(reason);
 
 	protected override ValueTask DisposeAsyncCore() => SuspendEventDispatcher.IsSuspendRequested ? default : base.DisposeAsyncCore();
 }

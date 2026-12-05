@@ -211,6 +211,20 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 		return await stateMachineScopeManager.Execute(GetInvokedStateMachineClass(), GetInvokedSecurityContext()).ConfigureAwait(false);
 	}
 
+	/// <summary>
+	///     Destroys the invoked state machine with <paramref name="reason" /> and waits until it ended, so the whole tree ends
+	///     with the reason. The disposal that follows has nothing left to do.
+	/// </summary>
+	public override async ValueTask Destroy(Exception? reason = null)
+	{
+		if (!_disposed)
+		{
+			_disposed = true;
+
+			await StateMachineCollection.Destroy(SessionId, reason).ConfigureAwait(false);
+		}
+	}
+
 	protected virtual void Dispose(bool disposing)
 	{
 		if (disposing && !_disposed)

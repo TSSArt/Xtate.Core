@@ -132,7 +132,6 @@ public class ControllerInitializationRegressionTest
 				   StateMachineStatus = status,
 				   StateMachineInterpreter = interpreter.Object,
 				   EventDispatcher = Mock.Of<IEventDispatcher>(),
-				   StateMachineRuntimeData = Mock.Of<IStateMachineRuntimeData>(),
 				   TaskMonitor = new MonitoredTask { Logger = logger }
 			   };
 	}

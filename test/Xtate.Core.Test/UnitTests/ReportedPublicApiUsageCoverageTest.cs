@@ -180,7 +180,7 @@ public class ReportedPublicApiUsageCoverageTest
 		await scheduler.ScheduleEvent(Mock.Of<IRouterEvent>(), cancellation.Token);
 		await scheduler.CancelEvent(SendId.FromString("send"), cancellation.Token);
 		IExternalServiceScopeManager scopeManager = new CapturingScopeManager();
-		await scopeManager.Cancel(InvokeId.FromString("invoke"), cancellation.Token);
+		await scopeManager.Cancel(InvokeId.FromString("invoke"), reason: null, cancellation.Token);
 		Assert.AreEqual(cancellation.Token, ((CapturingScheduler)scheduler).Token);
 		Assert.AreEqual(cancellation.Token, ((CapturingScopeManager)scopeManager).Token);
 
@@ -318,9 +318,10 @@ public class ReportedPublicApiUsageCoverageTest
 			return ValueTask.FromResult(new ExternalServiceResult(Task.CompletedTask));
 		}
 
-		public ValueTask Cancel(InvokeId invokeId, CancellationToken token)
+		public ValueTask Cancel(InvokeId invokeId, Exception? reason, CancellationToken token)
 		{
 			_ = invokeId;
+			_ = reason;
 			Token = token;
 
 			return ValueTask.CompletedTask;

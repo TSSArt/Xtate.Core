@@ -115,4 +115,33 @@ public class InvokedStateMachineEventInvokeIdTest
 
 		Assert.AreEqual(expected: "passed", await Execute(Parent(middle)));
 	}
+
+	[TestMethod]
+	[Timeout(10000)]
+	public async Task EventOfACancelledInvoke_IsNotTakenForTheNewInvokeWithTheSameId()
+	{
+		// The first child sends "stale" while its invoke is cancelled; the second invoke has the same id "child". The parent
+		// must drop "stale", because it comes from the cancelled invoke, and take "fresh" from the new one.
+		const string parent = """
+							  <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" initial="first">
+							    <state id="first">
+							      <invoke id="child" type="scxml">
+							        <content><scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" initial="running"><state id="running"><onentry><send event="ready" target="#_parent"/></onentry><onexit><send event="stale" target="#_parent"/></onexit></state></scxml></content>
+							      </invoke>
+							      <transition event="ready" target="second"/>
+							    </state>
+							    <state id="second">
+							      <invoke id="child" type="scxml">
+							        <content><scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" initial="running"><state id="running"><onentry><send event="fresh" target="#_parent"/></onentry></state></scxml></content>
+							      </invoke>
+							      <transition event="stale" target="failed"/>
+							      <transition event="fresh" target="passed"/>
+							    </state>
+							    <final id="passed"><donedata><content>passed</content></donedata></final>
+							    <final id="failed"><donedata><content>failed</content></donedata></final>
+							  </scxml>
+							  """;
+
+		Assert.AreEqual(expected: "passed", await Execute(parent));
+	}
 }

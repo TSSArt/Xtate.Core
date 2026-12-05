@@ -129,7 +129,6 @@ public class StateMachineControllerBaseCoverageTest
 			StateMachineInterpreter = interpreter,
 			StateMachineStatus = status,
 			EventDispatcher = dispatcher,
-			StateMachineRuntimeData = Mock.Of<IStateMachineRuntimeData>(),
 			TaskMonitor = monitor
 		};
 

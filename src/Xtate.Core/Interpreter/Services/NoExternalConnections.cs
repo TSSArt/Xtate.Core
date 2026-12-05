@@ -39,7 +39,7 @@ public class NoExternalConnections : IExternalServiceManager, IExternalCommunica
 
 	ValueTask IExternalServiceManager.Forward(InvokeId invokeId, IIncomingEvent incomingEvent) => throw StateMachineRuntimeError.NoExternalConnections();
 
-	ValueTask IExternalServiceManager.Cancel(InvokeId invokeId) => throw StateMachineRuntimeError.NoExternalConnections();
+	ValueTask IExternalServiceManager.Cancel(InvokeId invokeId, Exception? reason) => throw StateMachineRuntimeError.NoExternalConnections();
 
 #endregion
 }

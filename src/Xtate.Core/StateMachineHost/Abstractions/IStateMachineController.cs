@@ -15,23 +15,12 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using System.ComponentModel;
-using Xtate.DataTypes;
 using Xtate.Interpreter;
 
 namespace Xtate.StateMachineHost;
 
-public interface IStateMachineController : IExternalService, IEventDispatcher
-{
-	/// <summary>
-	///     Destroys the machine and waits until it ended. Its result is <see cref="StateMachineDestroyedException" />, whose
-	///     inner exception is <paramref name="reason" /> when the caller gives one.
-	/// </summary>
-	ValueTask Destroy(Exception? reason = null);
-
-	/// <summary>
-	///     Updates one property of the runtime data of the machine (
-	///     <see cref="IStateMachineRuntimeData.UpdateRuntimeDataProperty{TResult}" />).
-	/// </summary>
-	ValueTask<TResult> UpdateRuntimeDataProperty<TResult>([Localizable(false)] string property, Func<DataModelValue, (DataModelValue Value, TResult Result)> update);
-}
+/// <summary>
+///     The running state machine. <see cref="IExternalService.Destroy" /> destroys it and waits until it ended: its result is
+///     <see cref="StateMachineDestroyedException" />, whose inner exception is the reason when the caller gives one.
+/// </summary>
+public interface IStateMachineController : IExternalService, IEventDispatcher;

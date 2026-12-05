@@ -43,7 +43,7 @@ public class ExternalServiceManager : IExternalServiceManager
 		await ExternalServiceScopeManager.Start(externalServiceClass, DisposeToken).ConfigureAwait(false);
 	}
 
-	public ValueTask Cancel(InvokeId invokeId) => ExternalServiceScopeManager.Cancel(invokeId, DisposeToken);
+	public ValueTask Cancel(InvokeId invokeId, Exception? reason) => ExternalServiceScopeManager.Cancel(invokeId, reason, DisposeToken);
 
 #endregion
 }

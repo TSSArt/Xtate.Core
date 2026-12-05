@@ -34,13 +34,13 @@ public abstract class StoredProperties
 	protected DataModelValue Properties => _properties is { } properties ? new DataModelValue(properties) : DataModelValue.Undefined;
 
 	/// <summary>Sets one property, keeping the others.</summary>
-	protected async ValueTask SetProperty(string property, DataModelValue value) => await UpdateProperty(property, _ => (value, true)).ConfigureAwait(false);
+	protected ValueTask SetProperty(string property, DataModelValue value) => UpdateProperty(property, _ => value);
 
 	/// <summary>
-	///     Replaces one property with what <paramref name="update" /> makes of its value, keeping the others, and returns the
-	///     result <paramref name="update" /> gives. No other change of the object runs between the read and the write.
+	///     Replaces one property with what <paramref name="update" /> makes of its value, keeping the others. No other change
+	///     of the object runs between the read and the write; <paramref name="update" /> is called once.
 	/// </summary>
-	protected async ValueTask<TResult> UpdateProperty<TResult>(string property, Func<DataModelValue, (DataModelValue Value, TResult Result)> update)
+	protected async ValueTask UpdateProperty(string property, Func<DataModelValue, DataModelValue> update)
 	{
 		Infra.Requires(property);
 		Infra.Requires(update);
@@ -49,15 +49,11 @@ public abstract class StoredProperties
 
 		try
 		{
-			var (value, result) = update(Properties[property]);
-
-			var properties = With(_properties, property, value);
+			var properties = With(_properties, property, update(Properties[property]));
 
 			await Store(properties).ConfigureAwait(false);
 
 			_properties = properties;
-
-			return result;
 		}
 		finally
 		{

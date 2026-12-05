@@ -23,7 +23,11 @@ public interface IInvokeController
 {
 	ValueTask Start(InvokeData invokeData);
 
-	ValueTask Cancel(InvokeId invokeId);
+	/// <summary>
+	///     Cancels the invoke and destroys its service. <paramref name="reason" /> is the reason the invoking machine is
+	///     destroyed with, when that is why the invoke is cancelled.
+	/// </summary>
+	ValueTask Cancel(InvokeId invokeId, Exception? reason);
 
 	ValueTask Forward(InvokeId invokeId, IIncomingEvent incomingEvent);
 }

@@ -50,5 +50,5 @@ public static class Runtime
 
 	public static ValueTask StartInvoke(InvokeData invokeData) => GetContext().InvokeController.Start(invokeData);
 
-	public static ValueTask CancelInvoke(InvokeId invokeId) => GetContext().InvokeController.Cancel(invokeId);
+	public static ValueTask CancelInvoke(InvokeId invokeId) => GetContext().InvokeController.Cancel(invokeId, reason: null);
 }

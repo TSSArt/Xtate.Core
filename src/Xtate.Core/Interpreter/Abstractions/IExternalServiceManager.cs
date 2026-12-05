@@ -26,5 +26,8 @@ public interface IExternalServiceManager
 
 	ValueTask Forward(InvokeId invokeId, IIncomingEvent incomingEvent);
 
-	ValueTask Cancel(InvokeId invokeId);
+	/// <summary>
+	///     Cancels the invoke and destroys its service (<see cref="IInvokeController.Cancel" />).
+	/// </summary>
+	ValueTask Cancel(InvokeId invokeId, Exception? reason);
 }

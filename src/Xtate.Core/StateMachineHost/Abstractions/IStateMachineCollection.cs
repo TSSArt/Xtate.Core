@@ -15,9 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using System.ComponentModel;
 using Xtate.DataModel;
-using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.StateMachine;
 
@@ -39,14 +37,4 @@ public interface IStateMachineCollection
 	///     gives one.
 	/// </summary>
 	ValueTask Destroy(SessionId sessionId, Exception? reason = null);
-
-	/// <summary>
-	///     Updates one property of the runtime data (<see cref="IStateMachineRuntimeData.UpdateRuntimeDataProperty{TResult}" />)
-	///     that the machine of the session works on: for an invoked machine, the object of the machine that started its tree.
-	///     Fails with <see cref="KeyNotFoundException" /> when no machine of the session runs, so a change is never lost
-	///     unnoticed.
-	/// </summary>
-	ValueTask<TResult> UpdateRuntimeDataProperty<TResult>(SessionId sessionId,
-														  [Localizable(false)] string property,
-														  Func<DataModelValue, (DataModelValue Value, TResult Result)> update);
 }

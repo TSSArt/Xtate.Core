@@ -28,7 +28,9 @@ public class StateMachineRuntimeData : StoredProperties, IStateMachineRuntimeDat
 {
 #region Interface IStateMachineRuntimeData
 
-	public ValueTask<TResult> UpdateRuntimeDataProperty<TResult>(string property, Func<DataModelValue, (DataModelValue Value, TResult Result)> update) => UpdateProperty(property, update);
+	ValueTask IStateMachineRuntimeData.SetProperty(string property, DataModelValue value) => SetProperty(property, value);
+
+	ValueTask IStateMachineRuntimeData.UpdateProperty(string property, Func<DataModelValue, DataModelValue> update) => UpdateProperty(property, update);
 
 	public DataModelValue RuntimeData => Properties;
 

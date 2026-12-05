@@ -59,7 +59,24 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 
 	public virtual ValueTask<ExternalServiceResult> Start(ExternalServiceClass externalServiceClass, CancellationToken token) => Start(externalServiceClass, new ExternalServiceState(), token);
 
-	public virtual ValueTask Cancel(InvokeId invokeId, CancellationToken token) => _scopes?.TryRemove(invokeId, out var serviceScope) == true ? serviceScope.DisposeAsync() : default;
+	public virtual async ValueTask Cancel(InvokeId invokeId, Exception? reason, CancellationToken token)
+	{
+		if (_scopes is not { } scopes || !scopes.TryRemove(invokeId, out var serviceScope))
+		{
+			return;
+		}
+
+		try
+		{
+			var externalService = await serviceScope.ServiceProvider.GetRequiredService<IExternalService>().ConfigureAwait(false);
+
+			await externalService.Destroy(reason).ConfigureAwait(false);
+		}
+		finally
+		{
+			await serviceScope.DisposeAsync().ConfigureAwait(false);
+		}
+	}
 
 #endregion
 

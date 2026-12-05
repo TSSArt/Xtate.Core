@@ -78,7 +78,7 @@ public class StateMachineInterpreterCoverageTest
 		var active = new OrderedSet<InvokeNode> { invoke };
 		var context = Mock.Of<IStateMachineContext>(value => value.Configuration == configuration && value.ActiveInvokes == active);
 		var controller = new Mock<IInvokeController>();
-		controller.Setup(value => value.Cancel(invokeId)).Callback(() => order.Add("cancel")).Returns(default(ValueTask));
+		controller.Setup(value => value.Cancel(invokeId, null)).Callback(() => order.Add("cancel")).Returns(default(ValueTask));
 		var interpreter = CreateInterpreter(Mock.Of<IEventReader>(), CancellationToken.None, context, invokeController: controller.Object);
 		var method = typeof(StateMachineInterpreter).GetMethod(name: "ExitInterpreter", BindingFlags.Instance | BindingFlags.NonPublic)!;
 		await (ValueTask)method.Invoke(interpreter, parameters: null)!;

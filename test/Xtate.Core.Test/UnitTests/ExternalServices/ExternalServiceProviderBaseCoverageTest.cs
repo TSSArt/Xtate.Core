@@ -81,6 +81,8 @@ public class ExternalServiceProviderBaseCoverageTest
 
 		public ValueTask<DataModelValue> GetResult() => new(new DataModelValue("result"));
 
+		public ValueTask Destroy(Exception? reason = null) => ValueTask.CompletedTask;
+
 	#endregion
 	}
 }

@@ -139,11 +139,12 @@ public class EventAndInvokeControllerCoverageTest
 		var incomingEvent = new IncomingEvent { Name = (EventName)"event", SendId = SendId.FromString("send-00000001") };
 
 		await controller.Start(invokeData);
-		await controller.Cancel(invokeId);
+		var reason = new InvalidOperationException("the invoking machine is destroyed");
+		await controller.Cancel(invokeId, reason);
 		await controller.Forward(invokeId, incomingEvent);
 
 		manager.Verify(m => m.Start(invokeData), Times.Once);
-		manager.Verify(m => m.Cancel(invokeId), Times.Once);
+		manager.Verify(m => m.Cancel(invokeId, reason), Times.Once);
 		manager.Verify(m => m.Forward(invokeId, incomingEvent), Times.Once);
 		Assert.AreEqual(expected: 3, logger.Invocations.Count(static invocation => invocation.Method.Name == nameof(ILogger<>.Write)));
 	}
@@ -156,13 +157,13 @@ public class EventAndInvokeControllerCoverageTest
 		var cancelFailure = new InvalidOperationException("cancel");
 		var forwardFailure = new InvalidOperationException("forward");
 		manager.Setup(static m => m.Start(It.IsAny<InvokeData>())).Returns(ValueTask.FromException(startFailure));
-		manager.Setup(static m => m.Cancel(It.IsAny<InvokeId>())).Returns(ValueTask.FromException(cancelFailure));
+		manager.Setup(static m => m.Cancel(It.IsAny<InvokeId>(), It.IsAny<Exception?>())).Returns(ValueTask.FromException(cancelFailure));
 		manager.Setup(static m => m.Forward(It.IsAny<InvokeId>(), It.IsAny<IIncomingEvent>())).Returns(ValueTask.FromException(forwardFailure));
 		var controller = CreateInvokeController(manager.Object);
 		var invokeId = InvokeId.FromString("invoke");
 
 		var start = await Assert.ThrowsExactlyAsync<CommunicationException>([ExcludeFromCodeCoverage] async () => await controller.Start(CreateInvokeData(invokeId)));
-		var cancel = await Assert.ThrowsExactlyAsync<CommunicationException>([ExcludeFromCodeCoverage] async () => await controller.Cancel(invokeId));
+		var cancel = await Assert.ThrowsExactlyAsync<CommunicationException>([ExcludeFromCodeCoverage] async () => await controller.Cancel(invokeId, reason: null));
 		var forward = await Assert.ThrowsExactlyAsync<CommunicationException>([ExcludeFromCodeCoverage] async () => await controller.Forward(invokeId, Mock.Of<IIncomingEvent>()));
 
 		Assert.AreSame(startFailure, start.InnerException);
@@ -177,13 +178,13 @@ public class EventAndInvokeControllerCoverageTest
 		var platform = runtimeError.PlatformError("platform");
 		var manager = new Mock<IExternalServiceManager>();
 		manager.Setup(static m => m.Start(It.IsAny<InvokeData>())).Returns(ValueTask.FromException(platform));
-		manager.Setup(static m => m.Cancel(It.IsAny<InvokeId>())).Returns(ValueTask.FromException(platform));
+		manager.Setup(static m => m.Cancel(It.IsAny<InvokeId>(), It.IsAny<Exception?>())).Returns(ValueTask.FromException(platform));
 		manager.Setup(static m => m.Forward(It.IsAny<InvokeId>(), It.IsAny<IIncomingEvent>())).Returns(ValueTask.FromException(platform));
 		var controller = CreateInvokeController(manager.Object, runtimeError: runtimeError);
 		var invokeId = InvokeId.FromString("invoke");
 
 		Assert.AreSame(platform, await Assert.ThrowsExactlyAsync<PlatformException>([ExcludeFromCodeCoverage] async () => await controller.Start(CreateInvokeData(invokeId))));
-		Assert.AreSame(platform, await Assert.ThrowsExactlyAsync<PlatformException>([ExcludeFromCodeCoverage] async () => await controller.Cancel(invokeId)));
+		Assert.AreSame(platform, await Assert.ThrowsExactlyAsync<PlatformException>([ExcludeFromCodeCoverage] async () => await controller.Cancel(invokeId, reason: null)));
 		Assert.AreSame(platform, await Assert.ThrowsExactlyAsync<PlatformException>([ExcludeFromCodeCoverage] async () => await controller.Forward(invokeId, Mock.Of<IIncomingEvent>())));
 	}
 

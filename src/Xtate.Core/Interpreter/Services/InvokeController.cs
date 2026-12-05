@@ -52,13 +52,13 @@ public class InvokeController : IInvokeController
 		}
 	}
 
-	public async ValueTask Cancel(InvokeId invokeId)
+	public async ValueTask Cancel(InvokeId invokeId, Exception? reason)
 	{
 		await Logger.Write(Level.Trace, CancelInvokeEventId, $@"Cancel invoke. InvokeId: [{invokeId}]", invokeId).ConfigureAwait(false);
 
 		try
 		{
-			await ExternalServiceManager.Cancel(invokeId).ConfigureAwait(false);
+			await ExternalServiceManager.Cancel(invokeId, reason).ConfigureAwait(false);
 		}
 		catch (Exception ex) when (!StateMachineRuntimeError.IsPlatformError(ex))
 		{

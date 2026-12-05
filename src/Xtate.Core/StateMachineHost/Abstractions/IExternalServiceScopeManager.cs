@@ -24,5 +24,9 @@ public interface IExternalServiceScopeManager
 {
 	ValueTask<ExternalServiceResult> Start(ExternalServiceClass externalServiceClass, CancellationToken token);
 
-	ValueTask Cancel(InvokeId invokeId, CancellationToken token);
+	/// <summary>
+	///     Destroys the service of the invoke (<see cref="IExternalService.Destroy" />) with <paramref name="reason" />, then
+	///     disposes its scope.
+	/// </summary>
+	ValueTask Cancel(InvokeId invokeId, Exception? reason, CancellationToken token);
 }

@@ -38,8 +38,6 @@ public class StateMachineRuntimeController : IStateMachineController, IAsyncInit
 
 	public required IEventDispatcher EventDispatcher { private get; [SetByIoC] init; }
 
-	public required IStateMachineRuntimeData StateMachineRuntimeData { private get; [SetByIoC] init; }
-
 #region Interface IAsyncInitialization
 
 	public virtual ValueTask InitializeAsync() => AsyncInit.For(this).Run(_start);
@@ -70,9 +68,6 @@ public class StateMachineRuntimeController : IStateMachineController, IAsyncInit
 		}
 		catch (StateMachineDestroyedException) { }
 	}
-
-	public virtual ValueTask<TResult> UpdateRuntimeDataProperty<TResult>(string property, Func<DataModelValue, (DataModelValue Value, TResult Result)> update) =>
-		StateMachineRuntimeData.UpdateRuntimeDataProperty(property, update);
 
 #endregion
 

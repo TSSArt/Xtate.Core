@@ -22,4 +22,10 @@ namespace Xtate.StateMachineHost;
 public interface IExternalService
 {
 	ValueTask<DataModelValue> GetResult();
+
+	/// <summary>
+	///     Destroys the service: its invoke is cancelled, and its scope is disposed right after. <paramref name="reason" /> is
+	///     the reason the invoking machine is destroyed with, when that is why the invoke is cancelled.
+	/// </summary>
+	ValueTask Destroy(Exception? reason = null);
 }

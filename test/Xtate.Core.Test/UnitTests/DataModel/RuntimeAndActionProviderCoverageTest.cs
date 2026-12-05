@@ -153,7 +153,7 @@ public class RuntimeAndActionProviderCoverageTest
 		eventController.Setup(controller => controller.Send(outgoingEvent)).Returns(ValueTask.CompletedTask);
 		eventController.Setup(controller => controller.Cancel(sendId)).Returns(ValueTask.CompletedTask);
 		invokeController.Setup(controller => controller.Start(invokeData)).Returns(ValueTask.CompletedTask);
-		invokeController.Setup(controller => controller.Cancel(invokeId)).Returns(ValueTask.CompletedTask);
+		invokeController.Setup(controller => controller.Cancel(invokeId, null)).Returns(ValueTask.CompletedTask);
 		stateMachineArguments.Setup(x => x.Arguments).Returns("runtime arguments");
 
 		var executor = new RuntimeActionExecutor
@@ -210,7 +210,7 @@ public class RuntimeAndActionProviderCoverageTest
 		eventController.Verify(controller => controller.Send(outgoingEvent), Times.Once);
 		eventController.Verify(controller => controller.Cancel(sendId), Times.Once);
 		invokeController.Verify(controller => controller.Start(invokeData), Times.Once);
-		invokeController.Verify(controller => controller.Cancel(invokeId), Times.Once);
+		invokeController.Verify(controller => controller.Cancel(invokeId, null), Times.Once);
 	}
 
 	[TestMethod]
