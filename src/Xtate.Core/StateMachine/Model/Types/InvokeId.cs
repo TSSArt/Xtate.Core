@@ -71,4 +71,8 @@ public class InvokeId : ServiceId, IEquatable<InvokeId>
 
 	public static InvokeId FromString([Localizable(false)] string invokeId, [Localizable(false)] string uniqueInvokeId) =>
 		invokeId == uniqueInvokeId ? new UniqueInvokeId(uniqueInvokeId) : new InvokeId(invokeId, uniqueInvokeId);
+
+	public static bool operator ==(InvokeId? left, InvokeId? right) => left?.Equals(right) ?? right is null;
+
+	public static bool operator !=(InvokeId? left, InvokeId? right) => !(left == right);
 }

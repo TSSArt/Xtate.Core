@@ -42,4 +42,8 @@ public sealed class SendId : LazyId, IEquatable<SendId>
 
 	[return: NotNullIfNotNull(nameof(value))]
 	public static SendId? FromString([Localizable(false)] string? value) => value is not null ? new SendId(value) : null;
+
+	public static bool operator ==(SendId? left, SendId? right) => left?.Equals(right) ?? right is null;
+
+	public static bool operator !=(SendId? left, SendId? right) => !(left == right);
 }

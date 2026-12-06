@@ -99,6 +99,10 @@ public class LazyIdCoverageTest
 
 			return $"generated-{GetHashCode():x8}";
 		}
+
+		public static bool operator ==(TestLazyId? left, TestLazyId? right) => Equals(left, right);
+
+		public static bool operator !=(TestLazyId? left, TestLazyId? right) => !Equals(left, right);
 	}
 
 	private sealed class OtherLazyId(string id) : LazyId(id)

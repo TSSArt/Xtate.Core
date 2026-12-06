@@ -53,4 +53,9 @@ public class SessionId : ServiceId, IEquatable<SessionId>
 
 	[return: NotNullIfNotNull(nameof(value))]
 	public static implicit operator SessionId?(string? value) => value is not null ? FromString(value) : null;
+
+	public static bool operator ==(SessionId? left, SessionId? right) => left?.Equals(right) ?? right is null;
+
+	public static bool operator !=(SessionId? left, SessionId? right) => !(left == right);
+
 }
