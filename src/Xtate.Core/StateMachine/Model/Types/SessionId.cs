@@ -57,5 +57,4 @@ public class SessionId : ServiceId, IEquatable<SessionId>
 	public static bool operator ==(SessionId? left, SessionId? right) => left?.Equals(right) ?? right is null;
 
 	public static bool operator !=(SessionId? left, SessionId? right) => !(left == right);
-
 }
