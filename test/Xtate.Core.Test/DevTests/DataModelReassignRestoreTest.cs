@@ -85,7 +85,7 @@ public class DataModelReassignRestoreTest
 		var third = new DataModelList { ["k"] = 3 };
 
 		// Restored as written, the second object was mapped onto the first one, and setting it on a property that held a third
-		// object failed with "Objects structure mismatch" (the restore of a resumed turn.scxml of the harness).
+		// object failed with "Objects structure mismatch" (the restore of a resumed turn_v1.scxml of the harness).
 		list["a"] = first;
 		list["a"] = second;
 		list["e"] = third;
