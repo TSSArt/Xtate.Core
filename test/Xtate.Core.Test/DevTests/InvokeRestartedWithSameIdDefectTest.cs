@@ -56,8 +56,7 @@ public class InvokeRestartedWithSameIdDefectTest
 								   """;
 
 	[TestMethod]
-	[Ignore(
-		"An invoke started again with the id of a cancelled invoke that was not cleaned up yet fails: ExternalServiceScopeManager.Cancel removes only the scope, the old controller stays in ExternalServiceCollection until WaitAndCleanup runs after the controller ended, so SetController of the new invoke fails its assert (TryAdd), the machine gets an error event, and the Cleanup of the failed start unregisters the old invoke.")]
+	[Timeout(30000)]
 	public async Task TheInvokeStartsAgainWhileTheCancelledOneIsEnding()
 	{
 		var labels = new Labels();
@@ -88,6 +87,10 @@ public class InvokeRestartedWithSameIdDefectTest
 		{
 			runs.LetEnd();
 		}
+
+		// The machine still works with the new invoke: it leaves its state again. A failed machine has ended and would not.
+		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("leave")) { Type = EventType.External }, CancellationToken.None);
+		await labels.WaitFor(label: "resting", count: 2);
 
 		Assert.AreEqual(expected: 0, labels.Count("failed"));
 	}

@@ -29,7 +29,7 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 
 	private readonly ExtCollection<SendId, ScheduledEvent> _scheduledEvents = [];
 
-	public required TimeProvider TimeProvider { private get; [SetByIoC] init; }
+	public required TimeProvider TimeProvider { protected get; [SetByIoC] init; }
 
 	public required IReadOnlyCollection<IEventRouter> EventRouters { private get; [SetByIoC] init; }
 
@@ -79,7 +79,7 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 		return ValueTask.CompletedTask;
 	}
 
-	public ValueTask CancelEvent(SendId sendId, CancellationToken token)
+	public virtual ValueTask CancelEvent(SendId sendId, CancellationToken token)
 	{
 		if (sendId == EmptySendId)
 		{
@@ -152,7 +152,8 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 		throw new ProcessorException(Res.Format(Resources.Exception_InvalidType, type));
 	}
 
-	private async ValueTask DispatchEvent(ScheduledEvent scheduledEvent)
+	/// <summary>Sends the event, whose time has come, through the event router of its origin type.</summary>
+	protected virtual async ValueTask DispatchEvent(ScheduledEvent scheduledEvent)
 	{
 		if (scheduledEvent.OriginType is not { } originType)
 		{

@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Globalization;
 using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.IoC.Tools;
@@ -51,5 +52,5 @@ public class InvokeDataVerboseEntityParser() : EntityParserBase<InvokeData>(Leve
 		}
 	}
 
-	private string ConvertToText(DataModelValue value) => DataModelHandler() is { } dataModelHandler ? dataModelHandler.ConvertToText(value) : value.ToString(null);
+	private string ConvertToText(DataModelValue value) => DataModelHandler() is { } dataModelHandler ? dataModelHandler.ConvertToText(value) : value.ToString(CultureInfo.InvariantCulture);
 }

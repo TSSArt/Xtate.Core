@@ -111,6 +111,7 @@ public class ExternalServiceExecutionCoverageTest
 		var communication = CreateCommunication(sentEvents, SendStatus.Sent);
 		var controller = CreateController(invokeId, service.Object, communication.Object, Mock.Of<ILogger<ExternalServiceController>>());
 
+		await controller.InitializeAsync();
 		await controller.WaitForCompletion();
 		await controller.WaitForCompletion();
 
@@ -133,6 +134,7 @@ public class ExternalServiceExecutionCoverageTest
 		var communication = CreateCommunication(sentEvents, SendStatus.Sent);
 		var controller = CreateController(InvokeId.FromString("invoke"), service.Object, communication.Object, Mock.Of<ILogger<ExternalServiceController>>());
 
+		await controller.InitializeAsync();
 		await controller.WaitForCompletion();
 
 		Assert.HasCount(expected: 1, sentEvents);
@@ -150,6 +152,7 @@ public class ExternalServiceExecutionCoverageTest
 		var logger = new Mock<ILogger<ExternalServiceController>>();
 		var controller = CreateController(InvokeId.FromString("invoke"), service.Object, communication.Object, logger.Object);
 
+		await controller.InitializeAsync();
 		await controller.WaitForCompletion();
 
 		communication.Verify(static c => c.TrySend(It.IsAny<IOutgoingEvent>()), Times.Exactly(2));

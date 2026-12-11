@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -26,13 +26,14 @@ using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
+using Xtate.StateMachineHost.Services;
 
 namespace Xtate.Core.Test.DevTests;
 
 /// <summary>
 ///     A host is suspended while machine A is in the middle of a macrostep that sends an event to machine B, which is idle
-///     and already suspended. The event queue of B is closed by its suspend, so the send fails for A: A takes its error
-///     transition and ends (its storage is removed), and the event never reaches B.
+///     and already suspended. B does not take the event: it is refused, so A learns at once that it was not delivered
+///     (error.communication) instead of losing it without a word.
 /// </summary>
 [TestClass]
 public class SendToSuspendedMachineDefectTest
@@ -45,8 +46,10 @@ public class SendToSuspendedMachineDefectTest
 									      <send event="hello" target="#_scxml_send-to-suspended-b" />
 									      <log label="sent" />
 									    </transition>
+									    <transition event="error.communication" target="refused" />
 									    <transition event="error" target="failed" />
 									  </state>
+									  <final id="refused"><onentry><log label="a-refused" /></onentry></final>
 									  <final id="failed"><onentry><log label="a-failed" /></onentry></final>
 									</scxml>
 									""";
@@ -59,12 +62,13 @@ public class SendToSuspendedMachineDefectTest
 									</scxml>
 									""";
 
+	/// <param name="invoked">Whether B was invoked by another machine: it is kept and refuses the event all the same.</param>
 	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
 	[DoNotParallelize]
 	[Timeout(30000)]
-	[Ignore(
-		"An event sent to a machine that the suspend has already closed fails the sender: PersistentChannel.WriteAsync throws ChannelClosedException, the sender gets error.communication, takes its error transition and ends, and the event is lost instead of being kept for the resume.")]
-	public async Task EventToAlreadySuspendedMachine_IsKeptAndSenderIsNotFailed()
+	public async Task EventToAlreadySuspendedMachine_IsRefusedToTheSender(bool invoked)
 	{
 		var storageProvider = new StateMachinePersistenceTest.TestStorage();
 		var persistenceOptions = Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState);
@@ -72,48 +76,71 @@ public class SendToSuspendedMachineDefectTest
 		var sessionB = SessionId.FromString(@"send-to-suspended-b");
 		var labels = new Labels();
 
-		await using (var firstContainer = CreateContainer(storageProvider, persistenceOptions, labels))
+		// A may send events to other sessions; B keeps no such permission, it only receives.
+		var sender = SecurityContext.Create(SecurityContext.Standard.Permissions | SecurityPermissions.SendEventsToSessions);
+
+		await using var container = CreateContainer(storageProvider, persistenceOptions, labels);
+
+		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
+		await host.Start();
+
+		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
+		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		StateMachineClass machineB = invoked
+			? new ScxmlStringInvokedStateMachine(MachineB)
+			  {
+				  SessionId = sessionB, ParentSessionId = sessionA, InvokeId = InvokeId.FromString(@"send-to-suspended-invoke"),
+				  Type = new FullUri(@"http://www.w3.org/TR/scxml/")
+			  }
+			: new ScxmlStringStateMachine(MachineB) { SessionId = sessionB };
+		var resultB = await scopeManager.Start(machineB, SecurityContext.Standard);
+		var resultA = await scopeManager.Start(new ScxmlStringStateMachine(MachineA) { SessionId = sessionA }, sender);
+
+		// A stays in the middle of its macrostep (its first log waits) while the host is suspended.
+		labels.Hold(@"busy");
+		await collection.Dispatch(sessionA, new IncomingEvent(new EventEntity(@"go")) { Type = EventType.External }, CancellationToken.None);
+		await labels.WaitFor(label: @"busy", count: 1);
+
+		var suspend = host.Suspend().AsTask();
+
+		try
 		{
-			var host = await firstContainer.GetRequiredService<IPersistedStateMachineHost>();
-			await host.Start();
-
-			var scopeManager = await firstContainer.GetRequiredService<IStateMachineScopeManager>();
-			var collection = await firstContainer.GetRequiredService<IStateMachineCollection>();
-			var resultB = await scopeManager.Start(new ScxmlStringStateMachine(MachineB) { SessionId = sessionB }, SecurityContext.Standard);
-			await scopeManager.Start(new ScxmlStringStateMachine(MachineA) { SessionId = sessionA }, SecurityContext.Standard);
-
-			// A stays in the middle of its macrostep (its first log waits) while the host is suspended.
-			labels.Hold(@"busy");
-			await collection.Dispatch(sessionA, new IncomingEvent(new EventEntity(@"go")) { Type = EventType.External }, CancellationToken.None);
-			await labels.WaitFor(label: @"busy", count: 1);
-
-			var suspend = host.Suspend().AsTask();
-
-			try
-			{
-				// B is idle: it is suspended before A is released.
-				await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => resultB.GetResult().AsTask());
-			}
-			finally
-			{
-				labels.Release();
-			}
-
-			await suspend;
-
-			Assert.AreEqual(expected: 0, labels.Count(@"a-failed"), message: "A was failed by the send to the suspended B.");
-			Assert.IsTrue(storageProvider.ContainsPartition("sm-" + sessionA), message: "The storage of A was removed.");
+			// B is idle: it is suspended before A is released.
+			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => resultB.GetResult().AsTask());
+		}
+		finally
+		{
+			labels.Release();
 		}
 
-		await using (var secondContainer = CreateContainer(storageProvider, persistenceOptions, labels))
-		{
-			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
-			await host.Start();
+		await suspend;
+		await resultA.GetResult();
 
-			await labels.WaitFor(label: @"b-got-hello", count: 1);
+		Assert.AreEqual(expected: 1, labels.Count(@"a-refused"), message: "A did not learn that its event was refused.");
+		Assert.AreEqual(expected: 0, labels.Count(@"a-failed"));
+		Assert.IsTrue(storageProvider.ContainsPartition("sm-" + sessionB), message: "The storage of B was removed.");
+	}
 
-			await host.Stop();
-		}
+	/// <summary>
+	///     The host does not tell a session that does not exist from one whose machine is kept and not in memory: the
+	///     event is refused, it does not go to the dead letters without a word.
+	/// </summary>
+	[TestMethod]
+	[Timeout(30000)]
+	public async Task EventToSessionWithNoMachineInMemory_IsRefused()
+	{
+		var persistenceOptions = Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState);
+
+		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), persistenceOptions, new Labels());
+
+		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
+		await host.Start();
+
+		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var incomingEvent = new IncomingEvent(new EventEntity(@"hello")) { Type = EventType.External };
+
+		await Assert.ThrowsExactlyAsync<EventRefusedException>(
+			() => collection.Dispatch(SessionId.FromString(@"send-to-nobody"), incomingEvent, CancellationToken.None).AsTask());
 	}
 
 	private static Container CreateContainer(IStorageProvider storageProvider, IPersistenceOptions persistenceOptions, Labels labels) =>

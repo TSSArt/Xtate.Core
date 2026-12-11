@@ -26,6 +26,25 @@ internal sealed class SchedulerClock : TimeProvider
 
 	private DateTimeOffset _now = new(year: 2026, month: 1, day: 1, hour: 0, minute: 0, second: 0, TimeSpan.Zero);
 
+	private TaskCompletionSource? _timerDue;
+
+	private TimeSpan _timerDueWithin;
+
+	/// <summary>The timers that wait for their time: started, and neither fired nor disposed since.</summary>
+	public int PendingTimers
+	{
+		get
+		{
+			lock (_timers)
+			{
+				return _timers.Count;
+			}
+		}
+	}
+
+	/// <summary>How many timers were created so far.</summary>
+	public int CreatedTimers { get; private set; }
+
 	public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
 	public override long GetTimestamp() => GetUtcNow().UtcTicks;
@@ -50,10 +69,64 @@ internal sealed class SchedulerClock : TimeProvider
 
 		lock (_timers)
 		{
-			var timer = new OneShotTimer(_timers, _now + dueTime, callback, state);
-			_timers.Add(timer);
+			var timer = new OneShotTimer(this, callback, state);
+			CreatedTimers++;
+			Start(timer, dueTime);
 
 			return timer;
+		}
+	}
+
+	/// <summary>Called under the lock. A timer that is started again waits for its new time only.</summary>
+	private void Start(OneShotTimer timer, TimeSpan dueTime)
+	{
+		_timers.Remove(timer);
+
+		if (dueTime == Timeout.InfiniteTimeSpan)
+		{
+			return;
+		}
+
+		timer.Deadline = _now + dueTime;
+		_timers.Add(timer);
+
+		if (_timerDue is { } timerDue && timer.Deadline <= _now + _timerDueWithin)
+		{
+			_timerDue = null;
+			timerDue.SetResult();
+		}
+	}
+
+	/// <summary>
+	///     Lets the time pass, <paramref name="step" /> at once and only when a timer is due within it, until
+	///     <paramref name="task" /> completed. Nothing is waited for but the task and the next timer.
+	/// </summary>
+	public async Task AdvanceUntil(Task task, TimeSpan step)
+	{
+		while (!task.IsCompleted)
+		{
+			await Task.WhenAny(task, TimerDueWithin(step));
+
+			if (!task.IsCompleted)
+			{
+				Advance(step);
+			}
+		}
+	}
+
+	private Task TimerDueWithin(TimeSpan time)
+	{
+		lock (_timers)
+		{
+			if (_timers.Any(timer => timer.Deadline <= _now + time))
+			{
+				return Task.CompletedTask;
+			}
+
+			_timerDueWithin = time;
+			_timerDue = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			return _timerDue.Task;
 		}
 	}
 
@@ -74,13 +147,11 @@ internal sealed class SchedulerClock : TimeProvider
 		}
 	}
 
-	private sealed class OneShotTimer(
-		List<OneShotTimer> timers,
-		DateTimeOffset deadline,
-		TimerCallback callback,
-		object? state) : ITimer
+	private sealed class OneShotTimer(SchedulerClock clock, TimerCallback callback, object? state) : ITimer
 	{
-		public DateTimeOffset Deadline => deadline;
+		private bool _disposed;
+
+		public DateTimeOffset Deadline { get; set; }
 
 	#region Interface IAsyncDisposable
 
@@ -97,9 +168,10 @@ internal sealed class SchedulerClock : TimeProvider
 
 		public void Dispose()
 		{
-			lock (timers)
+			lock (clock._timers)
 			{
-				timers.Remove(this);
+				_disposed = true;
+				clock._timers.Remove(this);
 			}
 		}
 
@@ -107,7 +179,25 @@ internal sealed class SchedulerClock : TimeProvider
 
 	#region Interface ITimer
 
-		public bool Change(TimeSpan dueTime, TimeSpan period) => throw new NotSupportedException("Scheduler timers are armed once.");
+		public bool Change(TimeSpan dueTime, TimeSpan period)
+		{
+			if (period != Timeout.InfiniteTimeSpan)
+			{
+				throw new NotSupportedException("The scheduler clock supports one-shot timers only.");
+			}
+
+			lock (clock._timers)
+			{
+				if (_disposed)
+				{
+					return false;
+				}
+
+				clock.Start(this, dueTime);
+
+				return true;
+			}
+		}
 
 	#endregion
 

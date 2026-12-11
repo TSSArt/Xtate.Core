@@ -21,6 +21,7 @@ using Xtate.Persistence.Extensions;
 using Xtate.Persistence.Internal;
 using Xtate.Persistence.Services;
 using Xtate.StateMachine;
+using Xtate.StateMachineHost;
 
 namespace Xtate.Persistence;
 

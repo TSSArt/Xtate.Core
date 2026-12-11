@@ -118,9 +118,10 @@ public class LazyTask<T>
 		}
 	}
 
-	private void DisposeCancellationRegistration()
-	{
-		_cancellationTokenRegistration.Dispose();
-		_cancellationTokenRegistration = default;
-	}
+	/// <summary>
+	///     The cancellation and the end of the factory may give up the registration at the same time, on two threads. The
+	///     field is not cleared: a thread that reads it while the other one clears it would get a registration that is
+	///     half cleared, and its <see cref="CancellationTokenRegistration.Dispose" /> would wait forever.
+	/// </summary>
+	private void DisposeCancellationRegistration() => _cancellationTokenRegistration.Dispose();
 }

@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Globalization;
+
 namespace Xtate.Logging.Provider;
 
 public readonly struct LoggingParameter(string name, object? value, string? format = null) : ISpanFormattable
@@ -123,5 +125,5 @@ public readonly struct LoggingParameter(string name, object? value, string? form
 		return Value?.ToString() ?? string.Empty;
 	}
 
-	public override string ToString() => ToString(format: null, formatProvider: null);
+	public override string ToString() => ToString(format: null, CultureInfo.InvariantCulture);
 }

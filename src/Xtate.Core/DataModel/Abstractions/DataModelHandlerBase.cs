@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Globalization;
 using Xtate.DataModel.Services;
 using Xtate.DataTypes;
 using Xtate.StateMachine;
@@ -52,7 +53,7 @@ public abstract class DataModelHandlerBase : StateMachineVisitor, IDataModelHand
 
 #region Interface IDataModelHandler
 
-	public virtual string ConvertToText(DataModelValue value) => value.ToString(provider: null);
+	public virtual string ConvertToText(DataModelValue value) => value.ToString(provider: CultureInfo.InvariantCulture);
 
 	void IDataModelHandler.Process(ref IExecutableEntity executableEntity) => Visit(ref executableEntity);
 

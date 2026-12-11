@@ -30,8 +30,6 @@ public class GuardedIoBoundTask : IIoBoundTask
 {
 	private const int MaximumConcurrencyLevel = 2;
 
-	private TaskFactory? _factory;
-
 	public required SecurityContext SecurityContext { private get; [SetByIoC] init; }
 
 #region Interface IIoBoundTask
@@ -46,7 +44,7 @@ public class GuardedIoBoundTask : IIoBoundTask
 		{
 			SecurityContext.Demand(SecurityPermissions.RunIoBoundTasks);
 
-			return _factory ??= IoBoundTaskFactory.Create(new IoBoundTaskScheduler(MaximumConcurrencyLevel));
+			return field ??= IoBoundTaskFactory.Create(new IoBoundTaskScheduler(MaximumConcurrencyLevel));
 		}
 	}
 

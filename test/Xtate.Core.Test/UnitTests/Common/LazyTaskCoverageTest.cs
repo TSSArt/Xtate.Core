@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -26,6 +26,42 @@ namespace Xtate.Core.Test.UnitTests.Common;
 [TestClass]
 public class LazyTaskCoverageTest
 {
+	/// <summary>
+	///     The token is cancelled on one thread while the factory fails on another: both give up the cancellation
+	///     registration. The run that fails must end, not wait for a cancellation that is over.
+	/// </summary>
+	[TestMethod]
+	[Timeout(60000)]
+	public async Task CancellationThatRacesWithFactoryFailure_LeavesNoRunThatNeverEnds()
+	{
+		var runs = new RunsOfFactories();
+		using var start = new Barrier(participantCount: 2);
+
+		for (var i = 0; i < 400000; i++)
+		{
+			using var cancellation = new CancellationTokenSource();
+			var factory = new TaskCompletionSource<int>();
+			var lazy = new LazyTask<int>(() => new ValueTask<int>(factory.Task), runs, cancellation.Token);
+			var result = lazy.Task;
+
+			var cancel = Task.Run(() =>
+								  {
+									  start.SignalAndWait();
+									  cancellation.Cancel();
+								  });
+			var fail = Task.Run(() =>
+								{
+									start.SignalAndWait();
+									factory.TrySetException(new InvalidOperationException("factory"));
+								});
+
+			await Task.WhenAll(cancel, fail);
+			await Assert.ThrowsAsync<Exception>(() => result);
+		}
+
+		await runs.WaitUntilEveryRunEnded();
+	}
+
 	[TestMethod]
 	[DataRow(false)]
 	[DataRow(true)]
@@ -122,5 +158,38 @@ public class LazyTaskCoverageTest
 
 		await Assert.ThrowsExactlyAsync<TaskCanceledException>([ExcludeFromCodeCoverage] async () => await lazyTask.Task);
 		Assert.IsTrue(lazyTask.Task.IsCanceled);
+	}
+
+	/// <summary>Keeps the runs a <see cref="LazyTask{T}" /> forgot, to tell whether each of them ended.</summary>
+	private sealed class RunsOfFactories : ITaskMonitor
+	{
+		private readonly List<Task> _runs = [];
+
+	#region Interface ITaskMonitor
+
+		public Task WaitAsync(Task task, CancellationToken token) => task;
+
+		public Task<TResult> WaitAsync<TResult>(Task<TResult> task, CancellationToken token) => task;
+
+		public ValueTask WaitAsync(ValueTask valueTask, CancellationToken token) => valueTask;
+
+		public ValueTask<TResult> WaitAsync<TResult>(ValueTask<TResult> valueTask, CancellationToken token) => valueTask;
+
+		public void Forget(Task task) => _runs.Add(task);
+
+		public void Forget(ValueTask valueTask) => _runs.Add(valueTask.AsTask());
+
+		public void Forget<TResult>(ValueTask<TResult> valueTask) => _runs.Add(valueTask.AsTask());
+
+	#endregion
+
+		public async Task WaitUntilEveryRunEnded()
+		{
+			foreach (var run in _runs)
+			{
+				// A run may end with the failure of its factory; only a run that never ends is the defect.
+				await run.ContinueWith(static _ => { }, TaskScheduler.Default);
+			}
+		}
 	}
 }

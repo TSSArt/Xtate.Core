@@ -237,8 +237,7 @@ public class PersistentEventSchedulerCoverageTest
 				   Logger = Mock.Of<ILogger<IEventScheduler>>(),
 				   TaskMonitor = monitor,
 				   DisposeToken = new DisposeToken(),
-				   TimeProvider = timeProvider,
-				   PersistentTimeProvider = timeProvider
+				   TimeProvider = timeProvider
 			   };
 	}
 

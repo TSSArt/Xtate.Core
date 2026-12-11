@@ -27,7 +27,6 @@ internal static class ConcurrentDictionaryPolyfills
 		public bool TryRemove(KeyValuePair<TKey, TValue> pair) => ((ICollection<KeyValuePair<TKey, TValue>>)concurrentDictionary).Remove(pair);
 
 #if !NETCOREAPP2_0 && !NETCOREAPP2_1_OR_GREATER && !NETSTANDARD2_1 && !NET472 && !NET48
-
 		public TValue AddOrUpdate<TArg>(TKey key,
 										Func<TKey, TArg, TValue> addValueFactory,
 										Func<TKey, TValue, TArg, TValue> updateValueFactory,

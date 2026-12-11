@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Globalization;
+
 namespace Xtate.StateMachine.Internal;
 
 internal static class SegmentedName
@@ -101,7 +103,7 @@ internal static class SegmentedName
 
 			if (t is ISpanFormattable spanFormattable)
 			{
-				if (!spanFormattable.TryFormat(destination, out var written, format: default, provider: null))
+				if (!spanFormattable.TryFormat(destination, out var written, format: default, CultureInfo.InvariantCulture))
 				{
 					return false;
 				}

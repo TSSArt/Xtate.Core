@@ -174,11 +174,11 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 		set => AsList()[index] = value;
 	}
 
-	public bool IsUndefinedOrNull => _value is null || _value == NullValue || (_value is ILazyValue value && value.Value.IsUndefinedOrNull);
+	public bool IsUndefinedOrNull => _value is null || _value == NullValue || _value is ILazyValue { Value.IsUndefinedOrNull: true };
 
-	public bool IsUndefined => _value is null || (_value is ILazyValue lazyValue && lazyValue.Value.IsUndefined);
+	public bool IsUndefined => _value is null || _value is ILazyValue { Value.IsUndefined: true };
 
-	public bool IsNull => _value == NullValue || (_value is ILazyValue lazyValue && lazyValue.Value.IsNull);
+	public bool IsNull => _value == NullValue || _value is ILazyValue { Value.IsNull: true };
 
 	public bool HasValue => !IsUndefinedOrNull;
 

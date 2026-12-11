@@ -23,6 +23,10 @@ namespace Xtate.StateMachineHost;
 
 public interface IStateMachineCollection
 {
+	/// <summary>
+	///     The state machine of the session is about to start: an event or a command for it waits until
+	///     <see cref="SetController" /> or <see cref="Unregister" />.
+	/// </summary>
 	void Register(SessionId sessionId);
 
 	void SetController(SessionId sessionId, IStateMachineController controller);

@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -23,6 +23,7 @@ using Xtate.DataModel;
 using Xtate.IoC.Options;
 using Xtate.IoProcessors.Http;
 using Xtate.IoProcessors.Http.Services;
+using Xtate.Persistence;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 
@@ -31,7 +32,7 @@ namespace Xtate.Core.Test.UnitTests.IoProcessors;
 [TestClass]
 public class HttpControllerReceiveCoverageTest
 {
-	private static readonly HttpClient SharedHttpClient = new();
+	private static readonly HttpClient SharedHttpClient = new(new HttpClientHandler { AllowAutoRedirect = false });
 
 	[TestMethod]
 	[DataRow("empty", "POST")]
@@ -93,7 +94,37 @@ public class HttpControllerReceiveCoverageTest
 		await Exchange(kind: "empty", dispatcher.Object, HttpStatusCode.InternalServerError);
 	}
 
-	private static async Task Exchange(string kind, IExternalEventDispatcher<HttpIoProcessor> dispatcher, HttpStatusCode expected)
+	[TestMethod]
+	public async Task StateMachineInAnotherHostReturnsMisdirectedRequest()
+	{
+		var dispatcher = new Mock<IExternalEventDispatcher<HttpIoProcessor>>();
+		dispatcher.Setup(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()))
+				  .Throws(new StateMachineInAnotherHostException("in another host"));
+		await Exchange(kind: "empty", dispatcher.Object, (HttpStatusCode)421);
+	}
+
+	[TestMethod]
+	public async Task StateMachineInKnownHostRedirectsToTheSameTargetThere()
+	{
+		var dispatcher = new Mock<IExternalEventDispatcher<HttpIoProcessor>>();
+		dispatcher.Setup(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()))
+				  .Throws(new StateMachineInAnotherHostException(message: "in another host", new Uri("http://other.example:8080/scxml/")));
+
+		var location = await Exchange(kind: "text", dispatcher.Object, HttpStatusCode.TemporaryRedirect);
+
+		Assert.AreEqual(expected: "http://other.example:8080/scxml/session/receiver?_scxmleventname=query.event", location?.AbsoluteUri);
+	}
+
+	[TestMethod]
+	public async Task RefusedEventReturnsServiceUnavailable()
+	{
+		var dispatcher = new Mock<IExternalEventDispatcher<HttpIoProcessor>>();
+		dispatcher.Setup(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()))
+				  .Throws(new EventRefusedException("refused"));
+		await Exchange(kind: "empty", dispatcher.Object, HttpStatusCode.ServiceUnavailable);
+	}
+
+	private static async Task<Uri?> Exchange(string kind, IExternalEventDispatcher<HttpIoProcessor> dispatcher, HttpStatusCode expected)
 	{
 		var baseUrl = $"http://localhost:{TestPort.Next()}/";
 		using var listener = new HttpListener();
@@ -128,5 +159,7 @@ public class HttpControllerReceiveCoverageTest
 		using var response = await SharedHttpClient.SendAsync(request, cancellation.Token);
 		await receive;
 		Assert.AreEqual(expected, response.StatusCode);
+
+		return response.Headers.Location;
 	}
 }

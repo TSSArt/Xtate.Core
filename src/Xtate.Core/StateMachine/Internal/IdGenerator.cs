@@ -15,14 +15,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using System.ComponentModel;
 #if NET6_0_OR_GREATER
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-
 #else
 using System.Text;
 #endif
+using System.ComponentModel;
 
 namespace Xtate.StateMachine.Internal;
 
@@ -98,13 +97,13 @@ internal static class IdGenerator
 		new StringBuilder(id.Length + 33)
 			.Append(id)
 			.Append('.')
-			.Append(Guid.NewGuid().ToString("N"), 0, 24)
+			.Append(Guid.NewGuid().ToString("N"), startIndex: 0, count: 24)
 			.Append(hash.ToString(@"x8"))
 			.ToString();
 
 	private static string NewGuidWithHash(int hash) =>
 		new StringBuilder(32)
-			.Append(Guid.NewGuid().ToString("N"), 0, 24)
+			.Append(Guid.NewGuid().ToString("N"), startIndex: 0, count: 24)
 			.Append(hash.ToString(@"x8"))
 			.ToString();
 #endif

@@ -27,18 +27,7 @@ namespace Xtate.Core.Test.UnitTests.Persistence;
 public class PersistentChannelCoverageTest
 {
 	[TestMethod]
-	public async Task DirectHandoffDuringPendingRestoreDoesNotLoseEitherItem()
-	{
-		CollectionAssert.AreEquivalent(new[] { "stored", "direct" }, await ReadDuringCompetingHandoff());
-	}
-
-	[TestMethod]
-	public async Task StoredItemIsReadBeforeALaterDirectHandoff()
-	{
-		CollectionAssert.AreEqual(new[] { "stored", "direct" }, await ReadDuringCompetingHandoff());
-	}
-
-	private static async Task<string[]> ReadDuringCompetingHandoff()
+	public async Task DirectHandoffIsRefusedWhileAStoredItemIsBeingRestored()
 	{
 		await using var storage = new TestTransactionalStorage();
 		var channel = CreateChannel(storage);
@@ -46,24 +35,56 @@ public class PersistentChannelCoverageTest
 		storage.BlockNextCheckpoint();
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 		var firstWait = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
+		Task directWrite;
 
 		try
 		{
 			await storage.CheckpointEntered.Task.WaitAsync(timeout.Token);
-			var secondWait = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
-			Assert.IsTrue(channel.Writer.TryWrite("direct"));
-			Assert.IsTrue(await secondWait);
+			_ = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
+
+			// A reader waits, but the stored item is not with a reader yet: the new item may not overtake it.
+			Assert.IsFalse(channel.Writer.TryWrite("direct"));
+
+			directWrite = channel.Writer.WriteAsync(item: "direct", timeout.Token).AsTask();
 		}
 		finally
 		{
 			storage.CheckpointRelease.TrySetResult();
 		}
 
+		await directWrite;
 		Assert.IsTrue(await firstWait);
 		var items = new[] { await channel.Reader.ReadAsync(timeout.Token), await channel.Reader.ReadAsync(timeout.Token) };
-		Assert.AreEqual(expected: 0, channel.Reader.Count);
 
-		return items;
+		CollectionAssert.AreEqual(new[] { "stored", "direct" }, items);
+		Assert.AreEqual(expected: 0, channel.Reader.Count);
+	}
+
+	[TestMethod]
+	public async Task ChannelCompletedWhileAnItemIsBeingStored_CompletesOnlyAfterTheItemWasRead()
+	{
+		await using var storage = new TestTransactionalStorage();
+		var channel = CreateChannel(storage);
+		storage.BlockNextCheckpoint();
+		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+		var write = channel.Writer.WriteAsync(item: "stored", timeout.Token).AsTask();
+
+		try
+		{
+			await storage.CheckpointEntered.Task.WaitAsync(timeout.Token);
+			channel.Writer.Complete();
+
+			Assert.IsFalse(channel.Reader.Completion.IsCompleted);
+		}
+		finally
+		{
+			storage.CheckpointRelease.TrySetResult();
+		}
+
+		await write;
+
+		Assert.AreEqual(expected: "stored", await channel.Reader.ReadAsync(timeout.Token));
+		await channel.Reader.Completion.WaitAsync(timeout.Token);
 	}
 
 	[TestMethod]
@@ -535,6 +556,32 @@ public class PersistentChannelCoverageTest
 			Assert.Fail("The operation was not canceled.");
 		}
 		catch (OperationCanceledException) { }
+	}
+
+	[TestMethod]
+	public async Task ItemOnItsWayFromTheStorageToTheReader_IsCounted()
+	{
+		await using var storage = new TestTransactionalStorage();
+		var channel = CreateChannel(storage);
+
+		// Nobody reads yet, so the item is stored.
+		await channel.Writer.WriteAsync(item: "item", CancellationToken.None);
+
+		Assert.AreEqual(expected: 1, channel.Reader.Count);
+
+		storage.BlockNextCheckpoint();
+		var waitToRead = channel.Reader.WaitToReadAsync(CancellationToken.None).AsTask();
+		await storage.CheckpointEntered.Task;
+
+		// The item has left the storage and is not given to the reader yet.
+		Assert.AreEqual(expected: 1, channel.Reader.Count);
+
+		storage.CheckpointRelease.SetResult();
+
+		Assert.IsTrue(await waitToRead);
+		Assert.AreEqual(expected: 1, channel.Reader.Count);
+		Assert.IsTrue(channel.Reader.TryRead(out _));
+		Assert.AreEqual(expected: 0, channel.Reader.Count);
 	}
 
 	private sealed class TestTransactionalStorage : ITransactionalStorage

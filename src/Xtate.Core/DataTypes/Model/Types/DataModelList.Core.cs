@@ -275,7 +275,7 @@ public sealed partial class DataModelList
 
 		if (_metadata is null)
 		{
-			metadata = new DataModelList();
+			metadata = [];
 			metadata.AddInternal(TypeMetaKey, typeMetaValue, DataModelAccess.ReadOnly);
 		}
 		else

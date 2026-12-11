@@ -182,6 +182,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var invokeId = InvokeId.FromString("invoke");
 		var controller = CreateController(service.Object, invokeId, externalCommunication.Object, resume: true);
 
+		await controller.InitializeAsync();
 		await controller.WaitForCompletion();
 
 		Assert.AreEqual(EventName.GetErrorInvokeName(invokeId), sentEvents.Single().Name);
@@ -466,6 +467,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 							 ResumableExternalService = externalService.Object
 						 };
 
+		await controller.InitializeAsync();
 		await Assert.ThrowsExactlyAsync<ExternalServiceSuspendedException>(async () => await controller.WaitForCompletion());
 		externalCommunication.Verify(static communication => communication.TrySend(It.IsAny<IOutgoingEvent>()), Times.Never);
 	}

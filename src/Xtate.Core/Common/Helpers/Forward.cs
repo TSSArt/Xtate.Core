@@ -19,7 +19,7 @@ using Xtate.IoC;
 
 namespace Xtate;
 
-public static class Forward<TService, TArg>
+public static class Forward<TService, TArg> where TArg : notnull
 {
 	public static Func<IServiceProvider, TArg, ValueTask<TService>> To<T>() where T : notnull, TService => async (sp, arg) => await sp.GetRequiredService<T, TArg>(arg).ConfigureAwait(false);
 }

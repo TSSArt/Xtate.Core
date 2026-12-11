@@ -28,6 +28,9 @@ public class EventQueue : IEventReader, IEventDispatcher, IDisposable
 
 	protected EventQueue(Channel<IIncomingEvent> channel) => _channel = channel;
 
+	/// <summary>Whether no event waits to be read.</summary>
+	protected bool IsEmpty => _channel.Reader.Count == 0;
+
 #region Interface IDisposable
 
 	public void Dispose()
@@ -40,13 +43,13 @@ public class EventQueue : IEventReader, IEventDispatcher, IDisposable
 
 #region Interface IEventDispatcher
 
-	public ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token) => _channel.Writer.WriteAsync(incomingEvent, token);
+	public virtual ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token) => _channel.Writer.WriteAsync(incomingEvent, token);
 
 #endregion
 
 #region Interface IEventReader
 
-	public bool TryReadEvent([MaybeNullWhen(false)] out IIncomingEvent incomingEvent) => _channel.Reader.TryRead(out incomingEvent);
+	public virtual bool TryReadEvent([MaybeNullWhen(false)] out IIncomingEvent incomingEvent) => _channel.Reader.TryRead(out incomingEvent);
 
 	public ValueTask<bool> WaitToEvent() => _channel.Reader.WaitToReadAsync();
 

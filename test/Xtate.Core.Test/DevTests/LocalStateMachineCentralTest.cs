@@ -1,0 +1,626 @@
+﻿// Copyright © 2019-2026 Sergii Artemenko
+// 
+// This file is part of the Xtate project. <https://xtate.net/>
+// 
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published
+// by the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+// 
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+// 
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+using System.IO;
+using System.Threading;
+using Xtate.Class;
+using Xtate.DataModel;
+using Xtate.Interpreter;
+using Xtate.IoC;
+using Xtate.Persistence;
+using Xtate.Persistence.DependencyInjection;
+using Xtate.Persistence.Services;
+using Xtate.Security;
+using Xtate.StateMachine;
+using Xtate.StateMachineHost;
+using Xtate.StateMachineHost.DependencyInjection;
+
+namespace Xtate.Core.Test.DevTests;
+
+/// <summary>
+///     A host that suspends its trees on demand and provides no <see cref="IStateMachineCentral" />: it is its own
+///     service (<see cref="LocalStateMachineCentral" />). What the service knows is in the storage of the host, so a
+///     host that starts again over the same storage goes on where the one before stopped.
+/// </summary>
+[TestClass]
+public class LocalStateMachineCentralTest
+{
+	private const string Machine = """
+								   <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="wait">
+								     <state id="wait">
+								       <onentry>
+								         <log label="entered" />
+								         <send event="late" delay="3600s" />
+								       </onentry>
+								       <transition event="late"><log label="late" /></transition>
+								       <transition event="busy"><log label="busy" /></transition>
+								       <transition event="ping"><log label="ping" /></transition>
+								     </state>
+								   </scxml>
+								   """;
+
+	private const string WithTwoDelayedEvents = """
+												<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="wait">
+												  <state id="wait">
+												    <onentry>
+												      <log label="entered" />
+												      <send id="late-send" event="late" delay="3600s" />
+												      <send event="later" delay="7200s" />
+												    </onentry>
+												    <transition event="stop"><cancel sendid="late-send" /><log label="stopped" /></transition>
+												    <transition event="late"><log label="late" /></transition>
+												    <transition event="later"><log label="later" /></transition>
+												    <transition event="ping"><log label="ping" /></transition>
+												  </state>
+												</scxml>
+												""";
+
+	private const string ParentWithChild = """
+										   <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="p">
+										     <state id="p">
+										       <onentry><send event="later" delay="7200s" /></onentry>
+										       <invoke id="c" type="scxml">
+										         <content>
+										           <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="s">
+										             <state id="s">
+										               <onentry>
+										                 <log label="child" />
+										                 <send event="late" delay="3600s" />
+										               </onentry>
+										               <transition event="late"><log label="late" /></transition>
+										               <transition event="end" target="f" />
+										             </state>
+										             <final id="f" />
+										           </scxml>
+										         </content>
+										       </invoke>
+										       <transition event="end"><send event="end" target="#_c" /></transition>
+										       <transition event="done.invoke.c"><log label="childDone" /></transition>
+										       <transition event="later"><log label="later" /></transition>
+										     </state>
+										   </scxml>
+										   """;
+
+	private static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(1);
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task EventForSuspendedStateMachine_ResumesIt()
+	{
+		var sessionId = SessionId.FromString(@"local-central-event");
+		var labels = new Labels();
+		var clock = new SchedulerClock();
+
+		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, clock);
+		var scopeManager = await StartHost(container);
+
+		await StartAndLetSuspend(container, scopeManager, clock, sessionId);
+
+		await Send(container, sessionId, name: @"ping");
+		await labels.WaitFor(label: @"ping", count: 1);
+
+		Assert.AreEqual(expected: 1, labels.Count(@"entered"));
+
+		await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task DelayedEventOfSuspendedStateMachine_IsSentWhenItsTimeHasCome()
+	{
+		var sessionId = SessionId.FromString(@"local-central-delayed");
+		var labels = new Labels();
+		var clock = new SchedulerClock();
+
+		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, clock);
+		var scopeManager = await StartHost(container);
+
+		await StartAndLetSuspend(container, scopeManager, clock, sessionId);
+
+		Assert.AreEqual(expected: 0, labels.Count(@"late"));
+
+		// The service keeps the event: when its hour has passed, the machine is resumed and gets it.
+		await clock.AdvanceUntil(labels.WaitFor(label: @"late", count: 1), TimeSpan.FromHours(1));
+
+		Assert.AreEqual(expected: 1, labels.Count(@"late"));
+		Assert.AreEqual(expected: 1, labels.Count(@"entered"));
+
+		await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task DelayedEventOfTreeThatWasToldToSuspend_IsSentWhenItsTimeHasCome()
+	{
+		var sessionId = SessionId.FromString(@"local-central-told-to-suspend");
+		var labels = new Labels();
+		var clock = new SchedulerClock();
+
+		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, clock);
+		var scopeManager = await StartHost(container);
+		var trees = await container.GetRequiredService<StateMachineTrees>();
+
+		var stay = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
+		await labels.WaitFor(label: @"entered", count: 1);
+
+		// The tree is suspended because it is asked to, not for having nothing to do: its delayed event is kept all the same.
+		await trees.Suspend(sessionId);
+		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => stay.GetResult().AsTask());
+
+		await clock.AdvanceUntil(labels.WaitFor(label: @"late", count: 1), TimeSpan.FromHours(1));
+
+		Assert.AreEqual(expected: 1, labels.Count(@"late"));
+		Assert.AreEqual(expected: 1, labels.Count(@"entered"));
+
+		await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task HostStartedAgain_KnowsTheSuspendedStateMachineAndResumesItOnlyForAnEvent()
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var sessionId = SessionId.FromString(@"local-central-restart");
+		var labels = new Labels();
+		var clock = new SchedulerClock();
+
+		await using (var container = CreateContainer(storageProvider, labels, clock))
+		{
+			await StartAndLetSuspend(container, await StartHost(container), clock, sessionId);
+		}
+
+		await using (var container = CreateContainer(storageProvider, labels, clock))
+		{
+			await StartHost(container);
+
+			// A tree that was suspended for having nothing to do is not resumed with the host.
+			Assert.IsNull((await container.GetRequiredService<StateMachineTrees>()).Find(sessionId));
+
+			await Send(container, sessionId, name: @"ping");
+			await labels.WaitFor(label: @"ping", count: 1);
+
+			Assert.AreEqual(expected: 1, labels.Count(@"entered"));
+
+			await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+		}
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task HostStartedAgain_SendsTheDelayedEventItKept()
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var sessionId = SessionId.FromString(@"local-central-restart-delayed");
+		var labels = new Labels();
+		var clock = new SchedulerClock();
+
+		await using (var container = CreateContainer(storageProvider, labels, clock))
+		{
+			await StartAndLetSuspend(container, await StartHost(container), clock, sessionId);
+		}
+
+		// The time of the event comes while no host runs.
+		clock.Advance(TimeSpan.FromHours(2));
+
+		await using (var container = CreateContainer(storageProvider, labels, clock))
+		{
+			await StartHost(container);
+			await labels.WaitFor(label: @"late", count: 1);
+
+			// The machine the service resumed is the machine of the host: an event from outside reaches it.
+			await Send(container, sessionId, name: @"ping");
+			await labels.WaitFor(label: @"ping", count: 1);
+
+			Assert.AreEqual(expected: 1, labels.Count(@"late"));
+			Assert.AreEqual(expected: 1, labels.Count(@"entered"));
+
+			await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+		}
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task TreeSuspendedWithTheHostWhileItHadWork_IsResumedWhenTheHostStartsAgain()
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var sessionId = SessionId.FromString(@"local-central-not-idle");
+		var labels = new Labels();
+		var clock = new SchedulerClock();
+
+		await using (var container = CreateContainer(storageProvider, labels, clock))
+		{
+			var scopeManager = await StartHost(container);
+			var host = await container.GetRequiredService<IPersistedStateMachineHost>();
+
+			var stay = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
+			await labels.WaitFor(label: @"entered", count: 1);
+
+			// The machine is in the middle of an event when the next one comes and the host is suspended.
+			labels.Hold(@"busy");
+			await Send(container, sessionId, name: @"busy");
+			await labels.WaitFor(label: @"busy", count: 1);
+			await Send(container, sessionId, name: @"ping");
+
+			var suspend = host.Suspend().AsTask();
+
+			labels.Release();
+			await suspend;
+
+			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => stay.GetResult().AsTask());
+		}
+
+		await using (var container = CreateContainer(storageProvider, labels, clock))
+		{
+			// Nobody asks for the machine: the host resumes it, and it finds the event it did not handle.
+			await StartHost(container);
+			await labels.WaitFor(label: @"ping", count: 1);
+
+			// The machine the service resumed is the machine of the host: an event from outside reaches it.
+			await Send(container, sessionId, name: @"busy");
+			await labels.WaitFor(label: @"busy", count: 2);
+
+			Assert.AreEqual(expected: 1, labels.Count(@"ping"));
+			Assert.AreEqual(expected: 1, labels.Count(@"entered"));
+
+			await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+		}
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task KeptEventThatItsStateMachineCancels_IsNotSent(bool hostStartedAgain)
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var sessionId = SessionId.FromString(@"local-central-cancel-" + hostStartedAgain);
+		var labels = new Labels();
+		var clock = new SchedulerClock();
+
+		var container = CreateContainer(storageProvider, labels, clock);
+
+		try
+		{
+			await StartAndLetSuspend(container, await StartHost(container), clock, sessionId, WithTwoDelayedEvents);
+
+			// The machine is resumed and cancels the event the service keeps for it.
+			await Send(container, sessionId, name: @"stop");
+			await labels.WaitFor(label: @"stopped", count: 1);
+			await LetSuspend(container, clock, sessionId);
+
+			if (hostStartedAgain)
+			{
+				await container.DisposeAsync();
+				container = CreateContainer(storageProvider, labels, clock);
+				await StartHost(container);
+			}
+
+			// The service waits for the time of one event only: the one that was not cancelled, an hour after the other.
+			Assert.AreEqual(expected: 1, clock.PendingTimers);
+
+			await clock.AdvanceUntil(labels.WaitFor(label: @"later", count: 1), TimeSpan.FromHours(2));
+
+			Assert.AreEqual(expected: 0, labels.Count(@"late"));
+
+			await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+		}
+		finally
+		{
+			await container.DisposeAsync();
+		}
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task DelayedEventOfInvokedStateMachine_IsSentWhenItsTimeHasCome()
+	{
+		var sessionId = SessionId.FromString(@"local-central-invoked");
+		var labels = new Labels();
+		var clock = new SchedulerClock();
+
+		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, clock);
+
+		await StartAndLetSuspend(container, await StartHost(container), clock, sessionId, ParentWithChild);
+
+		// The service resumes the tree of the root and gives the event to the invoked machine that sent it.
+		await clock.AdvanceUntil(labels.WaitFor(label: @"late", count: 1), TimeSpan.FromHours(1));
+
+		Assert.AreEqual(expected: 1, labels.Count(@"late"));
+		Assert.AreEqual(expected: 1, labels.Count(@"child"));
+
+		await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task KeptEventOfInvokedStateMachineThatEnded_IsDropped(bool hostStartedAgain)
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var sessionId = SessionId.FromString(@"local-central-invoked-ended-" + hostStartedAgain);
+		var labels = new Labels();
+		var clock = new SchedulerClock();
+
+		var container = CreateContainer(storageProvider, labels, clock);
+
+		try
+		{
+			await StartAndLetSuspend(container, await StartHost(container), clock, sessionId, ParentWithChild);
+
+			// The tree is resumed, and the invoked machine ends with its delayed event still kept.
+			await Send(container, sessionId, name: @"end");
+			await labels.WaitFor(label: @"childDone", count: 1);
+			await LetSuspend(container, clock, sessionId);
+
+			if (hostStartedAgain)
+			{
+				await container.DisposeAsync();
+				container = CreateContainer(storageProvider, labels, clock);
+				await StartHost(container);
+			}
+
+			// The service waits for the time of one event only: the event of the root.
+			Assert.AreEqual(expected: 1, clock.PendingTimers);
+
+			await clock.AdvanceUntil(labels.WaitFor(label: @"later", count: 1), TimeSpan.FromHours(2));
+
+			Assert.AreEqual(expected: 0, labels.Count(@"late"));
+
+			await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+		}
+		finally
+		{
+			await container.DisposeAsync();
+		}
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task StorageOfStateMachineFailsWhenItsKeptEventIsDue_HostStartedNextSendsTheEvent()
+	{
+		var sessionId = SessionId.FromString(@"local-central-machine-storage-fails");
+		var storageProvider = new FailingStorage(new StateMachinePersistenceTest.TestStorage());
+		var labels = new Labels();
+		var clock = new SchedulerClock();
+
+		await using (var container = CreateContainer(storageProvider, labels, clock))
+		{
+			await StartAndLetSuspend(container, await StartHost(container), clock, sessionId, Machine);
+
+			// The time of the event comes, and the machine that has to send it cannot be resumed.
+			var openFailed = storageProvider.FailNextOpen(@"sm-" + sessionId);
+			await clock.AdvanceUntil(openFailed, TimeSpan.FromHours(1));
+
+			await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+		}
+
+		Assert.AreEqual(expected: 0, labels.Count(@"late"));
+
+		await using (var container = CreateContainer(storageProvider, labels, clock))
+		{
+			await StartHost(container);
+			await labels.WaitFor(label: @"late", count: 1);
+
+			Assert.AreEqual(expected: 1, labels.Count(@"entered"));
+
+			await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+		}
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task StorageOfHostFailsWhenTwoEventsAreHandedOver_EachEventIsSentOnce()
+	{
+		var sessionId = SessionId.FromString(@"local-central-host-storage-fails");
+		var storageProvider = new FailingStorage(new StateMachinePersistenceTest.TestStorage());
+		var labels = new Labels();
+		var clock = new SchedulerClock();
+
+		await using (var container = CreateContainer(storageProvider, labels, clock))
+		{
+			var scopeManager = await StartHost(container);
+
+			await scopeManager.Start(new ScxmlStringStateMachine(WithTwoDelayedEvents) { SessionId = sessionId }, SecurityContext.Standard);
+			await labels.WaitFor(label: @"entered", count: 1);
+
+			// The service cannot write down the events of the idle machine: none of them is kept twice afterwards.
+			await clock.AdvanceUntil(storageProvider.FailNextCheckPointOfHost(), IdleTimeout);
+			await clock.AdvanceUntil(labels.WaitFor(label: @"later", count: 1), TimeSpan.FromHours(2));
+
+			Assert.AreEqual(expected: 1, labels.Count(@"late"));
+
+			await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+		}
+
+		await using (var container = CreateContainer(storageProvider, labels, clock))
+		{
+			await StartHost(container);
+
+			await Send(container, sessionId, name: @"ping");
+			await labels.WaitFor(label: @"ping", count: 1);
+			await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+
+			Assert.AreEqual(expected: 1, labels.Count(@"late"));
+			Assert.AreEqual(expected: 1, labels.Count(@"later"));
+		}
+	}
+
+	/// <summary>Lets the idle time of a tree in memory pass: it is suspended.</summary>
+	private static async Task LetSuspend(Container container, SchedulerClock clock, SessionId sessionId)
+	{
+		var tree = (await container.GetRequiredService<StateMachineTrees>()).Find(sessionId);
+
+		Assert.IsNotNull(tree);
+
+		await clock.AdvanceUntil(tree.Ended, IdleTimeout);
+	}
+
+	/// <summary>Starts the machine and lets its idle time pass: it is suspended, and its delayed event is with the service.</summary>
+	private static async Task StartAndLetSuspend(Container container,
+												 IStateMachineScopeManager scopeManager,
+												 SchedulerClock clock,
+												 SessionId sessionId,
+												 string scxml = Machine)
+	{
+		var stay = await scopeManager.Start(new ScxmlStringStateMachine(scxml) { SessionId = sessionId }, SecurityContext.Standard);
+		var tree = (await container.GetRequiredService<StateMachineTrees>()).Find(sessionId);
+
+		Assert.IsNotNull(tree);
+
+		var result = stay.GetResult().AsTask();
+
+		await clock.AdvanceUntil(result, IdleTimeout);
+		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => result);
+		await tree.Ended;
+	}
+
+	private static async Task Send(Container container, SessionId sessionId, string name)
+	{
+		var collection = await container.GetRequiredService<IStateMachineCollection>();
+
+		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
+	}
+
+	private static async Task<IStateMachineScopeManager> StartHost(Container container)
+	{
+		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
+		await host.Start();
+
+		return await container.GetRequiredService<IStateMachineScopeManager>();
+	}
+
+	private static Container CreateContainer(IStorageProvider storageProvider, Labels labels, SchedulerClock clock) =>
+		Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
+																				 {
+																					 services.AddConstant(storageProvider);
+																					 services.AddConstant(
+																						 Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
+																					 services.AddConstant(Mock.Of<ISuspendOnIdleTimeout>(options => options.IdleTimeout == IdleTimeout));
+																					 services.AddConstant<ILogController>(labels);
+																					 services.AddConstant<TimeProvider>(clock);
+																				 });
+
+	/// <summary>A storage that fails once where a test asks it to, like a transient I/O error.</summary>
+	private sealed class FailingStorage(IStorageProvider inner) : IStorageProvider
+	{
+		private TaskCompletionSource? _checkPointOfHostFails;
+
+		private TaskCompletionSource? _openFails;
+
+		private string? _openFailsIn;
+
+		/// <summary>The next storage opened in the partition is not opened. The task completes when that happened.</summary>
+		public Task FailNextOpen(string partition)
+		{
+			var openFails = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			_openFailsIn = partition;
+			Volatile.Write(ref _openFails, openFails);
+
+			return openFails.Task;
+		}
+
+		/// <summary>The next check point of the storage of the host is not written. The task completes when that happened.</summary>
+		public Task FailNextCheckPointOfHost()
+		{
+			var checkPointFails = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			Volatile.Write(ref _checkPointOfHostFails, checkPointFails);
+
+			return checkPointFails.Task;
+		}
+
+	#region Interface IStorageProvider
+
+		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key)
+		{
+			if (partition == _openFailsIn && Interlocked.Exchange(ref _openFails, value: null) is { } openFails)
+			{
+				openFails.SetResult();
+
+				throw new IOException(@"Transient storage failure.");
+			}
+
+			var storage = await inner.GetTransactionalStorage(partition, key);
+
+			return partition == @"host" && key == @"ctl" ? new HostStorage(this, storage) : storage;
+		}
+
+		public ValueTask RemoveTransactionalStorage(string? partition, string key) => inner.RemoveTransactionalStorage(partition, key);
+
+		public ValueTask RemoveAllTransactionalStorage(string? partition) => inner.RemoveAllTransactionalStorage(partition);
+
+	#endregion
+
+		private sealed class HostStorage(FailingStorage owner, ITransactionalStorage inner) : ITransactionalStorage
+		{
+		#region Interface IAsyncDisposable
+
+			public ValueTask DisposeAsync() => inner.DisposeAsync();
+
+		#endregion
+
+		#region Interface IDisposable
+
+			public void Dispose() => inner.Dispose();
+
+		#endregion
+
+		#region Interface IStorage
+
+			public ReadOnlyMemory<byte> Get(ReadOnlySpan<byte> key) => inner.Get(key);
+
+			public void Set(ReadOnlySpan<byte> key, ReadOnlySpan<byte> value) => inner.Set(key, value);
+
+			public void Remove(ReadOnlySpan<byte> key) => inner.Remove(key);
+
+			public void RemoveAll(ReadOnlySpan<byte> prefix) => inner.RemoveAll(prefix);
+
+		#endregion
+
+		#region Interface ITransactionalStorage
+
+			public ValueTask CheckPoint(int level)
+			{
+				if (Interlocked.Exchange(ref owner._checkPointOfHostFails, value: null) is { } checkPointFails)
+				{
+					checkPointFails.SetResult();
+
+					throw new IOException(@"Transient storage failure.");
+				}
+
+				return inner.CheckPoint(level);
+			}
+
+			public ValueTask Shrink() => inner.Shrink();
+
+		#endregion
+		}
+	}
+}

@@ -31,20 +31,9 @@ public class StateMachineCollection : IStateMachineCollection
 
 	public virtual async ValueTask Dispatch(SessionId sessionId, IIncomingEvent incomingEvent, CancellationToken token)
 	{
-		var (found, controller) = await _controllers.TryGetValueAsync(sessionId).ConfigureAwait(false);
-
-		if (found)
+		if (!await TryDispatch(sessionId, incomingEvent, token).ConfigureAwait(false))
 		{
-			if (incomingEvent is not IncomingEvent)
-			{
-				incomingEvent = new IncomingEvent(incomingEvent);
-			}
-
-			await controller.Dispatch(incomingEvent, token).ConfigureAwait(false);
-		}
-		else
-		{
-			await DeadLetterQueue.Enqueue(sessionId, incomingEvent).ConfigureAwait(false);
+			await DispatchToAbsent(sessionId, incomingEvent, token).ConfigureAwait(false);
 		}
 	}
 
@@ -75,4 +64,28 @@ public class StateMachineCollection : IStateMachineCollection
 	public virtual void Unregister(SessionId sessionId) => _controllers.TryRemove(sessionId, out _);
 
 #endregion
+
+	/// <summary>Gives the event to the state machine of the session, when it is in memory.</summary>
+	/// <returns><see langword="false" /> when no state machine of the session is in memory: nothing was done with the event.</returns>
+	protected async ValueTask<bool> TryDispatch(SessionId sessionId, IIncomingEvent incomingEvent, CancellationToken token)
+	{
+		var (found, controller) = await _controllers.TryGetValueAsync(sessionId).ConfigureAwait(false);
+
+		if (!found)
+		{
+			return false;
+		}
+
+		if (incomingEvent is not IncomingEvent)
+		{
+			incomingEvent = new IncomingEvent(incomingEvent);
+		}
+
+		await controller.Dispatch(incomingEvent, token).ConfigureAwait(false);
+
+		return true;
+	}
+
+	/// <summary>The event is for a session whose state machine is not in memory: by default it goes to the dead letters.</summary>
+	protected virtual ValueTask DispatchToAbsent(SessionId sessionId, IIncomingEvent incomingEvent, CancellationToken token) => DeadLetterQueue.Enqueue(sessionId, incomingEvent);
 }

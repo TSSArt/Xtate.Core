@@ -27,6 +27,7 @@ using Xtate.Http;
 using Xtate.Interpreter;
 using Xtate.IoC.Options;
 using Xtate.IoProcessors.Http.Internal;
+using Xtate.Persistence;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 
@@ -54,6 +55,9 @@ public class HttpController
 	private const string ScxmlSendid = @"SCXML-SendId";
 
 	private const string ScxmlInvokeid = @"SCXML-InvokeId";
+
+	/// <summary>421 Misdirected Request; the older target frameworks have no name for it.</summary>
+	private const int MisdirectedRequest = 421;
 
 	private static readonly FullUri HttpIoProcessorOriginType = new(@"http://www.w3.org/TR/scxml/#BasicHTTPEventProcessor");
 
@@ -301,6 +305,22 @@ public class HttpController
 		catch (HttpRequestProcessException ex)
 		{
 			context.Response.StatusCode = (int)ex.StatusCode;
+		}
+		catch (StateMachineInAnotherHostException ex) when (ex.HostUri is { } hostUri && context.Request.Url is { } url)
+		{
+			// The event belongs to the host with this address: the sender repeats the request there, as it is.
+			context.Response.RedirectLocation = new Uri(hostUri, _base.MakeRelativeUri(url)).AbsoluteUri;
+			context.Response.StatusCode = (int)HttpStatusCode.TemporaryRedirect;
+		}
+		catch (StateMachineInAnotherHostException)
+		{
+			// The event belongs to another host, and which one is not known.
+			context.Response.StatusCode = MisdirectedRequest;
+		}
+		catch (EventRefusedException)
+		{
+			// The event was not taken, and the sender sends it again later.
+			context.Response.StatusCode = (int)HttpStatusCode.ServiceUnavailable;
 		}
 		catch (Exception)
 		{

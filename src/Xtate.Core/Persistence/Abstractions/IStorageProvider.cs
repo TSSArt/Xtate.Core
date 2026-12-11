@@ -17,8 +17,21 @@
 
 namespace Xtate.Persistence;
 
+/// <summary>
+///     Gives out the storages of the host and of its state machines; what a state machine keeps is in a partition of
+///     its own. A storage that several hosts share knows which host has a state machine in memory, and gives the
+///     partition of the machine only to that host.
+/// </summary>
 public interface IStorageProvider
 {
+	/// <summary>The storage with the key in the partition.</summary>
+	/// <param name="partition">The partition of a state machine; <see langword="null" /> for what the host itself keeps.</param>
+	/// <param name="key">The name of the storage in its partition.</param>
+	/// <exception cref="StorageLockedException">
+	///     The partition is of a state machine that is in memory of another host. A storage that knows the address of
+	///     that host tells it (<see cref="StorageLockedException.HostUri" />): the base address at which the host takes
+	///     events.
+	/// </exception>
 	ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key);
 
 	ValueTask RemoveTransactionalStorage(string? partition, string key);

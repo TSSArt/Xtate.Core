@@ -20,6 +20,7 @@ using Xtate.DataTypes;
 using Xtate.ExternalServices;
 using Xtate.IoC.Tools;
 using Xtate.StateMachineHost;
+using Xtate.StateMachineHost.Extensions;
 using Xtate.StateMachineHost.Services;
 using Xtate.TaskMonitor;
 

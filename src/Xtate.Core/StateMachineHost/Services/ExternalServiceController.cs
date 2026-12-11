@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -27,11 +27,11 @@ using Xtate.StateMachine;
 namespace Xtate.StateMachineHost.Services;
 
 [InstantiatedByIoC]
-public class ExternalServiceController : IExternalServiceController
+public class ExternalServiceController : IExternalServiceController, IAsyncInitialization
 {
-	private readonly AsyncInit<ExternalServiceController> _execute = new(controller => controller.Execute());
+	private readonly AsyncInit<ExternalServiceController, Task> _execute = new(controller => new ValueTask<Task>(controller.Execute().AsTask()));
 
-	public required IExternalService ExternalService { private get; [SetByIoC] init; }
+	public required IExternalService ExternalService { protected get; [SetByIoC] init; }
 
 	public required DataConverter DataConverter { private get; [SetByIoC] init; }
 
@@ -39,11 +39,17 @@ public class ExternalServiceController : IExternalServiceController
 
 	public required ILogger<ExternalServiceController> Logger { private get; [SetByIoC] init; }
 
-	public required IExternalServiceInvokeId ExternalServiceInvokeId { private get; [SetByIoC] init; }
+	public required IExternalServiceInvokeId ExternalServiceInvokeId { protected get; [SetByIoC] init; }
+
+#region Interface IAsyncInitialization
+
+	public ValueTask InitializeAsync() => AsyncInit.For(this).Run(_execute);
+
+#endregion
 
 #region Interface IExternalServiceController
 
-	public ValueTask WaitForCompletion() => AsyncInit.For(this).Run(_execute);
+	public ValueTask WaitForCompletion() => new(_execute);
 
 	public virtual async ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token)
 	{
