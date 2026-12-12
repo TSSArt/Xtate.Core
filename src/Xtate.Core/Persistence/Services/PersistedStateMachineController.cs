@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -22,26 +22,9 @@ using Xtate.StateMachineHost.Services;
 namespace Xtate.Persistence.Services;
 
 [InstantiatedByIoC]
-public class PersistedStateMachineController : StateMachineRuntimeController, IPersistedStateMachineController
+public class PersistedStateMachineController : StateMachineRuntimeController
 {
 	public required Deferred<IEventScheduler> EventScheduler { get; init; }
-
-	public required SuspendEventDispatcher SuspendEventDispatcher { get; init; }
-
-#region Interface IPersistedStateMachineController
-
-	public async ValueTask Suspend()
-	{
-		SuspendEventDispatcher.Suspend(true);
-
-		try
-		{
-			await GetResult().ConfigureAwait(false);
-		}
-		catch (StateMachineSuspendedException) { }
-	}
-
-#endregion
 
 	protected override async ValueTask Start()
 	{

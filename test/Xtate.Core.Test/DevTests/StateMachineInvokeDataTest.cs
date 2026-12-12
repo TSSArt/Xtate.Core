@@ -142,8 +142,8 @@ public class StateMachineInvokeDataTest
 			await labels.WaitFor(label: "child-idle", count: 1);
 			await labels.WaitFor(label: "root-idle", count: 1);
 
-			var suspendEventDispatcher = await firstContainer.GetRequiredService<SuspendEventDispatcher>();
-			suspendEventDispatcher.Suspend(setSuspendRequestedFlag: true);
+			var suspendControl = await firstContainer.GetRequiredService<IHostSuspendControl>();
+			suspendControl.Suspend();
 
 			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
 		}
@@ -195,8 +195,8 @@ public class StateMachineInvokeDataTest
 			await labels.WaitFor(label: "child-idle", count: 1);
 			await labels.WaitFor(label: "root-idle", count: 1);
 
-			var suspendEventDispatcher = await firstContainer.GetRequiredService<SuspendEventDispatcher>();
-			suspendEventDispatcher.Suspend(setSuspendRequestedFlag: true);
+			var suspendControl = await firstContainer.GetRequiredService<IHostSuspendControl>();
+			suspendControl.Suspend();
 
 			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
 		}

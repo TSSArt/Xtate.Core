@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -32,6 +32,10 @@ public enum StorageType
 	StateMachineInvokeData,
 
 	StateMachineRuntimeData,
+
+	HostDirectory,
+
+	HostSuspendedEvents,
 
 	HostContext
 }

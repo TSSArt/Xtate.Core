@@ -15,9 +15,17 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-namespace Xtate.Persistence.Internal;
+namespace Xtate.Persistence;
 
-internal static class PersistentChannelHelper
+/// <summary>
+///     An action registered with <see cref="ISuspendSignal.Register" />. Disposing it ends the registration: the action is
+///     not called any more, and a call that is under way on another thread is waited for.
+/// </summary>
+public readonly struct SuspendRegistration(CancellationTokenRegistration registration) : IDisposable
 {
-	public static readonly Exception SentinelCompleted = new();
+#region Interface IDisposable
+
+	public void Dispose() => registration.Dispose();
+
+#endregion
 }

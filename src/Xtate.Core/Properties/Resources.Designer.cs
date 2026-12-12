@@ -1542,6 +1542,15 @@ namespace Xtate {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The host is being suspended: it starts and resumes no State Machine..
+        /// </summary>
+        internal static string Exception_HostIsBeingSuspended {
+            get {
+                return ResourceManager.GetString("Exception_HostIsBeingSuspended", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Identifier cannot contain whitespace..
         /// </summary>
         internal static string Exception_IdentifierCannotContainWhitespace {
@@ -2082,6 +2091,15 @@ namespace Xtate {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The State Machine is still leaving the memory: it is resumed when that is over..
+        /// </summary>
+        internal static string Exception_PreviousStayIsNotOver {
+            get {
+                return ResourceManager.GetString("Exception_PreviousStayIsNotOver", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Processing messages larger than 2GB is not supported..
         /// </summary>
         internal static string Exception_ProcessingMessagesLargerThan2GBIsNotSupported {
@@ -2344,11 +2362,47 @@ namespace Xtate {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to State Machine is in memory of another host..
+        /// </summary>
+        internal static string Exception_StateMachineIsInAnotherHost {
+            get {
+                return ResourceManager.GetString("Exception_StateMachineIsInAnotherHost", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to State Machine is not in memory of this host..
+        /// </summary>
+        internal static string Exception_StateMachineIsNotInMemory {
+            get {
+                return ResourceManager.GetString("Exception_StateMachineIsNotInMemory", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Nothing is kept of the State Machine: it cannot be resumed..
+        /// </summary>
+        internal static string Exception_StateMachineIsNotKept {
+            get {
+                return ResourceManager.GetString("Exception_StateMachineIsNotKept", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to StateMachine origin missed..
         /// </summary>
         internal static string Exception_StateMachineOriginMissed {
             get {
                 return ResourceManager.GetString("Exception_StateMachineOriginMissed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The tree of the State Machine is being suspended: it takes no event..
+        /// </summary>
+        internal static string Exception_StateMachineTreeIsBeingSuspended {
+            get {
+                return ResourceManager.GetString("Exception_StateMachineTreeIsBeingSuspended", resourceCulture);
             }
         }
         

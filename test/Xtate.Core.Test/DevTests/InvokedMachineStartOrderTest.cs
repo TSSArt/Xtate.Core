@@ -34,7 +34,7 @@ namespace Xtate.Core.Test.DevTests;
 /// <summary>
 ///     An event for an invoked state machine goes through its invoke to its session. From the moment the invoke can be
 ///     reached, the session must be known, so the event waits for the machine instead of being lost: the session is
-///     registered before anything on the way to the start of the machine waits, the service the hosts share included.
+///     registered before anything on the way to the start of the machine waits, the directory the hosts share included.
 /// </summary>
 [TestClass]
 public class InvokedMachineStartOrderTest
@@ -83,8 +83,7 @@ public class InvokedMachineStartOrderTest
 																												 services.AddConstant<IStorageProvider>(storageProvider);
 																												 services.AddConstant(persistenceOptions);
 																												 services.AddConstant<ILogController>(labels);
-																												 services.AddConstant<IStateMachineCentral>(
-																													 new SuspendedEvents { AnswersLater = serviceAnswersLater });
+																												 new SharedServicesRecorder { AnswersLater = serviceAnswersLater }.AddTo(services);
 																												 services.AddSharedImplementation<StartOrder>(SharedWithin.Container)
 																														 .For<IStateMachineCollection>()
 																														 .For<IExternalServiceGlobalCollection>();
@@ -95,7 +94,7 @@ public class InvokedMachineStartOrderTest
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 		var startOrder = (StartOrder)await container.GetRequiredService<IStateMachineCollection>();
-		var trees = await container.GetRequiredService<StateMachineTrees>();
+		var trees = await container.GetRequiredService<IOnDemandStateMachineScopeManager>();
 
 		// The invoke is started.
 		var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
@@ -106,7 +105,7 @@ public class InvokedMachineStartOrderTest
 		Assert.AreEqual(expected: 0, startOrder.InvokesReachableBeforeTheirSession);
 
 		// The invoke is resumed.
-		await trees.Suspend(sessionId);
+		await trees.SuspendTree(sessionId);
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => result.GetResult().AsTask());
 
 		var resumed = await scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard);

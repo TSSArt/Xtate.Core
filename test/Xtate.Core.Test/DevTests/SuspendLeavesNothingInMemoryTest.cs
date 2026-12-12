@@ -79,7 +79,8 @@ public class SuspendLeavesNothingInMemoryTest
 																												 services.AddConstant(
 																													 Mock.Of<ISuspendOnIdleTimeout>(options => options.IdleTimeout == IdleTimeout));
 																												 services.AddConstant<TimeProvider>(clock);
-																												 services.AddConstant<IStateMachineCentral>(new NoSuspendedEvents());
+																												 services.AddConstant<IStateMachineDirectory>(new NoSharedServices());
+																												 services.AddConstant<ISuspendedEventScheduler>(new NoSharedServices());
 																												 services.AddConstant<ILogController>(labels);
 																												 services.AddConstant(stays);
 																												 services.AddImplementation<InterpreterWitness>().For<INotifyStateChanged>();
@@ -90,7 +91,7 @@ public class SuspendLeavesNothingInMemoryTest
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 		var collection = await container.GetRequiredService<IStateMachineCollection>();
-		var trees = await container.GetRequiredService<StateMachineTrees>();
+		var trees = await container.GetRequiredService<StateMachineTreeCollection>();
 
 		await Stay(scopeManager, collection, trees, stays, clock, labels, new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, poked: 0);
 
@@ -114,7 +115,7 @@ public class SuspendLeavesNothingInMemoryTest
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	private static async Task Stay(IStateMachineScopeManager scopeManager,
 								   IStateMachineCollection collection,
-								   StateMachineTrees trees,
+								   StateMachineTreeCollection trees,
 								   StaysInMemory stays,
 								   SchedulerClock clock,
 								   Labels labels,
@@ -145,23 +146,28 @@ public class SuspendLeavesNothingInMemoryTest
 	}
 
 	/// <summary>Keeps nothing of what it is given.</summary>
-	private sealed class NoSuspendedEvents : IStateMachineCentral
+	private sealed class NoSharedServices : IStateMachineDirectory, ISuspendedEventScheduler
 	{
-	#region Interface IStateMachineCentral
+	#region Interface IStateMachineDirectory
 
-		public ValueTask ScheduleEvents(SessionId rootSessionId, SessionId sessionId, IReadOnlyList<PersistedScheduledEvent> scheduledEvents) => default;
-
-		public ValueTask MachineEnded(SessionId sessionId) => default;
-
-		public ValueTask CancelEvent(SessionId sessionId, SendId sendId) => default;
-
-		public ValueTask TreeSuspended(SessionId rootSessionId, IReadOnlyList<SessionId> sessionIds, bool idle) => default;
-
-		public ValueTask MachineStarted(SessionId rootSessionId, SessionId sessionId) => default;
+		public ValueTask Claim(SessionId rootSessionId, SessionId sessionId) => default;
 
 		public ValueTask<SessionId?> FindRoot(SessionId sessionId) => default;
 
+		public ValueTask MachineEnded(SessionId sessionId) => default;
+
 		public ValueTask ResumeFailed(SessionId rootSessionId) => default;
+
+		public ValueTask TreeSuspended(SessionId rootSessionId, IReadOnlyList<SessionId> sessionIds, bool idle) => default;
+
+	#endregion
+
+	#region Interface ISuspendedEventScheduler
+
+		public ValueTask TakeOver(SessionId sessionId, IReadOnlyList<PersistedScheduledEvent> scheduledEvents) => default;
+
+		public ValueTask CancelEvent(SessionId sessionId, SendId sendId) => default;
+
 
 	#endregion
 	}

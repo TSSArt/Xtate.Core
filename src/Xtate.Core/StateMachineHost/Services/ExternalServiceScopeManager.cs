@@ -24,6 +24,10 @@ namespace Xtate.StateMachineHost.Services;
 [InstantiatedByIoC]
 public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDisposable, IAsyncDisposable
 {
+	/// <summary>
+	///     The scope of each running invoke. Whoever removes a scope from here, the cancel, the end of that invoke or the
+	///     disposal, also unregisters the invoke: an invoke started again with the same id keeps its own registration.
+	/// </summary>
 	private ExtDictionary<InvokeId, IServiceScope>? _scopes = [];
 
 	public required IServiceScopeFactory ServiceScopeFactory { private get; [SetByIoC] init; }
@@ -66,6 +70,8 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 			return;
 		}
 
+		ExternalServiceCollection.Unregister(invokeId);
+
 		try
 		{
 			var externalService = await serviceScope.ServiceProvider.GetRequiredService<IExternalService>().ConfigureAwait(false);
@@ -83,14 +89,14 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 	/// <summary>Starts the service of the invoke with its state: a new one, or the one a persisted invoke kept.</summary>
 	protected async ValueTask<ExternalServiceResult> Start(ExternalServiceClass externalServiceClass, IExternalServiceState state, CancellationToken token)
 	{
-		var serviceProvider = CreateServiceScope(externalServiceClass, state).ServiceProvider;
+		var serviceScope = CreateServiceScope(externalServiceClass, state);
 
 		IExternalServiceController? controller = null;
 		var resultTcs = new TaskCompletionSource();
 
 		try
 		{
-			controller = await Start(serviceProvider, externalServiceClass.InvokeId).WaitAsync(TaskMonitor, token).ConfigureAwait(false);
+			controller = await Start(serviceScope.ServiceProvider, externalServiceClass.InvokeId).WaitAsync(TaskMonitor, token).ConfigureAwait(false);
 
 			return new ExternalServiceResult(resultTcs.Task);
 		}
@@ -98,11 +104,11 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 		{
 			if (controller is not null)
 			{
-				WaitAndCleanup(externalServiceClass.InvokeId, controller, resultTcs).Forget(TaskMonitor);
+				WaitAndCleanup(externalServiceClass.InvokeId, serviceScope, controller, resultTcs).Forget(TaskMonitor);
 			}
 			else
 			{
-				await Cleanup(externalServiceClass.InvokeId).ConfigureAwait(false);
+				await Cleanup(externalServiceClass.InvokeId, serviceScope).ConfigureAwait(false);
 			}
 		}
 	}
@@ -139,17 +145,24 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 		throw Infra.Fail<Exception>(Resources.Exception_MoreThanOneExternalServicesExecutingWithSameInvokeId);
 	}
 
-	private async ValueTask Cleanup(InvokeId invokeId)
+	/// <summary>
+	///     Nothing to do if the invoke was cancelled or the manager disposed: that has unregistered it and disposed its
+	///     scope.
+	/// </summary>
+	private async ValueTask Cleanup(InvokeId invokeId, IServiceScope serviceScope)
 	{
-		ExternalServiceCollection.Unregister(invokeId);
-
-		if (_scopes?.TryRemove(invokeId, out var serviceScope) == true)
+		if (_scopes?.TryRemovePair(invokeId, serviceScope) == true)
 		{
+			ExternalServiceCollection.Unregister(invokeId);
+
 			await serviceScope.DisposeAsync().ConfigureAwait(false);
 		}
 	}
 
-	private async ValueTask WaitAndCleanup(InvokeId invokeId, IExternalServiceController externalServiceController, TaskCompletionSource resultTcs)
+	private async ValueTask WaitAndCleanup(InvokeId invokeId,
+										   IServiceScope serviceScope,
+										   IExternalServiceController externalServiceController,
+										   TaskCompletionSource resultTcs)
 	{
 		Exception? exception = null;
 		Exception? cleanupException = null;
@@ -165,7 +178,7 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 
 		try
 		{
-			await Cleanup(invokeId).ConfigureAwait(false);
+			await Cleanup(invokeId, serviceScope).ConfigureAwait(false);
 		}
 		catch (Exception ex)
 		{
@@ -194,8 +207,10 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 		{
 			_scopes = null;
 
-			while (scopes.TryTake(out _, out var serviceScope))
+			while (scopes.TryTake(out var invokeId, out var serviceScope))
 			{
+				ExternalServiceCollection.Unregister(invokeId);
+
 				serviceScope.Dispose();
 			}
 		}
@@ -207,8 +222,10 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 		{
 			_scopes = null;
 
-			while (scopes.TryTake(out _, out var serviceScope))
+			while (scopes.TryTake(out var invokeId, out var serviceScope))
 			{
+				ExternalServiceCollection.Unregister(invokeId);
+
 				await serviceScope.DisposeAsync().ConfigureAwait(false);
 			}
 		}

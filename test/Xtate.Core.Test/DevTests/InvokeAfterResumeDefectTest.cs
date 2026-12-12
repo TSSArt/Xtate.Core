@@ -116,8 +116,8 @@ public class InvokeAfterResumeDefectTest
 			// In `b`: the invoke of `a` ran and ended.
 			await labels.WaitFor(label: "b", count: 1);
 
-			var suspendEventDispatcher = await firstContainer.GetRequiredService<SuspendEventDispatcher>();
-			suspendEventDispatcher.Suspend(setSuspendRequestedFlag: true);
+			var suspendControl = await firstContainer.GetRequiredService<IHostSuspendControl>();
+			suspendControl.Suspend();
 
 			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
 		}

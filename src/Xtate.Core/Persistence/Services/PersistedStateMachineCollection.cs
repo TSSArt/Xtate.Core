@@ -1,0 +1,36 @@
+﻿// Copyright © 2019-2026 Sergii Artemenko
+// 
+// This file is part of the Xtate project. <https://xtate.net/>
+// 
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published
+// by the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+// 
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+// 
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+using Xtate.DataModel;
+using Xtate.StateMachine;
+using Xtate.StateMachineHost;
+using Xtate.StateMachineHost.Services;
+
+namespace Xtate.Persistence.Services;
+
+/// <summary>
+///     The state machines in memory of a host that keeps them. An event for a session whose machine is not here is
+///     refused, so the sender learns that it was not taken: the machine may be kept and not resumed yet, or suspended
+///     already, and the host does not tell that from a session that does not exist.
+/// </summary>
+[InstantiatedByIoC]
+public class PersistedStateMachineCollection : StateMachineCollection
+{
+	/// <exception cref="EventRefusedException">No state machine of the session is in memory.</exception>
+	protected override ValueTask DispatchToAbsent(SessionId sessionId, IIncomingEvent incomingEvent, CancellationToken token) =>
+		throw new EventRefusedException(Resources.Exception_StateMachineIsNotInMemory);
+}

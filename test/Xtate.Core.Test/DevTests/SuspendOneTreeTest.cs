@@ -83,7 +83,7 @@ public class SuspendOneTreeTest
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 		var collection = await container.GetRequiredService<IStateMachineCollection>();
-		var trees = await container.GetRequiredService<StateMachineTrees>();
+		var trees = await container.GetRequiredService<IOnDemandStateMachineScopeManager>();
 
 		var resultA = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionA }, SecurityContext.Standard);
 		var resultB = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionB }, SecurityContext.Standard);
@@ -92,7 +92,7 @@ public class SuspendOneTreeTest
 		await Send(collection, sessionA, name: @"go");
 		await labels.WaitFor(label: @"s2", count: 1);
 
-		await trees.Suspend(sessionA);
+		await trees.SuspendTree(sessionA);
 
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => resultA.GetResult().AsTask());
 		Assert.IsTrue(storageProvider.ContainsPartition("sm-" + sessionA), message: "The storage of A was removed.");
@@ -132,7 +132,7 @@ public class SuspendOneTreeTest
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 		var collection = await container.GetRequiredService<IStateMachineCollection>();
-		var trees = await container.GetRequiredService<StateMachineTrees>();
+		var trees = await container.GetRequiredService<IOnDemandStateMachineScopeManager>();
 
 		var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 
@@ -141,7 +141,7 @@ public class SuspendOneTreeTest
 		await Send(collection, sessionId, name: @"go");
 		await labels.WaitFor(label: @"busy", count: 1);
 
-		var suspend = trees.Suspend(sessionId).AsTask();
+		var suspend = trees.SuspendTree(sessionId).AsTask();
 		Task<StateMachineResult> resume;
 
 		try
@@ -150,7 +150,7 @@ public class SuspendOneTreeTest
 			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => result.GetResult().AsTask());
 
 			Assert.IsFalse(suspend.IsCompleted);
-			Assert.IsFalse(trees.Suspend(sessionId).IsCompleted);
+			Assert.IsFalse(trees.SuspendTree(sessionId).IsCompleted);
 
 			// A resume asked for now waits for the end of the tree: the child of the previous stay is still in memory.
 			resume = scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard).AsTask();
@@ -208,7 +208,7 @@ public class SuspendOneTreeTest
 			var scopeManager = await secondContainer.GetRequiredService<IStateMachineScopeManager>();
 			var collection = await secondContainer.GetRequiredService<IStateMachineCollection>();
 
-			Assert.IsNull((await secondContainer.GetRequiredService<StateMachineTrees>()).Find(sessionId));
+			Assert.IsNull((await secondContainer.GetRequiredService<StateMachineTreeCollection>()).Find(sessionId));
 
 			await scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard);
 			await Send(collection, sessionId, name: @"next");
@@ -227,7 +227,7 @@ public class SuspendOneTreeTest
 																					 services.AddConstant(storageProvider);
 																					 services.AddConstant(persistenceOptions);
 																					 services.AddConstant<ILogController>(labels);
-																					 services.AddConstant<IStateMachineCentral>(new SuspendedEvents());
+																					 new SharedServicesRecorder().AddTo(services);
 																				 });
 
 	private static ValueTask Send(IStateMachineCollection collection, SessionId sessionId, string name) =>

@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -46,9 +46,25 @@ public class PersistingInterpreterReplayCoverageTest
 		context.SetupGet(value => value.InternalQueue).Returns(new EntityQueue<IIncomingEvent>());
 		context.SetupGet(value => value.DoneData).Returns(new DataModelValue("saved result"));
 		var reader = new Mock<IEventReader>();
-		var interpreter = Create(context.Object, suspend: Mock.Of<ISuspendEventDispatcher>(value => value.IsSuspendRequested), reader: reader.Object);
+		var interpreter = Create(context.Object, suspend: Suspended(), reader: reader.Object);
 		Assert.AreEqual(expected: "saved result", (await interpreter.Run()).AsString());
 		reader.Verify(value => value.Complete(), Times.Once);
+	}
+
+	[TestMethod]
+	public async Task SuspendSignalGivenAfterTheRun_DoesNotReachTheInterpreter()
+	{
+		var (context, storage) = CompletedExecution();
+		using var _ = storage;
+		var signal = new SuspendSignal();
+		var reader = new Mock<IEventReader>();
+		var interpreter = Create(context, suspend: signal, reader: reader.Object);
+
+		await interpreter.Run();
+		signal.Suspend();
+
+		// The signal holds no interpreter that has run: the host does not keep every machine it ever had.
+		reader.Verify(value => value.Complete(), Times.Never);
 	}
 
 	[TestMethod]
@@ -305,25 +321,47 @@ public class PersistingInterpreterReplayCoverageTest
 	[TestMethod]
 	public async Task AlreadyRequestedSuspensionTurnsQueueCompletionIntoSuspension()
 	{
-		using var storage = new InMemoryStorage(false);
-		var context = new Mock<IStateMachinePersistenceContext>();
-		context.Setup(value => value.GetStateBucket()).Returns(new Bucket(storage));
-		var suspend = Mock.Of<ISuspendEventDispatcher>(value => value.IsSuspendRequested);
-		var interpreter = Create(context.Object, suspend: suspend);
+		var (context, storage) = CompletedExecution();
+		using var _ = storage;
+		var interpreter = Create(context, suspend: Suspended(), reader: Mock.Of<IEventReader>());
+		await interpreter.Run();
 		var error = await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await Invoke(interpreter, method: "ExternalQueueCompleted"));
 		await Invoke(interpreter, method: "HandleMainLoopException", error);
+	}
+
+	private static SuspendSignal Suspended()
+	{
+		var signal = new SuspendSignal();
+		signal.Suspend();
+
+		return signal;
+	}
+
+	/// <summary>A machine whose saved execution has interpreted it already: it runs to its saved result at once.</summary>
+	private static (IStateMachinePersistenceContext Context, InMemoryStorage Storage) CompletedExecution()
+	{
+		var storage = new InMemoryStorage(false);
+		var bucket = new Bucket(storage);
+		bucket.Nested(0).Nested(0).Add(Bucket.RootKey, value: 1);
+		bucket.Nested(0).Nested(0).Add(key: 0, value: 4);
+		var context = new Mock<IStateMachinePersistenceContext>();
+		context.Setup(value => value.GetStateBucket()).Returns(bucket);
+		context.SetupGet(value => value.InternalQueue).Returns(new EntityQueue<IIncomingEvent>());
+		context.SetupGet(value => value.DoneData).Returns(new DataModelValue("saved result"));
+
+		return (context.Object, storage);
 	}
 
 	private static StateMachinePersistingInterpreter Create(IStateMachinePersistenceContext context,
 															IInterpreterModel? model = null,
 															PersistenceLevel level = PersistenceLevel.StableState,
-															ISuspendEventDispatcher? suspend = null,
+															ISuspendSignal? suspend = null,
 															IEventReader? reader = null) =>
 		new()
 		{
 			StateMachinePersistenceContext = context,
 			PersistenceOptions = Mock.Of<IPersistenceOptions>(value => value.PersistenceLevel == level),
-			SuspendEventDispatcher = suspend ?? Mock.Of<ISuspendEventDispatcher>(),
+			SuspendSignal = suspend ?? Mock.Of<ISuspendSignal>(),
 			InterpreterModel = model!, StateMachineRuntimeError = new StateMachineRuntimeError(new ScopeObject()),
 			StateMachineArguments = null!, DataConverter = new DataConverter(Mock.Of<ICaseSensitivity>()), CaseSensitivity = Mock.Of<ICaseSensitivity>(), EventReader = reader!,
 			Logger = Mock.Of<ILogger<StateMachineInterpreter>>(),

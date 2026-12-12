@@ -1,4 +1,4 @@
-﻿// Copyright © 2019-2026 Sergii Artemenko
+// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -15,32 +15,37 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using Xtate.DataModel;
+using Xtate.Interpreter.Services;
+
 namespace Xtate.Persistence.Services;
 
 [InstantiatedByIoC]
-public class SuspendEventDispatcher : ISuspendEventDispatcher
+public class PersistedEventQueue(ITransactionalStorage storage)
+	: EventQueue(new PersistedChannel<IIncomingEvent>(storage, PersistedIncomingEvent.Store, PersistedIncomingEvent.Restore)), IAsyncDisposable
 {
-#region Interface ISuspendEventDispatcher
+#region Interface IAsyncDisposable
 
-	event Action? ISuspendEventDispatcher.OnSuspend
+	public async ValueTask DisposeAsync()
 	{
-		add => OnSuspend += value;
-		remove => OnSuspend -= value;
-	}
+		await DisposeAsyncCore().ConfigureAwait(false);
 
-	public bool IsSuspendRequested { get; private set; }
+		Dispose(false);
+
+		GC.SuppressFinalize(this);
+	}
 
 #endregion
 
-	private event Action? OnSuspend;
-
-	public void Suspend(bool setSuspendRequestedFlag)
+	protected override void Dispose(bool disposing)
 	{
-		if (setSuspendRequestedFlag)
+		if (disposing)
 		{
-			IsSuspendRequested = true;
+			storage.Dispose();
 		}
 
-		OnSuspend?.Invoke();
+		base.Dispose(disposing);
 	}
+
+	protected virtual ValueTask DisposeAsyncCore() => storage.DisposeAsync();
 }

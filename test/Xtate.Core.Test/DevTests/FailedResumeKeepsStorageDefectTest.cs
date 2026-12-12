@@ -141,7 +141,7 @@ public class FailedResumeKeepsStorageDefectTest
 																												 services.AddConstant<IStorageProvider>(failingStorage);
 																												 services.AddConstant(persistenceOptions);
 																												 services.AddConstant<ILogController>(labels);
-																												 services.AddConstant<IStateMachineCentral>(new SuspendedEvents());
+																												 new SharedServicesRecorder().AddTo(services);
 																											 });
 
 		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
@@ -149,12 +149,12 @@ public class FailedResumeKeepsStorageDefectTest
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 		var collection = await container.GetRequiredService<IStateMachineCollection>();
-		var trees = await container.GetRequiredService<StateMachineTrees>();
+		var trees = await container.GetRequiredService<StateMachineTreeCollection>();
 
 		var started = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 		await labels.WaitFor(label: @"entered", count: 1);
 
-		await trees.Suspend(sessionId);
+		await trees.SuspendTree(sessionId);
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => started.GetResult().AsTask());
 
 		failingStorage.Arm();
@@ -232,19 +232,19 @@ public class FailedResumeKeepsStorageDefectTest
 																												 services.AddConstant<IStorageProvider>(failingStorage);
 																												 services.AddConstant(persistenceOptions);
 																												 services.AddConstant<ILogController>(labels);
-																												 services.AddConstant<IStateMachineCentral>(new SuspendedEvents());
+																												 new SharedServicesRecorder().AddTo(services);
 																											 });
 
 		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
 		await host.Start();
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var trees = await container.GetRequiredService<StateMachineTrees>();
+		var trees = await container.GetRequiredService<IOnDemandStateMachineScopeManager>();
 
 		var started = await scopeManager.Start(new ScxmlStringStateMachine(Parent) { SessionId = sessionId }, SecurityContext.Standard);
 		await labels.WaitFor(label: @"child-entered", count: 1);
 
-		await trees.Suspend(sessionId);
+		await trees.SuspendTree(sessionId);
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => started.GetResult().AsTask());
 
 		failingStorage.Arm();

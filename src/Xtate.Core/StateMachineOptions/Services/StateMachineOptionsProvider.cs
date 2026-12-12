@@ -24,7 +24,7 @@ using Xtate.StateMachineHost;
 namespace Xtate.StateMachineOptions.Services;
 
 [InstantiatedByIoC]
-public class StateMachineOptionsProvider(IOptions<StateMachineOptions> options) : IDestroyOnIdleTimeout, IUnhandledErrorBehaviour, IPersistenceOptions, IXIncludeOptions
+public class StateMachineOptionsProvider(IOptions<StateMachineOptions> options) : IDestroyOnIdleTimeout, IUnhandledErrorBehaviour, IPersistenceOptions, ISuspendOnIdleTimeout, IXIncludeOptions
 {
 	private readonly StateMachineOptions _options = options.Value;
 
@@ -37,6 +37,12 @@ public class StateMachineOptionsProvider(IOptions<StateMachineOptions> options) 
 #region Interface IPersistenceOptions
 
 	PersistenceLevel IPersistenceOptions.PersistenceLevel => _options.PersistenceLevel;
+
+#endregion
+
+#region Interface ISuspendOnIdleTimeout
+
+	TimeSpan ISuspendOnIdleTimeout.IdleTimeout => _options.SuspendOnIdleTimeout;
 
 #endregion
 

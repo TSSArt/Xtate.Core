@@ -83,7 +83,7 @@ The audit is pinned to convention revision **51**, digest `2701F65161D3762E23EEF
 
 ## Scope and method
 
-Every maintained C# file under `StateMachineHost`, `Common/TaskMonitor`, and `Common/IoBoundTask` was inspected, plus `TaskExtensions.cs`, `ValueTaskExtensions.cs`, `LazyTask.cs`, `PersistentEventScheduler.cs`, and `PersistedScheduledEvent.cs`. These exact 76 paths are the eligible file set. No generated production source occurs in that set. Small contracts, inherited implementations and synchronous support files were retained and given an explicit disposition rather than silently excluded.
+Every maintained C# file under `StateMachineHost`, `Common/TaskMonitor`, and `Common/IoBoundTask` was inspected, plus `TaskExtensions.cs`, `ValueTaskExtensions.cs`, `LazyTask.cs`, `PersistedEventScheduler.cs`, and `PersistedScheduledEvent.cs`. These exact 76 paths are the eligible file set. No generated production source occurs in that set. Small contracts, inherited implementations and synchronous support files were retained and given an explicit disposition rather than silently excluded.
 
 The comparison unit is one file with its contained execution boundaries: task-returning members, all await/async-enumeration/disposal paths, factory callbacks, completion sources, timer/thread callbacks, forwarding and detached observation. Complete source/control-flow inspection determined dispositions. [AUDIT.structure.json](AUDIT.structure.json) provides 389 method/constructor/property/local-function declaration spans, invocation expressions and 94 await-expression spans; counts are structural aids, not a substitute for inspection or a count of runtime states. Field initializers and implicit callbacks were also read. Both branches of the sole conditional declaration in scope (`StateMachineDestroyOnIdle` Timer disposal) were inspected; the structural inventory unions legacy and modern-symbol parses. There were no parser errors.
 
@@ -189,7 +189,7 @@ Each file's complete inspected declaration list and source spans are in [AUDIT.c
 | File | Disposition | Tasks | Evidence / rationale |
 | --- | --- | --- | --- |
 | [src/Xtate.Core/Persistence/Model/PersistedScheduledEvent.cs](../../../src/Xtate.Core/Persistence/Model/PersistedScheduledEvent.cs) | Not applicable | — | Synchronous representation/storage model. Inherited cancellation behavior is in ScheduledEvent; no new asynchronous execution to assess. |
-| [src/Xtate.Core/Persistence/Services/PersistentEventScheduler.cs](../../../src/Xtate.Core/Persistence/Services/PersistentEventScheduler.cs) | Compliant | — | InitializeAsync returns AsyncInit; Init awaits rescheduling/storage work; Schedule/Cancel await base operations; WaitForDispatch awaits delay/removal; semaphore acquisition is asynchronous and release is in finally. |
+| [src/Xtate.Core/Persistence/Services/PersistedEventScheduler.cs](../../../src/Xtate.Core/Persistence/Services/PersistedEventScheduler.cs) | Compliant | — | InitializeAsync returns AsyncInit; Init awaits rescheduling/storage work; Schedule/Cancel await base operations; WaitForDispatch awaits delay/removal; semaphore acquisition is asynchronous and release is in finally. |
 
 ### C47-task-helpers
 

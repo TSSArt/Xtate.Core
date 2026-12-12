@@ -33,6 +33,7 @@ public class StateMachineOptionsModule : Module
 				.For<IDestroyOnIdleTimeout>()
 				.For<IUnhandledErrorBehaviour>()
 				.For<IPersistenceOptions>()
+				.For<ISuspendOnIdleTimeout>()
 				.For<IXIncludeOptions>();
 	}
 }

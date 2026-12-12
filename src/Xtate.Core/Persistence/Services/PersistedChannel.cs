@@ -20,7 +20,7 @@ using Xtate.Persistence.Internal;
 
 namespace Xtate.Persistence.Services;
 
-public class PersistentChannel<T> : Channel<T> where T : class
+public class PersistedChannel<T> : Channel<T> where T : class
 {
 	private readonly Bucket _bucket;
 
@@ -46,7 +46,7 @@ public class PersistentChannel<T> : Channel<T> where T : class
 
 	private volatile int _waitCount;
 
-	public PersistentChannel(ITransactionalStorage storage, Action<Bucket, T> store, Func<Bucket, T> restore)
+	public PersistedChannel(ITransactionalStorage storage, Action<Bucket, T> store, Func<Bucket, T> restore)
 	{
 		_storage = storage;
 		_store = store;
@@ -214,14 +214,15 @@ public class PersistentChannel<T> : Channel<T> where T : class
 			return;
 		}
 
-		var cellIndex = unchecked(++_headIndex);
+		// The head moves only after the item is with the reader: until then the item is counted as stored.
+		var cellIndex = unchecked(_headIndex + 1);
 		T? item = null;
 
 		try
 		{
 			item = _restore(_bucket.Nested(cellIndex));
 
-			_bucket.Add(Keys.Head, _headIndex);
+			_bucket.Add(Keys.Head, cellIndex);
 			_bucket.RemoveSubtree(cellIndex);
 
 			await _storage.CheckPoint(0).ConfigureAwait(false);
@@ -230,16 +231,22 @@ public class PersistentChannel<T> : Channel<T> where T : class
 			// Keep the older item first in line and return the newer one to the head of the storage.
 			if (Interlocked.Exchange(ref _nextItem, item) is { } newerItem)
 			{
-				_bucket.Add(Keys.Head, unchecked(--_headIndex));
-				_store(_bucket.Nested(cellIndex), newerItem);
+				item = newerItem;
+
+				_bucket.Add(Keys.Head, _headIndex);
+				_store(_bucket.Nested(cellIndex), item);
 
 				await _storage.CheckPoint(0).ConfigureAwait(false);
+			}
+			else
+			{
+				_headIndex = cellIndex;
 			}
 		}
 		catch
 		{
-			// Rollback head index if read failed
-			_bucket.Add(Keys.Head, unchecked(--_headIndex));
+			// The head did not move: the item that belongs to the cell goes back to it.
+			_bucket.Add(Keys.Head, _headIndex);
 
 			if (item is not null)
 			{
@@ -256,7 +263,7 @@ public class PersistentChannel<T> : Channel<T> where T : class
 
 	private bool TryComplete(Exception? error)
 	{
-		if (Interlocked.CompareExchange(ref _completed, error ?? PersistentChannelHelper.SentinelCompleted, comparand: null) is not null)
+		if (Interlocked.CompareExchange(ref _completed, error ?? PersistedChannelHelper.SentinelCompleted, comparand: null) is not null)
 		{
 			return false;
 		}
@@ -280,7 +287,7 @@ public class PersistentChannel<T> : Channel<T> where T : class
 			return false;
 		}
 
-		if (_completed == PersistentChannelHelper.SentinelCompleted)
+		if (_completed == PersistedChannelHelper.SentinelCompleted)
 		{
 			_completion.TrySetResult();
 
@@ -306,7 +313,7 @@ public class PersistentChannel<T> : Channel<T> where T : class
 		Tail
 	}
 
-	private class ChannelReader(PersistentChannel<T> persistentChannel) : ChannelReader<T>
+	private class ChannelReader(PersistedChannel<T> persistentChannel) : ChannelReader<T>
 	{
 		public override bool CanCount => true;
 
@@ -319,7 +326,7 @@ public class PersistentChannel<T> : Channel<T> where T : class
 		public override ValueTask<bool> WaitToReadAsync(CancellationToken token = default) => persistentChannel.WaitToReadAsync(token);
 	}
 
-	private class ChannelWriter(PersistentChannel<T> persistentChannel) : ChannelWriter<T>
+	private class ChannelWriter(PersistedChannel<T> persistentChannel) : ChannelWriter<T>
 	{
 		public override bool TryWrite(T item) => persistentChannel.TryWrite(item);
 

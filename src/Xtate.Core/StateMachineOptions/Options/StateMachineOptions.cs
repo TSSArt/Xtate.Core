@@ -29,6 +29,12 @@ public class StateMachineOptions
 
 	public TimeSpan DestroyOnIdleTimeout { get; set; } = Timeout.InfiniteTimeSpan;
 
+	/// <summary>
+	///     How long a tree of state machines stays in memory with no work before it is suspended: zero suspends it at
+	///     once, <see cref="Timeout.InfiniteTimeSpan" /> never.
+	/// </summary>
+	public TimeSpan SuspendOnIdleTimeout { get; set; } = Timeout.InfiniteTimeSpan;
+
 	public bool XIncludeAllowed { get; set; } = false;
 
 	public int XIncludeMaxNestingLevel { get; set; } = 16;

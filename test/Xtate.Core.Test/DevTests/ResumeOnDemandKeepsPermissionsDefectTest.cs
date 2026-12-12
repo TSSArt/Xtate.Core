@@ -70,7 +70,7 @@ public class ResumeOnDemandKeepsPermissionsDefectTest
 																												 services.AddConstant(
 																													 Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel ==
 																														 PersistenceLevel.StableState));
-																												 services.AddConstant<IStateMachineCentral>(new SuspendedEvents());
+																												 new SharedServicesRecorder().AddTo(services);
 																												 services.AddConstant<ILogController>(labels);
 																											 });
 
@@ -79,7 +79,7 @@ public class ResumeOnDemandKeepsPermissionsDefectTest
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 		var collection = await container.GetRequiredService<IStateMachineCollection>();
-		var trees = await container.GetRequiredService<StateMachineTrees>();
+		var trees = await container.GetRequiredService<IOnDemandStateMachineScopeManager>();
 
 		await scopeManager.Start(new ScxmlStringStateMachine(Receiver) { SessionId = sessionB }, SecurityContext.Standard);
 
@@ -91,7 +91,7 @@ public class ResumeOnDemandKeepsPermissionsDefectTest
 
 		Assert.AreEqual(expected: 1, labels.Count(@"a-error"));
 
-		await trees.Suspend(sessionA);
+		await trees.SuspendTree(sessionA);
 
 		// Resumed by somebody who may send events to other sessions, it still may not.
 		await scopeManager.Start(new ResumedStateMachine(sessionA), SecurityContext.Create(SecurityContext.Standard.Permissions | SecurityPermissions.SendEventsToSessions));

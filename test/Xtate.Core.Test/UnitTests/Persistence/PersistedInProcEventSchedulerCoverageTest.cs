@@ -27,7 +27,7 @@ using Xtate.TaskMonitor;
 namespace Xtate.Core.Test.UnitTests.Persistence;
 
 [TestClass]
-public class PersistentEventSchedulerCoverageTest
+public class PersistedEventSchedulerCoverageTest
 {
 	[TestMethod]
 	public async Task CompactionKeepsSurvivingEventsAndNextRecord()
@@ -223,14 +223,14 @@ public class PersistentEventSchedulerCoverageTest
 		return routerEvent.Object;
 	}
 
-	private static PersistentEventScheduler CreateScheduler(ITransactionalStorage storage,
+	private static PersistedEventScheduler CreateScheduler(ITransactionalStorage storage,
 															IEventRouter router,
 															CapturingTaskMonitor monitor,
 															TimeProvider? clock = null)
 	{
 		var timeProvider = clock ?? new SchedulerClock();
 
-		return new PersistentEventScheduler
+		return new PersistedEventScheduler
 			   {
 				   Storage = storage,
 				   EventRouters = [router],

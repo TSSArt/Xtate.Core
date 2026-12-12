@@ -16,14 +16,16 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Threading;
+using Xtate.Interpreter;
 using Xtate.Persistence;
 using Xtate.Persistence.Services;
 using Xtate.StateMachine;
+using Xtate.StateMachineHost;
 
 namespace Xtate.Core.Test.UnitTests.Persistence;
 
 [TestClass]
-public class StateMachineTreesTest
+public class StateMachineTreeCollectionTest
 {
 	private static readonly SessionId Root = SessionId.FromString(@"root");
 
@@ -31,33 +33,32 @@ public class StateMachineTreesTest
 
 	private static readonly SessionId Other = SessionId.FromString(@"other");
 
-	private readonly SuspendEventDispatcher _host = new();
+	private readonly SuspendSignal _host = new();
 
-	private StateMachineTrees _trees = null!;
+	private StateMachineTreeCollection _trees = null!;
 
 	[TestInitialize]
 	public void Initialize() =>
-		_trees = new StateMachineTrees
+		_trees = new StateMachineTreeCollection
 				 {
-					 HostSuspendEventDispatcher = _host,
-					 StateMachineTreeFactory = static root => new ValueTask<StateMachineTree>(new StateMachineTree(root) { SuspendOnIdleTimeout = null, TimeProvider = TimeProvider.System })
+					 StateMachineTreeFactory = root => new ValueTask<StateMachineTree>(new StateMachineTree(root) { SuspendOnIdleTimeout = null, TimeProvider = TimeProvider.System, HostSuspendSignal = _host })
 				 };
 
 	[TestMethod]
 	public async Task InvokedMachine_JoinsTheTreeOfTheMachineThatInvokesIt()
 	{
-		var rootTree = await _trees.Join(Root, parentSessionId: null);
-		var childTree = await _trees.Join(Child, Root);
+		var rootTree = await _trees.Enter(Root, parentSessionId: null);
+		var childTree = await _trees.Enter(Child, Root);
 
 		Assert.AreSame(rootTree, childTree);
-		Assert.AreSame(_trees.GetSuspendEventDispatcher(Root), _trees.GetSuspendEventDispatcher(Child));
+		Assert.AreSame(_trees.Get(Root).SuspendSignal, _trees.Get(Child).SuspendSignal);
 	}
 
 	[TestMethod]
 	public async Task MachineNobodyInvoked_IsTheRootOfANewTree()
 	{
-		var rootTree = await _trees.Join(Root, parentSessionId: null);
-		var otherTree = await _trees.Join(Other, parentSessionId: null);
+		var rootTree = await _trees.Enter(Root, parentSessionId: null);
+		var otherTree = await _trees.Enter(Other, parentSessionId: null);
 
 		Assert.AreNotSame(rootTree, otherTree);
 	}
@@ -65,71 +66,81 @@ public class StateMachineTreesTest
 	[TestMethod]
 	public async Task InvokedMachineWhoseInvokerIsInNoTree_IsRefused()
 	{
-		await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _trees.Join(Child, Root).AsTask());
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _trees.Enter(Child, Root).AsTask());
 
-		Assert.AreSame(_host, _trees.GetSuspendEventDispatcher(Child));
+		Assert.IsNull(_trees.Find(Child));
 	}
 
 	[TestMethod]
-	public void SessionInNoTree_HasTheSuspendSignalOfTheHost() => Assert.AreSame(_host, _trees.GetSuspendEventDispatcher(Other));
+	public void SessionInNoTree_GetsNoSuspendSignal()
+	{
+		var getter = new StateMachineTreeGetter
+					 {
+						 StateMachineSessionId = Mock.Of<IStateMachineSessionId>(id => id.SessionId == Other),
+						 StateMachineTreeCollection = _trees
+					 };
+
+		// Not the one of the host: a tree that is suspended alone would not suspend the machine.
+		Assert.Throws<Exception>(() => getter.GetSuspendSignal());
+	}
 
 	[TestMethod]
-	public void SuspendOfSessionInNoTree_HasNothingToWaitFor() => Assert.IsTrue(_trees.Suspend(Other).IsCompletedSuccessfully);
+	public void SuspendOfSessionInNoTree_HasNothingToWaitFor() => Assert.IsTrue(_trees.SuspendTree(Other).IsCompletedSuccessfully);
 
 	[TestMethod]
 	public async Task SuspendOfOneTree_DoesNotTouchTheOther()
 	{
-		await _trees.Join(Root, parentSessionId: null);
-		await _trees.Join(Other, parentSessionId: null);
+		await _trees.Enter(Root, parentSessionId: null);
+		await _trees.Enter(Other, parentSessionId: null);
 
-		_ = _trees.Suspend(Root);
+		_ = _trees.SuspendTree(Root);
 
-		Assert.IsTrue(_trees.GetSuspendEventDispatcher(Root).IsSuspendRequested);
-		Assert.IsFalse(_trees.GetSuspendEventDispatcher(Other).IsSuspendRequested);
+		Assert.IsTrue(_trees.Get(Root).IsSuspendRequested);
+		Assert.IsFalse(_trees.Get(Other).IsSuspendRequested);
 		Assert.IsFalse(_host.IsSuspendRequested);
 	}
 
 	[TestMethod]
 	public async Task Suspend_WaitsUntilTheLastMachineOfTheTreeLeft()
 	{
-		await _trees.Join(Root, parentSessionId: null);
-		await _trees.Join(Child, Root);
+		await _trees.Enter(Root, parentSessionId: null);
+		await _trees.Enter(Child, Root);
 
-		var suspend = _trees.Suspend(Child).AsTask();
+		var suspend = _trees.SuspendTree(Child).AsTask();
 
-		await _trees.Leave(Root, suspended: true, NotTold);
+		await _trees.LeaveSuspended(Root, NotTold);
 
 		Assert.IsFalse(suspend.IsCompleted);
 
 		// The root left already: asked by its session, the tree is still the one that is being suspended.
-		var secondSuspend = _trees.Suspend(Root).AsTask();
+		var secondSuspend = _trees.SuspendTree(Root).AsTask();
 
 		Assert.IsFalse(secondSuspend.IsCompleted);
 
-		await _trees.Leave(Child, suspended: true, NotTold);
+		await _trees.LeaveSuspended(Child, NotTold);
 
 		await suspend;
 		await secondSuspend;
 
-		Assert.AreSame(_host, _trees.GetSuspendEventDispatcher(Root));
+		Assert.IsNull(_trees.Find(Root));
 	}
 
 	[TestMethod]
 	public async Task SessionWhosePreviousStayIsNotOver_JoinsAfterItsTreeEnded()
 	{
-		var previousTree = await _trees.Join(Root, parentSessionId: null);
-		await _trees.Join(Child, Root);
-		await _trees.Leave(Root, suspended: true, NotTold);
+		var previousTree = await _trees.Enter(Root, parentSessionId: null);
+		await _trees.Enter(Child, Root);
+		await _trees.LeaveSuspended(Root, NotTold);
 
-		var join = _trees.Join(Root, parentSessionId: null).AsTask();
+		var join = _trees.Enter(Root, parentSessionId: null).AsTask();
 
 		Assert.IsFalse(join.IsCompleted);
 
 		var told = new TaskCompletionSource();
 		StateMachineTree? endedTree = null;
 
-		var leave = _trees.Leave(
-							  Child, suspended: true, ended =>
+		var leave = _trees.LeaveSuspended(
+							  Child, ended =>
 													  {
 														  endedTree = ended;
 
@@ -148,35 +159,35 @@ public class StateMachineTreesTest
 		var tree = await join;
 
 		Assert.AreNotSame(previousTree, tree);
-		Assert.IsFalse(tree.SuspendEventDispatcher.IsSuspendRequested);
+		Assert.IsFalse(tree.SuspendSignal.IsSuspendRequested);
 	}
 
 	[TestMethod]
 	public async Task EndOfTreeThatCouldNotBeTold_FreesItsSessionsAllTheSame()
 	{
-		var previousTree = await _trees.Join(Root, parentSessionId: null);
+		var previousTree = await _trees.Enter(Root, parentSessionId: null);
 
-		await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _trees.Leave(
-																				   Root, suspended: true, static _ => throw new InvalidOperationException("The service cannot be reached."))
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _trees.LeaveSuspended(
+																				   Root, static _ => throw new InvalidOperationException("The service cannot be reached."))
 																			   .AsTask());
 
 		// Who could not tell the end learns it; the session is not taken for ever.
 		Assert.IsTrue(previousTree.Ended.IsCompleted);
 		Assert.IsNull(_trees.Find(Root));
-		Assert.AreNotSame(previousTree, await _trees.Join(Root, parentSessionId: null));
+		Assert.AreNotSame(previousTree, await _trees.Enter(Root, parentSessionId: null));
 	}
 
 	[TestMethod]
 	public async Task SessionOfMachineThatEnded_IsForgottenAtOnce()
 	{
-		var tree = await _trees.Join(Root, parentSessionId: null);
-		await _trees.Join(Child, Root);
+		var tree = await _trees.Enter(Root, parentSessionId: null);
+		await _trees.Enter(Child, Root);
 
-		await _trees.Leave(Child, suspended: false, NotTold);
+		await _trees.LeaveEnded(Child, NotTold);
 
 		Assert.IsNull(_trees.Find(Child));
 		Assert.AreSame(tree, _trees.Find(Root));
-		Assert.AreSame(tree, await _trees.Join(Child, Root));
+		Assert.AreSame(tree, await _trees.Enter(Child, Root));
 	}
 
 	[TestMethod]
@@ -196,18 +207,18 @@ public class StateMachineTreesTest
 		{
 			for (var i = 0; i < 500; i++)
 			{
-				var tree = await _trees.Join(Root, parentSessionId: null);
+				var tree = await _trees.Enter(Root, parentSessionId: null);
 
 				// The session is in one tree at a time: the next stay begins when the previous tree ended.
 				Assert.AreEqual(expected: 1, Interlocked.Increment(ref inStay));
-				Assert.AreSame(tree, await _trees.Join(Child, Root));
+				Assert.AreSame(tree, await _trees.Enter(Child, Root));
 
 				StateMachineTree? endedTree = null;
 
-				await _trees.Leave(Child, suspended: true, Ended);
+				await _trees.LeaveSuspended(Child, Ended);
 				Assert.IsNull(endedTree);
 				Interlocked.Decrement(ref inStay);
-				await _trees.Leave(Root, i % 2 == 0, Ended);
+				await (i % 2 == 0 ? _trees.LeaveSuspended(Root, Ended) : _trees.LeaveEnded(Root, Ended));
 
 				Assert.AreSame(tree, endedTree);
 				Assert.IsTrue(tree.Ended.IsCompleted);
@@ -229,48 +240,60 @@ public class StateMachineTreesTest
 	[TestMethod]
 	public async Task HostSuspended_EveryTreeIsToldAndNoNewTreeIsTaken()
 	{
-		var rootTree = await _trees.Join(Root, parentSessionId: null);
+		var rootTree = await _trees.Enter(Root, parentSessionId: null);
 		var calls = 0;
-		rootTree.SuspendEventDispatcher.OnSuspend += () => calls++;
+		using var registration = rootTree.SuspendSignal.Register(() => calls++);
 
-		_host.Suspend(setSuspendRequestedFlag: true);
+		_host.Suspend();
 
 		Assert.AreEqual(expected: 1, calls);
-		Assert.IsTrue(rootTree.SuspendEventDispatcher.IsSuspendRequested);
+		Assert.IsTrue(rootTree.SuspendSignal.IsSuspendRequested);
 
 		// A root that starts later is refused, and its session is free: the host has nothing it does not suspend.
-		await Assert.ThrowsExactlyAsync<EventRefusedException>(() => _trees.Join(Other, parentSessionId: null).AsTask());
+		await Assert.ThrowsExactlyAsync<EventRefusedException>(() => _trees.Enter(Other, parentSessionId: null).AsTask());
 
 		Assert.IsNull(_trees.Find(Other));
 
 		// A machine that a tree in memory invokes joins it, and is suspended with it.
-		Assert.AreSame(rootTree, await _trees.Join(Child, Root));
+		Assert.AreSame(rootTree, await _trees.Enter(Child, Root));
 	}
 
 	[TestMethod]
-	public async Task MachineBuiltWhileItsTreeIsSuspended_IsToldOnceItIsBuilt()
+	public async Task HostSuspendedWhileATreeFailsToSuspend_EveryOtherTreeIsToldStill()
 	{
-		var tree = await _trees.Join(Root, parentSessionId: null);
+		var failingTree = await _trees.Enter(Root, parentSessionId: null);
+		var otherTree = await _trees.Enter(Other, parentSessionId: null);
+		using var failing = failingTree.SuspendSignal.Register(static () => throw new InvalidOperationException());
+		using var other = otherTree.SuspendSignal.Register(static () => { });
+
+		Assert.ThrowsExactly<AggregateException>(_host.Suspend);
+
+		Assert.IsTrue(failingTree.IsSuspendRequested);
+		Assert.IsTrue(otherTree.IsSuspendRequested);
+	}
+
+	[TestMethod]
+	public async Task HostSuspendedAfterATreeEnded_DoesNotTellIt()
+	{
+		var tree = await _trees.Enter(Root, parentSessionId: null);
 		var calls = 0;
+		using var registration = tree.SuspendSignal.Register(() => calls++);
 
-		// The machine reads the request, the tree is told to suspend, and only then the machine subscribes.
-		Assert.IsFalse(tree.SuspendEventDispatcher.IsSuspendRequested);
-		tree.RequestSuspend();
-		tree.SuspendEventDispatcher.OnSuspend += () => calls++;
+		await _trees.LeaveEnded(Root, NotTold);
 
-		tree.Admit(Root, Mock.Of<ISuspendReadiness>(), static () => default);
+		_host.Suspend();
 
-		Assert.AreEqual(expected: 1, calls);
+		Assert.AreEqual(expected: 0, calls);
 	}
 
 	[TestMethod]
 	public async Task MachineBuiltInTreeThatIsNotSuspended_IsNotTold()
 	{
-		var tree = await _trees.Join(Root, parentSessionId: null);
+		var tree = await _trees.Enter(Root, parentSessionId: null);
 		var calls = 0;
-		tree.SuspendEventDispatcher.OnSuspend += () => calls++;
+		using var registration = tree.SuspendSignal.Register(() => calls++);
 
-		tree.Admit(Root, Mock.Of<ISuspendReadiness>(), static () => default);
+		tree.MachineBuilt(Root);
 
 		Assert.AreEqual(expected: 0, calls);
 	}

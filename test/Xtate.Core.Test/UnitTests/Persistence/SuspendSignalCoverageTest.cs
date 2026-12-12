@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -15,37 +15,54 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using Xtate.Persistence;
 using Xtate.Persistence.Services;
 
 namespace Xtate.Core.Test.UnitTests.Persistence;
 
 [TestClass]
-public class SuspendEventDispatcherCoverageTest
+public class SuspendSignalCoverageTest
 {
 	[TestMethod]
-	public void SuspendRaisesSubscribedHandlersSupportsRemovalAndOptionallySetsFlag()
+	public void Suspend_CallsEachRegisteredActionOnce()
 	{
-		var dispatcher = new SuspendEventDispatcher();
-		ISuspendEventDispatcher contract = dispatcher;
-
+		var signal = new SuspendSignal();
 		var calls = 0;
 
-		contract.OnSuspend += Handler;
-		dispatcher.Suspend(setSuspendRequestedFlag: false);
+		using (signal.Register(() => calls++))
+		{
+			Assert.IsFalse(signal.IsSuspendRequested);
+
+			signal.Suspend();
+			signal.Suspend();
+		}
+
 		Assert.AreEqual(expected: 1, calls);
-		Assert.IsFalse(contract.IsSuspendRequested);
+		Assert.IsTrue(signal.IsSuspendRequested);
+	}
 
-		dispatcher.Suspend(setSuspendRequestedFlag: true);
-		Assert.AreEqual(expected: 2, calls);
-		Assert.IsTrue(contract.IsSuspendRequested);
+	[TestMethod]
+	public void RegisterAfterTheSignal_CallsTheActionAtOnce()
+	{
+		var signal = new SuspendSignal();
+		var calls = 0;
 
-		contract.OnSuspend -= Handler;
-		dispatcher.Suspend(setSuspendRequestedFlag: false);
-		Assert.AreEqual(expected: 2, calls);
+		signal.Suspend();
 
-		return;
+		using (signal.Register(() => calls++))
+		{
+			Assert.AreEqual(expected: 1, calls);
+		}
+	}
 
-		void Handler() => calls++;
+	[TestMethod]
+	public void DisposedRegistration_IsNotCalled()
+	{
+		var signal = new SuspendSignal();
+		var calls = 0;
+
+		signal.Register(() => calls++).Dispose();
+		signal.Suspend();
+
+		Assert.AreEqual(expected: 0, calls);
 	}
 }

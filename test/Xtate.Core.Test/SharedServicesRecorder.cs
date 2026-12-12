@@ -15,20 +15,24 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using Xtate.IoC;
 using Xtate.Persistence;
 using Xtate.StateMachine;
+using Xtate.StateMachineHost;
 
 namespace Xtate.Core.Test;
 
 /// <summary>
-///     Records what the host tells the service that several hosts share: which state machines started and ended, which
-///     trees were suspended, and what the suspended state machines handed over.
+///     Records what the host tells the directory and the scheduler that several hosts share: which state machines were
+///     claimed and ended, which trees were suspended, and what the suspended state machines handed over.
 /// </summary>
-internal sealed class SuspendedEvents : IStateMachineCentral
+internal sealed class SharedServicesRecorder : IStateMachineDirectory, ISuspendedEventScheduler
 {
 	private readonly TaskCompletionSource _asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-	private readonly List<SessionId> _cancelled = [];
+	private readonly List<SessionId> _ended = [];
+
+	private readonly List<SessionId> _eventsDropped = [];
 
 	private readonly List<(SessionId SessionId, SendId SendId)> _cancelledSends = [];
 
@@ -42,9 +46,9 @@ internal sealed class SuspendedEvents : IStateMachineCentral
 
 	private readonly TaskCompletionSource _rootsAskedReached = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-	private readonly List<(SessionId RootSessionId, SessionId SessionId, PersistedScheduledEvent Event)> _scheduled = [];
+	private readonly List<(SessionId SessionId, PersistedScheduledEvent Event)> _scheduled = [];
 
-	private readonly List<(SessionId RootSessionId, SessionId SessionId)> _started = [];
+	private readonly List<(SessionId RootSessionId, SessionId SessionId)> _claimed = [];
 
 	private readonly TaskCompletionSource _suspendedAsked = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -71,7 +75,7 @@ internal sealed class SuspendedEvents : IStateMachineCentral
 	/// <summary>While set, a state machine that is not the root of its tree is not taken note of: the call fails.</summary>
 	public bool RefusesInvoked { get; set; }
 
-	/// <summary>The sessions of the invoked state machines whose announcement failed.</summary>
+	/// <summary>The sessions of the invoked state machines whose claim failed.</summary>
 	public IReadOnlyList<SessionId> RefusedInvoked
 	{
 		get
@@ -83,14 +87,14 @@ internal sealed class SuspendedEvents : IStateMachineCentral
 		}
 	}
 
-	/// <summary>While set, a state machine that is announced is not answered at once, as a service that is far away.</summary>
+	/// <summary>While set, a claim is not answered at once, as a service that is far away.</summary>
 	public bool AnswersLater { get; set; }
 
 	/// <summary>Completes when it was told that a state machine ended, answered or not.</summary>
 	public Task EndedAsked => _endedAsked.Task;
 
-	/// <summary>Called when a state machine is announced, before the answer.</summary>
-	public Action<SessionId>? OnMachineStarted { get; set; }
+	/// <summary>Called when a state machine is claimed, before the answer.</summary>
+	public Action<SessionId>? OnClaim { get; set; }
 
 	/// <summary>While set, the events are not taken over: the hand-over fails.</summary>
 	public bool Refuses { get; set; }
@@ -102,7 +106,7 @@ internal sealed class SuspendedEvents : IStateMachineCentral
 	public Task Refused => _refused.Task;
 
 	/// <summary>
-	///     The starts (<c>started:session</c>), the suspends of trees (<c>suspended:root</c>) and the failed resumes
+	///     The claims (<c>claimed:session</c>), the suspends of trees (<c>suspended:root</c>) and the failed resumes
 	///     (<c>resume-failed:root</c>) in the order they were told.
 	/// </summary>
 	public IReadOnlyList<string> Log
@@ -116,32 +120,7 @@ internal sealed class SuspendedEvents : IStateMachineCentral
 		}
 	}
 
-#region Interface IStateMachineCentral
-
-	public async ValueTask ScheduleEvents(SessionId rootSessionId, SessionId sessionId, IReadOnlyList<PersistedScheduledEvent> scheduledEvents)
-	{
-		_asked.TrySetResult();
-
-		if (_held is { } held)
-		{
-			await held.Task;
-		}
-
-		if (Refuses)
-		{
-			_refused.TrySetResult();
-
-			throw new InvalidOperationException("The events are refused.");
-		}
-
-		lock (_scheduled)
-		{
-			foreach (var scheduledEvent in scheduledEvents)
-			{
-				_scheduled.Add((rootSessionId, sessionId, scheduledEvent));
-			}
-		}
-	}
+#region Interface IStateMachineDirectory
 
 	public async ValueTask MachineEnded(SessionId sessionId)
 	{
@@ -154,18 +133,8 @@ internal sealed class SuspendedEvents : IStateMachineCentral
 
 		lock (_scheduled)
 		{
-			_cancelled.Add(sessionId);
+			_ended.Add(sessionId);
 		}
-	}
-
-	public ValueTask CancelEvent(SessionId sessionId, SendId sendId)
-	{
-		lock (_scheduled)
-		{
-			_cancelledSends.Add((sessionId, sendId));
-		}
-
-		return default;
 	}
 
 	public async ValueTask TreeSuspended(SessionId rootSessionId, IReadOnlyList<SessionId> sessionIds, bool idle)
@@ -216,16 +185,16 @@ internal sealed class SuspendedEvents : IStateMachineCentral
 				throw new StateMachineInAnotherHostException("The state machine is in memory of another host.");
 			}
 
-			// Every state machine was announced with its root; one that ended is not known any more.
-			var known = _started.Exists(entry => entry.SessionId == sessionId) && !_cancelled.Contains(sessionId);
+			// Every state machine was claimed with its root; one that ended is not known any more.
+			var known = _claimed.Exists(entry => entry.SessionId == sessionId) && !_ended.Contains(sessionId);
 
-			return known ? _started.FindLast(entry => entry.SessionId == sessionId).RootSessionId : null;
+			return known ? _claimed.FindLast(entry => entry.SessionId == sessionId).RootSessionId : null;
 		}
 	}
 
-	public async ValueTask MachineStarted(SessionId rootSessionId, SessionId sessionId)
+	public async ValueTask Claim(SessionId rootSessionId, SessionId sessionId)
 	{
-		OnMachineStarted?.Invoke(sessionId);
+		OnClaim?.Invoke(sessionId);
 
 		if (AnswersLater)
 		{
@@ -246,12 +215,77 @@ internal sealed class SuspendedEvents : IStateMachineCentral
 				throw new StateMachineInAnotherHostException("The state machine is in memory of another host.");
 			}
 
-			_started.Add((rootSessionId, sessionId));
-			_log.Add($"started:{sessionId.Value}");
+			_claimed.Add((rootSessionId, sessionId));
+			_log.Add($"claimed:{sessionId.Value}");
 		}
 	}
 
 #endregion
+
+#region Interface ISuspendedEventScheduler
+
+	public async ValueTask TakeOver(SessionId sessionId, IReadOnlyList<PersistedScheduledEvent> scheduledEvents)
+	{
+		_asked.TrySetResult();
+
+		if (_held is { } held)
+		{
+			await held.Task;
+		}
+
+		if (Refuses)
+		{
+			_refused.TrySetResult();
+
+			throw new InvalidOperationException("The events are refused.");
+		}
+
+		lock (_scheduled)
+		{
+			foreach (var scheduledEvent in scheduledEvents)
+			{
+				_scheduled.Add((sessionId, scheduledEvent));
+			}
+		}
+	}
+
+	public ValueTask CancelEvent(SessionId sessionId, SendId sendId)
+	{
+		lock (_scheduled)
+		{
+			_cancelledSends.Add((sessionId, sendId));
+		}
+
+		return default;
+	}
+
+	ValueTask ISuspendedEventScheduler.MachineEnded(SessionId sessionId)
+	{
+		lock (_scheduled)
+		{
+			_eventsDropped.Add(sessionId);
+		}
+
+		return default;
+	}
+
+#endregion
+
+	/// <summary>Registers the recorder as the directory and the scheduler of the host.</summary>
+	public void AddTo(IServiceCollection services)
+	{
+		services.AddConstant<IStateMachineDirectory>(this);
+		services.AddConstant<ISuspendedEventScheduler>(this);
+	}
+
+	/// <summary>The times the scheduler was told that the state machine of the session ended.</summary>
+	public int EventsDroppedFor(SessionId sessionId)
+	{
+		lock (_scheduled)
+		{
+			return _eventsDropped.Count(dropped => dropped == sessionId);
+		}
+	}
 
 	/// <summary>From now on it answers that a tree is suspended only after <see cref="ReleaseSuspended" />.</summary>
 	public void HoldSuspended() => _suspendedHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -284,21 +318,21 @@ internal sealed class SuspendedEvents : IStateMachineCentral
 
 	public void Release() => _held?.SetResult();
 
-	/// <summary>The roots the state machine of the session was announced with, for every time it started.</summary>
-	public IReadOnlyList<SessionId> StartedIn(SessionId sessionId)
+	/// <summary>The roots the state machine of the session was claimed with, for every time it started.</summary>
+	public IReadOnlyList<SessionId> ClaimedIn(SessionId sessionId)
 	{
 		lock (_scheduled)
 		{
-			return [.. _started.Where(entry => entry.SessionId == sessionId).Select(entry => entry.RootSessionId)];
+			return [.. _claimed.Where(entry => entry.SessionId == sessionId).Select(entry => entry.RootSessionId)];
 		}
 	}
 
-	/// <summary>The sessions of the state machines that were announced in the tree of the root, in the order they started.</summary>
-	public IReadOnlyList<SessionId> StartedInTreeOf(SessionId rootSessionId)
+	/// <summary>The sessions of the state machines that were claimed in the tree of the root, in the order they started.</summary>
+	public IReadOnlyList<SessionId> ClaimedInTreeOf(SessionId rootSessionId)
 	{
 		lock (_scheduled)
 		{
-			return [.. _started.Where(entry => entry.RootSessionId == rootSessionId).Select(entry => entry.SessionId)];
+			return [.. _claimed.Where(entry => entry.RootSessionId == rootSessionId).Select(entry => entry.SessionId)];
 		}
 	}
 
@@ -337,20 +371,12 @@ internal sealed class SuspendedEvents : IStateMachineCentral
 		}
 	}
 
-	/// <summary>The roots the events of the session were handed over with.</summary>
-	public IReadOnlyList<SessionId> RootsOf(SessionId sessionId)
+	/// <summary>The times the directory was told that the state machine of the session ended.</summary>
+	public int MachineEndedCount(SessionId sessionId)
 	{
 		lock (_scheduled)
 		{
-			return [.. _scheduled.Where(entry => entry.SessionId == sessionId).Select(entry => entry.RootSessionId)];
-		}
-	}
-
-	public int CancelledBy(SessionId sessionId)
-	{
-		lock (_scheduled)
-		{
-			return _cancelled.Count(cancelled => cancelled == sessionId);
+			return _ended.Count(ended => ended == sessionId);
 		}
 	}
 }

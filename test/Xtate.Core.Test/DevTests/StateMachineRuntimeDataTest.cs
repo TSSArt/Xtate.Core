@@ -139,8 +139,8 @@ public class StateMachineRuntimeDataTest
 			await labels.WaitFor(label: "root-idle", count: 1);
 			await Dispatch(collection, sessionId, name: "setRoot");
 			await labels.WaitFor(label: "root-idle", count: 2);
-			var suspendEventDispatcher = await firstContainer.GetRequiredService<SuspendEventDispatcher>();
-			suspendEventDispatcher.Suspend(setSuspendRequestedFlag: true);
+			var suspendControl = await firstContainer.GetRequiredService<IHostSuspendControl>();
+			suspendControl.Suspend();
 			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
 		}
 

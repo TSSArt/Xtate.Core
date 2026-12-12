@@ -32,12 +32,13 @@ using Xtate.StateMachineHost.DependencyInjection;
 namespace Xtate.Core.Test.DevTests;
 
 /// <summary>
-///     A host that suspends its trees on demand and provides no <see cref="IStateMachineCentral" />: it is its own
-///     service (<see cref="LocalStateMachineCentral" />). What the service knows is in the storage of the host, so a
-///     host that starts again over the same storage goes on where the one before stopped.
+///     A host that suspends its trees on demand and provides no <see cref="IStateMachineDirectory" /> and no
+///     <see cref="ISuspendedEventScheduler" />: it is its own (<see cref="LocalStateMachineDirectory" />,
+///     <see cref="LocalSuspendedEventScheduler" />). What they know is in the storage of the host, so a host that starts
+///     again over the same storage goes on where the one before stopped.
 /// </summary>
 [TestClass]
-public class LocalStateMachineCentralTest
+public class HostWithoutSharedServicesTest
 {
 	private const string Machine = """
 								   <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="wait">
@@ -102,7 +103,7 @@ public class LocalStateMachineCentralTest
 	[Timeout(30000)]
 	public async Task EventForSuspendedStateMachine_ResumesIt()
 	{
-		var sessionId = SessionId.FromString(@"local-central-event");
+		var sessionId = SessionId.FromString(@"local-services-event");
 		var labels = new Labels();
 		var clock = new SchedulerClock();
 
@@ -124,7 +125,7 @@ public class LocalStateMachineCentralTest
 	[Timeout(30000)]
 	public async Task DelayedEventOfSuspendedStateMachine_IsSentWhenItsTimeHasCome()
 	{
-		var sessionId = SessionId.FromString(@"local-central-delayed");
+		var sessionId = SessionId.FromString(@"local-services-delayed");
 		var labels = new Labels();
 		var clock = new SchedulerClock();
 
@@ -135,7 +136,7 @@ public class LocalStateMachineCentralTest
 
 		Assert.AreEqual(expected: 0, labels.Count(@"late"));
 
-		// The service keeps the event: when its hour has passed, the machine is resumed and gets it.
+		// The scheduler keeps the event: when its hour has passed, the machine is resumed and gets it.
 		await clock.AdvanceUntil(labels.WaitFor(label: @"late", count: 1), TimeSpan.FromHours(1));
 
 		Assert.AreEqual(expected: 1, labels.Count(@"late"));
@@ -149,19 +150,19 @@ public class LocalStateMachineCentralTest
 	[Timeout(30000)]
 	public async Task DelayedEventOfTreeThatWasToldToSuspend_IsSentWhenItsTimeHasCome()
 	{
-		var sessionId = SessionId.FromString(@"local-central-told-to-suspend");
+		var sessionId = SessionId.FromString(@"local-services-told-to-suspend");
 		var labels = new Labels();
 		var clock = new SchedulerClock();
 
 		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, clock);
 		var scopeManager = await StartHost(container);
-		var trees = await container.GetRequiredService<StateMachineTrees>();
+		var trees = await container.GetRequiredService<IOnDemandStateMachineScopeManager>();
 
 		var stay = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 		await labels.WaitFor(label: @"entered", count: 1);
 
 		// The tree is suspended because it is asked to, not for having nothing to do: its delayed event is kept all the same.
-		await trees.Suspend(sessionId);
+		await trees.SuspendTree(sessionId);
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => stay.GetResult().AsTask());
 
 		await clock.AdvanceUntil(labels.WaitFor(label: @"late", count: 1), TimeSpan.FromHours(1));
@@ -178,7 +179,7 @@ public class LocalStateMachineCentralTest
 	public async Task HostStartedAgain_KnowsTheSuspendedStateMachineAndResumesItOnlyForAnEvent()
 	{
 		var storageProvider = new StateMachinePersistenceTest.TestStorage();
-		var sessionId = SessionId.FromString(@"local-central-restart");
+		var sessionId = SessionId.FromString(@"local-services-restart");
 		var labels = new Labels();
 		var clock = new SchedulerClock();
 
@@ -192,7 +193,7 @@ public class LocalStateMachineCentralTest
 			await StartHost(container);
 
 			// A tree that was suspended for having nothing to do is not resumed with the host.
-			Assert.IsNull((await container.GetRequiredService<StateMachineTrees>()).Find(sessionId));
+			Assert.IsNull((await container.GetRequiredService<StateMachineTreeCollection>()).Find(sessionId));
 
 			await Send(container, sessionId, name: @"ping");
 			await labels.WaitFor(label: @"ping", count: 1);
@@ -209,7 +210,7 @@ public class LocalStateMachineCentralTest
 	public async Task HostStartedAgain_SendsTheDelayedEventItKept()
 	{
 		var storageProvider = new StateMachinePersistenceTest.TestStorage();
-		var sessionId = SessionId.FromString(@"local-central-restart-delayed");
+		var sessionId = SessionId.FromString(@"local-services-restart-delayed");
 		var labels = new Labels();
 		var clock = new SchedulerClock();
 
@@ -226,7 +227,7 @@ public class LocalStateMachineCentralTest
 			await StartHost(container);
 			await labels.WaitFor(label: @"late", count: 1);
 
-			// The machine the service resumed is the machine of the host: an event from outside reaches it.
+			// The machine the directory resumed is the machine of the host: an event from outside reaches it.
 			await Send(container, sessionId, name: @"ping");
 			await labels.WaitFor(label: @"ping", count: 1);
 
@@ -243,7 +244,7 @@ public class LocalStateMachineCentralTest
 	public async Task TreeSuspendedWithTheHostWhileItHadWork_IsResumedWhenTheHostStartsAgain()
 	{
 		var storageProvider = new StateMachinePersistenceTest.TestStorage();
-		var sessionId = SessionId.FromString(@"local-central-not-idle");
+		var sessionId = SessionId.FromString(@"local-services-not-idle");
 		var labels = new Labels();
 		var clock = new SchedulerClock();
 
@@ -275,7 +276,7 @@ public class LocalStateMachineCentralTest
 			await StartHost(container);
 			await labels.WaitFor(label: @"ping", count: 1);
 
-			// The machine the service resumed is the machine of the host: an event from outside reaches it.
+			// The machine the directory resumed is the machine of the host: an event from outside reaches it.
 			await Send(container, sessionId, name: @"busy");
 			await labels.WaitFor(label: @"busy", count: 2);
 
@@ -294,7 +295,7 @@ public class LocalStateMachineCentralTest
 	public async Task KeptEventThatItsStateMachineCancels_IsNotSent(bool hostStartedAgain)
 	{
 		var storageProvider = new StateMachinePersistenceTest.TestStorage();
-		var sessionId = SessionId.FromString(@"local-central-cancel-" + hostStartedAgain);
+		var sessionId = SessionId.FromString(@"local-services-cancel-" + hostStartedAgain);
 		var labels = new Labels();
 		var clock = new SchedulerClock();
 
@@ -304,7 +305,7 @@ public class LocalStateMachineCentralTest
 		{
 			await StartAndLetSuspend(container, await StartHost(container), clock, sessionId, WithTwoDelayedEvents);
 
-			// The machine is resumed and cancels the event the service keeps for it.
+			// The machine is resumed and cancels the event the scheduler keeps for it.
 			await Send(container, sessionId, name: @"stop");
 			await labels.WaitFor(label: @"stopped", count: 1);
 			await LetSuspend(container, clock, sessionId);
@@ -316,7 +317,7 @@ public class LocalStateMachineCentralTest
 				await StartHost(container);
 			}
 
-			// The service waits for the time of one event only: the one that was not cancelled, an hour after the other.
+			// The scheduler waits for the time of one event only: the one that was not cancelled, an hour after the other.
 			Assert.AreEqual(expected: 1, clock.PendingTimers);
 
 			await clock.AdvanceUntil(labels.WaitFor(label: @"later", count: 1), TimeSpan.FromHours(2));
@@ -336,7 +337,7 @@ public class LocalStateMachineCentralTest
 	[Timeout(30000)]
 	public async Task DelayedEventOfInvokedStateMachine_IsSentWhenItsTimeHasCome()
 	{
-		var sessionId = SessionId.FromString(@"local-central-invoked");
+		var sessionId = SessionId.FromString(@"local-services-invoked");
 		var labels = new Labels();
 		var clock = new SchedulerClock();
 
@@ -344,7 +345,7 @@ public class LocalStateMachineCentralTest
 
 		await StartAndLetSuspend(container, await StartHost(container), clock, sessionId, ParentWithChild);
 
-		// The service resumes the tree of the root and gives the event to the invoked machine that sent it.
+		// The scheduler resumes the tree of the root and gives the event to the invoked machine that sent it.
 		await clock.AdvanceUntil(labels.WaitFor(label: @"late", count: 1), TimeSpan.FromHours(1));
 
 		Assert.AreEqual(expected: 1, labels.Count(@"late"));
@@ -361,7 +362,7 @@ public class LocalStateMachineCentralTest
 	public async Task KeptEventOfInvokedStateMachineThatEnded_IsDropped(bool hostStartedAgain)
 	{
 		var storageProvider = new StateMachinePersistenceTest.TestStorage();
-		var sessionId = SessionId.FromString(@"local-central-invoked-ended-" + hostStartedAgain);
+		var sessionId = SessionId.FromString(@"local-services-invoked-ended-" + hostStartedAgain);
 		var labels = new Labels();
 		var clock = new SchedulerClock();
 
@@ -383,7 +384,7 @@ public class LocalStateMachineCentralTest
 				await StartHost(container);
 			}
 
-			// The service waits for the time of one event only: the event of the root.
+			// The scheduler waits for the time of one event only: the event of the root.
 			Assert.AreEqual(expected: 1, clock.PendingTimers);
 
 			await clock.AdvanceUntil(labels.WaitFor(label: @"later", count: 1), TimeSpan.FromHours(2));
@@ -401,9 +402,100 @@ public class LocalStateMachineCentralTest
 	[TestMethod]
 	[DoNotParallelize]
 	[Timeout(30000)]
+	public async Task KeptEventOfInvokedStateMachineThatEndedWhileItsEventsCouldNotBeDropped_IsDroppedWhenDue()
+	{
+		var storageProvider = new FailingStorage(new StateMachinePersistenceTest.TestStorage());
+		var sessionId = SessionId.FromString(@"local-services-invoked-ended-drop-fails");
+		var labels = new Labels();
+		var clock = new SchedulerClock();
+
+		await using var container = CreateContainer(storageProvider, labels, clock);
+
+		await StartAndLetSuspend(container, await StartHost(container), clock, sessionId, ParentWithChild);
+
+		// The invoked machine ends, and the scheduler cannot write down that its delayed event is dropped.
+		var dropFailed = storageProvider.FailNextCheckPointOfSuspendedEvents();
+		await Send(container, sessionId, name: @"end");
+		await labels.WaitFor(label: @"childDone", count: 1);
+		await dropFailed;
+		await LetSuspend(container, clock, sessionId);
+
+		await clock.AdvanceUntil(labels.WaitFor(label: @"later", count: 1), TimeSpan.FromHours(2));
+		await LetSuspend(container, clock, sessionId);
+
+		// The event of the machine that ended is not sent, and nothing waits to send it again.
+		Assert.AreEqual(expected: 0, labels.Count(@"late"));
+		Assert.AreEqual(expected: 0, clock.PendingTimers);
+
+		await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task StorageOfDirectoryFailsWhenStateMachineEnded_DirectoryTriesAgainUntilItKnows()
+	{
+		var rootSessionId = SessionId.FromString(@"local-services-directory-storage-fails");
+		var storageProvider = new FailingStorage(new StateMachinePersistenceTest.TestStorage());
+		var clock = new SchedulerClock();
+
+		await using (var container = CreateContainer(storageProvider, new Labels(), clock))
+		{
+			var directory = await container.GetRequiredService<IStateMachineDirectory>();
+			await directory.Claim(rootSessionId, rootSessionId);
+
+			var writeFailed = storageProvider.FailNextCheckPointOfDirectory();
+			var ended = directory.MachineEnded(rootSessionId).AsTask();
+			await writeFailed;
+
+			// The machine ended: the call does not fail for a storage that fails once, it writes it down again.
+			await clock.AdvanceUntil(ended, TimeSpan.FromSeconds(1));
+
+			Assert.IsNull(await directory.FindRoot(rootSessionId));
+		}
+
+		await using (var container = CreateContainer(storageProvider, new Labels(), clock))
+		{
+			var directory = await container.GetRequiredService<IStateMachineDirectory>();
+
+			Assert.IsNull(await directory.FindRoot(rootSessionId));
+		}
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task TreeTheDirectoryKnowsWhoseStorageIsGone_IsForgottenWhenAnEventWouldResumeIt()
+	{
+		var rootSessionId = SessionId.FromString(@"local-services-storage-gone");
+		var childSessionId = SessionId.FromString(@"local-services-storage-gone-child");
+		var storageProvider = new FailingStorage(new StateMachinePersistenceTest.TestStorage());
+
+		await using var container = CreateContainer(storageProvider, new Labels(), new SchedulerClock());
+		await StartHost(container);
+
+		// The host stopped after the storage of the tree was removed and before the directory knew that the tree ended.
+		var directory = await container.GetRequiredService<IStateMachineDirectory>();
+		await directory.Claim(rootSessionId, rootSessionId);
+		await directory.Claim(rootSessionId, childSessionId);
+		await directory.TreeSuspended(rootSessionId, [rootSessionId, childSessionId], idle: true);
+
+		var collection = await container.GetRequiredService<IStateMachineCollection>();
+
+		await Assert.ThrowsExactlyAsync<PersistenceException>(
+			() => collection.Dispatch(childSessionId, new IncomingEvent(new EventEntity("event")) { Type = EventType.External }, CancellationToken.None).AsTask());
+
+		// Nothing is kept of the tree: no event resumes it again.
+		Assert.IsNull(await directory.FindRoot(childSessionId));
+		Assert.IsNull(await directory.FindRoot(rootSessionId));
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
 	public async Task StorageOfStateMachineFailsWhenItsKeptEventIsDue_HostStartedNextSendsTheEvent()
 	{
-		var sessionId = SessionId.FromString(@"local-central-machine-storage-fails");
+		var sessionId = SessionId.FromString(@"local-services-machine-storage-fails");
 		var storageProvider = new FailingStorage(new StateMachinePersistenceTest.TestStorage());
 		var labels = new Labels();
 		var clock = new SchedulerClock();
@@ -435,9 +527,9 @@ public class LocalStateMachineCentralTest
 	[TestMethod]
 	[DoNotParallelize]
 	[Timeout(30000)]
-	public async Task StorageOfHostFailsWhenTwoEventsAreHandedOver_EachEventIsSentOnce()
+	public async Task StorageOfSuspendedEventsFailsWhenTwoEventsAreHandedOver_EachEventIsSentOnce()
 	{
-		var sessionId = SessionId.FromString(@"local-central-host-storage-fails");
+		var sessionId = SessionId.FromString(@"local-services-host-storage-fails");
 		var storageProvider = new FailingStorage(new StateMachinePersistenceTest.TestStorage());
 		var labels = new Labels();
 		var clock = new SchedulerClock();
@@ -449,8 +541,8 @@ public class LocalStateMachineCentralTest
 			await scopeManager.Start(new ScxmlStringStateMachine(WithTwoDelayedEvents) { SessionId = sessionId }, SecurityContext.Standard);
 			await labels.WaitFor(label: @"entered", count: 1);
 
-			// The service cannot write down the events of the idle machine: none of them is kept twice afterwards.
-			await clock.AdvanceUntil(storageProvider.FailNextCheckPointOfHost(), IdleTimeout);
+			// The scheduler cannot write down the events of the idle machine: none of them is kept twice afterwards.
+			await clock.AdvanceUntil(storageProvider.FailNextCheckPointOfSuspendedEvents(), IdleTimeout);
 			await clock.AdvanceUntil(labels.WaitFor(label: @"later", count: 1), TimeSpan.FromHours(2));
 
 			Assert.AreEqual(expected: 1, labels.Count(@"late"));
@@ -474,14 +566,14 @@ public class LocalStateMachineCentralTest
 	/// <summary>Lets the idle time of a tree in memory pass: it is suspended.</summary>
 	private static async Task LetSuspend(Container container, SchedulerClock clock, SessionId sessionId)
 	{
-		var tree = (await container.GetRequiredService<StateMachineTrees>()).Find(sessionId);
+		var tree = (await container.GetRequiredService<StateMachineTreeCollection>()).Find(sessionId);
 
 		Assert.IsNotNull(tree);
 
 		await clock.AdvanceUntil(tree.Ended, IdleTimeout);
 	}
 
-	/// <summary>Starts the machine and lets its idle time pass: it is suspended, and its delayed event is with the service.</summary>
+	/// <summary>Starts the machine and lets its idle time pass: it is suspended, and its delayed event is with the scheduler.</summary>
 	private static async Task StartAndLetSuspend(Container container,
 												 IStateMachineScopeManager scopeManager,
 												 SchedulerClock clock,
@@ -489,7 +581,7 @@ public class LocalStateMachineCentralTest
 												 string scxml = Machine)
 	{
 		var stay = await scopeManager.Start(new ScxmlStringStateMachine(scxml) { SessionId = sessionId }, SecurityContext.Standard);
-		var tree = (await container.GetRequiredService<StateMachineTrees>()).Find(sessionId);
+		var tree = (await container.GetRequiredService<StateMachineTreeCollection>()).Find(sessionId);
 
 		Assert.IsNotNull(tree);
 
@@ -529,7 +621,9 @@ public class LocalStateMachineCentralTest
 	/// <summary>A storage that fails once where a test asks it to, like a transient I/O error.</summary>
 	private sealed class FailingStorage(IStorageProvider inner) : IStorageProvider
 	{
-		private TaskCompletionSource? _checkPointOfHostFails;
+		private TaskCompletionSource? _checkPointOfDirectoryFails;
+
+		private TaskCompletionSource? _checkPointOfSuspendedEventsFails;
 
 		private TaskCompletionSource? _openFails;
 
@@ -546,14 +640,19 @@ public class LocalStateMachineCentralTest
 			return openFails.Task;
 		}
 
-		/// <summary>The next check point of the storage of the host is not written. The task completes when that happened.</summary>
-		public Task FailNextCheckPointOfHost()
+		/// <summary>The next check point of the storage of the suspended events is not written. The task completes when that happened.</summary>
+		public Task FailNextCheckPointOfSuspendedEvents() => FailNextCheckPoint(ref _checkPointOfSuspendedEventsFails);
+
+		/// <summary>The next check point of the storage of the directory is not written. The task completes when that happened.</summary>
+		public Task FailNextCheckPointOfDirectory() => FailNextCheckPoint(ref _checkPointOfDirectoryFails);
+
+		private static Task FailNextCheckPoint(ref TaskCompletionSource? checkPointFails)
 		{
-			var checkPointFails = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var fails = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-			Volatile.Write(ref _checkPointOfHostFails, checkPointFails);
+			Volatile.Write(ref checkPointFails, fails);
 
-			return checkPointFails.Task;
+			return fails.Task;
 		}
 
 	#region Interface IStorageProvider
@@ -569,7 +668,12 @@ public class LocalStateMachineCentralTest
 
 			var storage = await inner.GetTransactionalStorage(partition, key);
 
-			return partition == @"host" && key == @"ctl" ? new HostStorage(this, storage) : storage;
+			return (partition, key) switch
+				   {
+					   (@"host", @"sev") => new HostStorage(() => Interlocked.Exchange(ref _checkPointOfSuspendedEventsFails, value: null), storage),
+					   (@"host", @"dir") => new HostStorage(() => Interlocked.Exchange(ref _checkPointOfDirectoryFails, value: null), storage),
+					   _                 => storage
+				   };
 		}
 
 		public ValueTask RemoveTransactionalStorage(string? partition, string key) => inner.RemoveTransactionalStorage(partition, key);
@@ -578,7 +682,8 @@ public class LocalStateMachineCentralTest
 
 	#endregion
 
-		private sealed class HostStorage(FailingStorage owner, ITransactionalStorage inner) : ITransactionalStorage
+		/// <summary>A storage of the host whose check point fails when <paramref name="takeFailure" /> gives a failure.</summary>
+		private sealed class HostStorage(Func<TaskCompletionSource?> takeFailure, ITransactionalStorage inner) : ITransactionalStorage
 		{
 		#region Interface IAsyncDisposable
 
@@ -608,7 +713,7 @@ public class LocalStateMachineCentralTest
 
 			public ValueTask CheckPoint(int level)
 			{
-				if (Interlocked.Exchange(ref owner._checkPointOfHostFails, value: null) is { } checkPointFails)
+				if (takeFailure() is { } checkPointFails)
 				{
 					checkPointFails.SetResult();
 

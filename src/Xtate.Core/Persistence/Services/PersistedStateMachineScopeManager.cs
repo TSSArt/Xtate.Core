@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -19,6 +19,7 @@ using Xtate.Class;
 using Xtate.DataTypes;
 using Xtate.IoC;
 using Xtate.Persistence.Extensions;
+using Xtate.Persistence.Internal;
 using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
@@ -27,47 +28,32 @@ using Xtate.TaskMonitor;
 
 namespace Xtate.Persistence.Services;
 
+/// <summary>
+///     Keeps every root state machine the host started until it ended, and resumes them all when the host starts. A root
+///     keeps the permissions it was started with (<see cref="KeptPermissions" />) and is resumed with the same.
+/// </summary>
 [InstantiatedByIoC]
-public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyncInitialization, IPersistedStateMachineScopeManager
+public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManagerBase, IAsyncInitialization
 {
-	private const int Operation = 0;
-
-	private const int Add = 1;
-
-	private const int Remove = 2;
-
 	private const int SessionIdKey = 3;
-
-	/// <summary>
-	///     The permissions (<see cref="SecurityPermissions" />) the state machine was started with: it is resumed with
-	///     the same.
-	/// </summary>
-	private const int PermissionsKey = 4;
 
 	private readonly AsyncInit<PersistedStateMachineScopeManager> _asyncInit = new(m => m.Init());
 
-	private readonly Bucket _bucket;
-
 	private readonly SemaphoreSlim _lock = new(initialCount: 1, maxCount: 1);
 
-	private int _record;
+	/// <summary>Made with <see cref="Storage" />, which is always set.</summary>
+	private readonly RecordLog _log = null!;
 
 	public required ITransactionalStorage Storage
 	{
-		private get;
-		[SetByIoC]
-		init
-		{
-			_bucket = new Bucket(value);
-			field = value;
-		}
+		[SetByIoC] init => _log = new RecordLog(value);
 	}
 
 	public required ITaskMonitor PersistedTaskMonitor { private get; [SetByIoC] init; }
 
-	public required SuspendEventDispatcher SuspendEventDispatcher { private get; [SetByIoC] init; }
-
 	public required StorageManager StorageManager { private get; [SetByIoC] init; }
+
+	public required KeptPermissions KeptPermissions { private get; [SetByIoC] init; }
 
 #region Interface IAsyncInitialization
 
@@ -75,29 +61,19 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 
 #endregion
 
-#region Interface IPersistedStateMachineScopeManager
-
-	public async ValueTask SuspendAll()
+	private async Task Resume(SessionId sessionId)
 	{
-		SuspendEventDispatcher.Suspend(true);
-
-		var waitAll = WaitAll().AsTask();
-
-		try
+		// It runs with the permissions it keeps. One that keeps none ended after its storage was removed, before it was
+		// unregistered: it is not resumed.
+		if (await KeptPermissions.Restore(sessionId).ConfigureAwait(false) is not { } securityContext)
 		{
-			await waitAll.ConfigureAwait(false);
-		}
-		catch when (waitAll.Exception is { } ex)
-		{
-			ex.Handle(e => e is StateMachineSuspendedException);
-		}
-	}
+			await Unregister(sessionId).ConfigureAwait(false);
 
-#endregion
+			return;
+		}
 
-	private async Task Resume(ResumedStateMachine stateMachine, SecurityContext securityContext)
-	{
-		var stateMachineResult = await Run(stateMachine, securityContext).ConfigureAwait(false);
+		// The permissions are read above: base.Run takes them as they are.
+		var stateMachineResult = await base.Run(new ResumedStateMachine(sessionId), securityContext).ConfigureAwait(false);
 
 		IgnoreSuspension(stateMachineResult.GetResult()).Forget(PersistedTaskMonitor);
 	}
@@ -118,27 +94,56 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 		}
 	}
 
-	private bool IsAutoResumeOnInit(StateMachineClass stateMachineClass) => stateMachineClass is not IInvokedStateMachine;
+	/// <summary>
+	///     A resumed root runs with the permissions it keeps, not with those of whoever starts it again; one that keeps none
+	///     is not started, and is unregistered as in <see cref="Resume" />.
+	/// </summary>
+	/// <exception cref="PersistenceException">The root keeps nothing: it ended, or never was.</exception>
+	protected override async ValueTask<StateMachineResult> Run(StateMachineClass stateMachineClass, SecurityContext securityContext)
+	{
+		if (IsRoot(stateMachineClass) && IsResumed(stateMachineClass))
+		{
+			if (await KeptPermissions.Restore(stateMachineClass.SessionId).ConfigureAwait(false) is not { } keptSecurityContext)
+			{
+				await Unregister(stateMachineClass.SessionId).ConfigureAwait(false);
+
+				throw new PersistenceException(Resources.Exception_StateMachineIsNotKept);
+			}
+
+			securityContext = keptSecurityContext;
+		}
+
+		return await base.Run(stateMachineClass, securityContext).ConfigureAwait(false);
+	}
 
 	protected override async ValueTask<IStateMachineController> Start(IServiceProvider serviceProvider, StateMachineClass stateMachineClass)
 	{
-		if (IsAutoResumeOnInit(stateMachineClass) && stateMachineClass is not ResumedStateMachine)
+		if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass))
 		{
 			var securityContext = await serviceProvider.GetRequiredService<SecurityContext>().ConfigureAwait(false);
 
-			await Register(stateMachineClass.SessionId, securityContext.Permissions).ConfigureAwait(false);
+			await KeptPermissions.Keep(stateMachineClass.SessionId, securityContext).ConfigureAwait(false);
+
+			await Register(stateMachineClass.SessionId).ConfigureAwait(false);
 		}
 
 		return await base.Start(serviceProvider, stateMachineClass).ConfigureAwait(false);
 	}
 
-	protected override async ValueTask Cleanup(StateMachineClass stateMachineClass, Exception? exception)
+	/// <summary>
+	///     A resumed state machine that could not be started is still suspended: it keeps its registration and its
+	///     storage, and the next resume tries again. An invoked machine is resumed only by the invoke of its parent, which
+	///     fails with it: nothing of it is kept.
+	/// </summary>
+	protected override async ValueTask Cleanup(StateMachineClass stateMachineClass, Exception? exception, bool isStarted)
 	{
-		await base.Cleanup(stateMachineClass, exception).ConfigureAwait(false);
+		await base.Cleanup(stateMachineClass, exception, isStarted).ConfigureAwait(false);
 
-		if (exception is not StateMachineSuspendedException)
+		var resumeFailed = !isStarted && IsRoot(stateMachineClass) && IsResumed(stateMachineClass);
+
+		if (!resumeFailed && exception is not StateMachineSuspendedException)
 		{
-			if (IsAutoResumeOnInit(stateMachineClass))
+			if (IsRoot(stateMachineClass))
 			{
 				await Unregister(stateMachineClass.SessionId).ConfigureAwait(false);
 			}
@@ -149,86 +154,52 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 
 	private async ValueTask Init()
 	{
-		var entries = new Dictionary<SessionId, SecurityPermissions>();
-
-		var shrink = false;
-
-		while (true)
+		var sessionIds = new HashSet<SessionId>();
+		foreach (var (_, type, record) in _log.Read())
 		{
-			var recordBucket = _bucket.Nested(_record);
+			var sessionId = record.GetSessionId(SessionIdKey) ?? throw new PersistenceException(Resources.Exception_IncorrectDataFormat);
 
-			if (!recordBucket.TryGet(Operation, out int operation))
+			switch ((RecordType)type)
 			{
-				break;
+				case RecordType.Registered:
+					sessionIds.Add(sessionId);
+
+					break;
+
+				case RecordType.Unregistered:
+					sessionIds.Remove(sessionId);
+
+					break;
+
+				default:
+					throw new PersistenceException(Resources.Exception_IncorrectDataFormat);
 			}
-
-			var sessionId = _bucket.Nested(_record).GetSessionId(SessionIdKey);
-
-			Infra.NotNull(sessionId);
-
-			if (operation is Add)
-			{
-				// A record without permissions is not expected; its state machine gets none rather than more than it had.
-				entries.Add(sessionId, recordBucket.TryGet(PermissionsKey, out int permissions) ? (SecurityPermissions)permissions : SecurityPermissions.None);
-			}
-
-			if (operation is Remove)
-			{
-				shrink = true;
-
-				entries.Remove(sessionId);
-			}
-
-			_record++;
 		}
 
-		if (shrink)
-		{
-			_bucket.RemoveSubtree(Bucket.RootKey);
+		await _log.Compact(sessionIds.Count, () =>
+											 {
+												 foreach (var sessionId in sessionIds)
+												 {
+													 _log.Append((int)RecordType.Registered).AddId(SessionIdKey, sessionId);
+												 }
+											 }).ConfigureAwait(false);
 
-			_record = 0;
-
-			foreach (var entry in entries)
-			{
-				AddRecord(entry.Key, entry.Value);
-			}
-
-			await Storage.CheckPoint(0).ConfigureAwait(false);
-
-			await Storage.Shrink().ConfigureAwait(false);
-		}
-
-		if (entries.Count > 0)
-		{
-			var index = 0;
-			var resumeTasks = new Task[entries.Count];
-
-			foreach (var entry in entries)
-			{
-				resumeTasks[index++] = Resume(new ResumedStateMachine(entry.Key), SecurityContext.Create(entry.Value));
-			}
-
-			await Task.WhenAll(resumeTasks).ConfigureAwait(false);
-		}
+		await Task.WhenAll(sessionIds.Select(Resume)).ConfigureAwait(false);
 	}
 
-	private void AddRecord(SessionId sessionId, SecurityPermissions permissions)
-	{
-		var bucket = _bucket.Nested(_record++);
-		bucket.Add(Operation, Add);
-		bucket.AddId(SessionIdKey, sessionId);
-		bucket.Add(PermissionsKey, (int)permissions);
-	}
+	private ValueTask Register(SessionId sessionId) => Write(RecordType.Registered, sessionId);
 
-	private async ValueTask Register(SessionId sessionId, SecurityPermissions permissions)
+	private ValueTask Unregister(SessionId sessionId) => Write(RecordType.Unregistered, sessionId);
+
+	private async ValueTask Write(RecordType type, SessionId sessionId)
 	{
 		await _lock.WaitAsync().ConfigureAwait(false);
 
 		try
 		{
-			AddRecord(sessionId, permissions);
+			_log.Append((int)type).AddId(SessionIdKey, sessionId);
 
-			await Storage.CheckPoint(0).ConfigureAwait(false);
+			await _log.Commit().ConfigureAwait(false);
 		}
 		finally
 		{
@@ -236,21 +207,10 @@ public class PersistedStateMachineScopeManager : StateMachineScopeManager, IAsyn
 		}
 	}
 
-	private async ValueTask Unregister(SessionId sessionId)
+	private enum RecordType
 	{
-		await _lock.WaitAsync().ConfigureAwait(false);
+		Registered = 1,
 
-		try
-		{
-			var bucket = _bucket.Nested(_record++);
-			bucket.Add(Operation, Remove);
-			bucket.AddId(SessionIdKey, sessionId);
-
-			await Storage.CheckPoint(0).ConfigureAwait(false);
-		}
-		finally
-		{
-			_lock.Release();
-		}
+		Unregistered = 2
 	}
 }

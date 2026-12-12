@@ -19,6 +19,7 @@ using System.Threading;
 using Xtate.Persistence;
 using Xtate.Persistence.Services;
 using Xtate.StateMachine;
+using Xtate.StateMachineHost;
 
 namespace Xtate.Core.Test.UnitTests.Persistence;
 
@@ -34,7 +35,7 @@ public class StateMachineTreeIdleTest
 
 	private readonly SchedulerClock _clock = new();
 
-	private StateMachineTrees _trees = null!;
+	private StateMachineTreeCollection _trees = null!;
 
 	[TestMethod]
 	public async Task MachineHasNothingToDo_TreeIsSuspendedWhenItsIdleTimeIsUp()
@@ -64,7 +65,7 @@ public class StateMachineTreeIdleTest
 
 		Assert.IsFalse(tree.IsSuspendRequested);
 
-		tree.Changed();
+		tree.NoteActivity();
 		_clock.Advance(TimeSpan.Zero);
 
 		Assert.IsTrue(tree.IsSuspendRequested);
@@ -73,15 +74,15 @@ public class StateMachineTreeIdleTest
 	[TestMethod]
 	public async Task MachineThatIsNotBuiltYet_KeepsTheTree()
 	{
-		var tree = await Trees(TimeSpan.Zero).Join(Root);
+		var tree = await Trees(TimeSpan.Zero).Enter(Root);
 
-		tree.Changed();
+		tree.NoteActivity();
 		_clock.Advance(TimeSpan.Zero);
 
 		Assert.IsFalse(tree.CanSuspend(Root));
 		Assert.IsFalse(tree.IsSuspendRequested);
 
-		tree.Admit(Root, new Readiness(ready: true), static () => default);
+		Admit(tree, Root, new Readiness(ready: true), static () => default);
 		_clock.Advance(TimeSpan.Zero);
 
 		Assert.IsTrue(tree.IsSuspendRequested);
@@ -134,7 +135,7 @@ public class StateMachineTreeIdleTest
 
 		Assert.IsTrue(tree.CanSuspend(Child));
 
-		await _trees.Leave(Child, suspended: false, static _ => default);
+		await _trees.LeaveEnded(Child, static _ => default);
 
 		Assert.IsFalse(tree.CanSuspend(Child));
 	}
@@ -155,7 +156,7 @@ public class StateMachineTreeIdleTest
 		var tree = await Join(TimeSpan.FromMinutes(5), Root, new Readiness(ready: true));
 
 		_clock.Advance(TimeSpan.FromMinutes(4));
-		tree.Changed();
+		tree.NoteActivity();
 		_clock.Advance(TimeSpan.FromMinutes(4));
 
 		Assert.IsFalse(tree.IsSuspendRequested);
@@ -169,11 +170,11 @@ public class StateMachineTreeIdleTest
 	public async Task StageOne_DelayedEventsOfEveryMachineAreGivenAway()
 	{
 		List<SessionId> handedOver = [];
-		var tree = await Trees(TimeSpan.Zero).Join(Root);
-		await _trees.Join(Child, Root);
+		var tree = await Trees(TimeSpan.Zero).Enter(Root);
+		await _trees.Enter(Child, Root);
 
-		tree.Admit(Root, new Readiness(ready: true), () => HandOver(Root));
-		tree.Admit(Child, new Readiness(ready: true), () => HandOver(Child));
+		Admit(tree, Root, new Readiness(ready: true), () => HandOver(Root));
+		Admit(tree, Child, new Readiness(ready: true), () => HandOver(Child));
 		_clock.Advance(TimeSpan.Zero);
 
 		CollectionAssert.AreEquivalent(new[] { Root, Child }, handedOver);
@@ -195,22 +196,22 @@ public class StateMachineTreeIdleTest
 		var handOver = new TaskCompletionSource();
 		var tree = await Join(TimeSpan.Zero, Root, new Readiness(ready: true), handOver: () => new ValueTask(handOver.Task));
 
-		Assert.IsTrue(tree.EventArrives(fromStateMachine: false));
-		tree.EventArrived();
+		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+		tree.EventQueued();
 
 		// Stage one lasts until the delayed events are given away.
 		_clock.Advance(TimeSpan.Zero);
 
-		Assert.IsFalse(tree.EventArrives(fromStateMachine: false));
-		Assert.IsTrue(tree.EventArrives(fromStateMachine: true));
-		tree.EventArrived();
+		Assert.IsFalse(tree.TryAdmitEvent(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: true));
+		tree.EventQueued();
 
 		handOver.SetResult();
 
 		// Something happened in the tree since stage one began: it is not suspended, and every event is let in again.
 		Assert.IsFalse(tree.IsSuspendRequested);
-		Assert.IsTrue(tree.EventArrives(fromStateMachine: false));
-		tree.EventArrived();
+		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+		tree.EventQueued();
 	}
 
 	[TestMethod]
@@ -220,7 +221,7 @@ public class StateMachineTreeIdleTest
 		var tree = await Join(TimeSpan.Zero, Root, new Readiness(ready: true), handOver: () => new ValueTask(handOver.Task));
 
 		_clock.Advance(TimeSpan.Zero);
-		tree.Changed();
+		tree.NoteActivity();
 		handOver.SetResult();
 
 		Assert.IsFalse(tree.IsSuspendRequested);
@@ -242,7 +243,7 @@ public class StateMachineTreeIdleTest
 		handOver.SetResult();
 
 		Assert.IsFalse(tree.IsSuspendRequested);
-		Assert.IsTrue(tree.EventArrives(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
 	}
 
 	[TestMethod]
@@ -250,12 +251,12 @@ public class StateMachineTreeIdleTest
 	{
 		var tree = await Join(TimeSpan.Zero, Root, new Readiness(ready: true));
 
-		Assert.IsTrue(tree.EventArrives(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
 		_clock.Advance(TimeSpan.Zero);
 
 		Assert.IsFalse(tree.IsSuspendRequested);
 
-		tree.EventArrived();
+		tree.EventQueued();
 		_clock.Advance(TimeSpan.Zero);
 
 		Assert.IsTrue(tree.IsSuspendRequested);
@@ -269,8 +270,8 @@ public class StateMachineTreeIdleTest
 		_clock.Advance(TimeSpan.Zero);
 
 		Assert.IsTrue(tree.IsSuspendRequested);
-		Assert.IsFalse(tree.EventArrives(fromStateMachine: false));
-		Assert.IsFalse(tree.EventArrives(fromStateMachine: true));
+		Assert.IsFalse(tree.TryAdmitEvent(fromStateMachine: false));
+		Assert.IsFalse(tree.TryAdmitEvent(fromStateMachine: true));
 	}
 
 	[TestMethod]
@@ -282,8 +283,8 @@ public class StateMachineTreeIdleTest
 		_clock.Advance(TimeSpan.Zero);
 
 		Assert.IsFalse(tree.IsSuspendRequested);
-		Assert.IsTrue(tree.EventArrives(fromStateMachine: false));
-		tree.EventArrived();
+		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+		tree.EventQueued();
 
 		refuses = false;
 		_clock.Advance(TimeSpan.Zero);
@@ -308,7 +309,7 @@ public class StateMachineTreeIdleTest
 
 		// Every event is still let in: the machines are suspended ready or not, as before.
 		Assert.AreEqual(expected: 0, handedOver);
-		Assert.IsTrue(tree.EventArrives(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
 	}
 
 	[TestMethod]
@@ -318,11 +319,11 @@ public class StateMachineTreeIdleTest
 		var tree = await Join(TimeSpan.Zero, Root, new Readiness(ready: true), handOver: () => new ValueTask(handOver.Task));
 
 		_clock.Advance(TimeSpan.Zero);
-		await _trees.Join(Child, Root);
+		await _trees.Enter(Child, Root);
 		handOver.SetResult();
 
 		Assert.IsFalse(tree.IsSuspendRequested);
-		Assert.IsTrue(tree.EventArrives(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
 	}
 
 	[TestMethod]
@@ -330,14 +331,14 @@ public class StateMachineTreeIdleTest
 	{
 		var handOver = new TaskCompletionSource();
 		var tree = await Join(TimeSpan.Zero, Root, new Readiness(ready: true), handOver: () => new ValueTask(handOver.Task));
-		await _trees.Join(Child, Root);
+		await _trees.Enter(Child, Root);
 
 		_clock.Advance(TimeSpan.Zero);
-		tree.Admit(Child, new Readiness(ready: true), static () => default);
+		Admit(tree, Child, new Readiness(ready: true), static () => default);
 		handOver.SetResult();
 
 		Assert.IsFalse(tree.IsSuspendRequested);
-		Assert.IsTrue(tree.EventArrives(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
 	}
 
 	[TestMethod]
@@ -347,11 +348,11 @@ public class StateMachineTreeIdleTest
 
 		Assert.AreEqual(expected: 1, _clock.PendingTimers);
 
-		await _trees.Leave(Root, suspended: true, static _ => default);
+		await _trees.LeaveSuspended(Root, static _ => default);
 
 		Assert.AreEqual(expected: 0, _clock.PendingTimers);
 
-		tree.Changed();
+		tree.NoteActivity();
 
 		Assert.AreEqual(expected: 0, _clock.PendingTimers);
 	}
@@ -363,9 +364,9 @@ public class StateMachineTreeIdleTest
 
 		for (var i = 0; i < 100; i++)
 		{
-			tree.Changed();
-			Assert.IsTrue(tree.EventArrives(fromStateMachine: false));
-			tree.EventArrived();
+			tree.NoteActivity();
+			Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+			tree.EventQueued();
 		}
 
 		Assert.AreEqual(expected: 1, _clock.CreatedTimers);
@@ -379,7 +380,7 @@ public class StateMachineTreeIdleTest
 		var tree = await Join(TimeSpan.FromMinutes(5), Root, new Readiness(ready: true));
 
 		_clock.Advance(halfMillisecond);
-		tree.Changed();
+		tree.NoteActivity();
 		_clock.Advance(TimeSpan.FromMinutes(5) - halfMillisecond);
 
 		Assert.IsTrue(tree.IsSuspendRequested);
@@ -391,22 +392,22 @@ public class StateMachineTreeIdleTest
 	public async Task ChangesFromManyThreads_TreeIsSuspendedAfterTheLastOne()
 	{
 		var trees = NewTrees(TimeSpan.FromMilliseconds(20), TimeProvider.System);
-		var tree = await trees.Join(Root);
+		var tree = await trees.Enter(Root);
 		var suspended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-		tree.SuspendEventDispatcher.OnSuspend += () => suspended.TrySetResult();
-		tree.Admit(Root, new Readiness(ready: true), static () => default);
+		using var registration = tree.SuspendSignal.Register(() => suspended.TrySetResult());
+		Admit(tree, Root, new Readiness(ready: true), static () => default);
 
 		Parallel.For(
 			fromInclusive: 0, toExclusive: 8, _ =>
 											  {
 												  for (var i = 0; i < 10_000; i++)
 												  {
-													  tree.Changed();
+													  tree.NoteActivity();
 
 													  // The tree may be suspended already, if this thread was held up for its idle time.
-													  if (tree.EventArrives(fromStateMachine: false))
+													  if (tree.TryAdmitEvent(fromStateMachine: false))
 													  {
-														  tree.EventArrived();
+														  tree.EventQueued();
 													  }
 												  }
 											  });
@@ -421,23 +422,31 @@ public class StateMachineTreeIdleTest
 											  SessionId? parentSessionId = null,
 											  Func<ValueTask>? handOver = null)
 	{
-		var tree = await Trees(idleTimeout).Join(sessionId, parentSessionId);
+		var tree = await Trees(idleTimeout).Enter(sessionId, parentSessionId);
 
-		tree.Admit(sessionId, machine, handOver ?? (static () => default));
+		Admit(tree, sessionId, machine, handOver ?? (static () => default));
 
 		return tree;
 	}
 
-	private StateMachineTrees Trees(TimeSpan idleTimeout) => _trees ??= NewTrees(idleTimeout, _clock);
+	/// <summary>The machine of the session is built, with its readiness and a scheduler whose hand-over is given.</summary>
+	private static void Admit(StateMachineTree tree, SessionId sessionId, ISuspendReadiness machine, Func<ValueTask> handOver)
+	{
+		tree.Join(sessionId, machine);
+		tree.Join(sessionId, new HandingOverScheduler(handOver));
+		tree.MachineBuilt(sessionId);
+	}
 
-	private static StateMachineTrees NewTrees(TimeSpan idleTimeout, TimeProvider timeProvider)
+	private StateMachineTreeCollection Trees(TimeSpan idleTimeout) => _trees ??= NewTrees(idleTimeout, _clock);
+
+	private static StateMachineTreeCollection NewTrees(TimeSpan idleTimeout, TimeProvider timeProvider)
 	{
 		var suspendOnIdleTimeout = Mock.Of<ISuspendOnIdleTimeout>(options => options.IdleTimeout == idleTimeout);
+		var hostSignal = new SuspendSignal();
 
-		return new StateMachineTrees
+		return new StateMachineTreeCollection
 			   {
-				   HostSuspendEventDispatcher = new SuspendEventDispatcher(),
-				   StateMachineTreeFactory = root => new ValueTask<StateMachineTree>(new StateMachineTree(root) { SuspendOnIdleTimeout = suspendOnIdleTimeout, TimeProvider = timeProvider })
+				   StateMachineTreeFactory = root => new ValueTask<StateMachineTree>(new StateMachineTree(root) { SuspendOnIdleTimeout = suspendOnIdleTimeout, TimeProvider = timeProvider, HostSuspendSignal = hostSignal })
 			   };
 	}
 
@@ -450,5 +459,21 @@ public class StateMachineTreeIdleTest
 		public bool CanSuspend() => Ready;
 
 	#endregion
+	}
+
+	/// <summary>The delayed events of a machine: nothing is due, and the hand-over does what the test gives.</summary>
+	private sealed class HandingOverScheduler : OnDemandEventScheduler
+	{
+		private readonly Func<ValueTask> _handOver;
+
+		// The scheduler is only asked by the tree here: it needs none of what the container gives it.
+#pragma warning disable CS8618
+		[SetsRequiredMembers]
+		public HandingOverScheduler(Func<ValueTask> handOver) => _handOver = handOver;
+#pragma warning restore CS8618
+
+		public override bool CanSuspend() => true;
+
+		public override ValueTask HandOver() => _handOver();
 	}
 }

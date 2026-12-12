@@ -15,11 +15,20 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using Xtate.StateMachineHost;
-
 namespace Xtate.Persistence;
 
-public interface IPersistedStateMachineController : IStateMachineController
+/// <summary>
+///     Tells the state machines, and the services they invoke, that they are to suspend: those of the host, or those of
+///     one tree of state machines.
+/// </summary>
+public interface ISuspendSignal
 {
-	ValueTask Suspend();
+	/// <summary>Whether the signal was given: it stays given.</summary>
+	bool IsSuspendRequested { get; }
+
+	/// <summary>
+	///     Calls the action when the signal is given, or at once when it was given already: the signal is not missed
+	///     between asking and registering. Disposing the registration ends it.
+	/// </summary>
+	SuspendRegistration Register(Action action);
 }

@@ -42,8 +42,6 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 
 	private int _subIndex;
 
-	private bool _suspending;
-
 	public required IInterpreterModel InterpreterModel { private get; [SetByIoC] init; }
 
 	public required IStateMachinePersistenceContext StateMachinePersistenceContext
@@ -57,21 +55,7 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 		}
 	}
 
-	public required ISuspendEventDispatcher SuspendEventDispatcher
-	{
-		[SetByIoC]
-		init
-		{
-			if (value.IsSuspendRequested)
-			{
-				_suspending = true;
-			}
-			else
-			{
-				value.OnSuspend += Suspend;
-			}
-		}
-	}
+	public required ISuspendSignal SuspendSignal { private get; [SetByIoC] init; }
 
 	[SetByIoC]
 	public required IPersistenceOptions PersistenceOptions
@@ -89,16 +73,9 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 		}
 	}
 
-	private void Suspend()
-	{
-		_suspending = true;
-
-		StopWaitingExternalEvents();
-	}
-
 	protected override async ValueTask ExternalQueueCompleted()
 	{
-		if (_suspending)
+		if (SuspendSignal.IsSuspendRequested)
 		{
 			throw new StateMachineSuspendedException(Resources.Exception_StateMachineHasBeenSuspended) { Owner = _owner };
 		}
@@ -107,7 +84,7 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 	}
 
 	protected override ValueTask HandleMainLoopException(Exception ex) =>
-		_suspending && ex.GetBaseException() is StateMachineSuspendedException se && se.IsOwnedBy(_owner)
+		ex.GetBaseException() is StateMachineSuspendedException se && se.IsOwnedBy(_owner)
 			? NotifyInterpreterState(StateMachinePersistingInterpreterState.Suspended)
 			: base.HandleMainLoopException(ex);
 
@@ -304,14 +281,16 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 		}
 	}
 
-	public override ValueTask<DataModelValue> Run()
+	/// <summary>
+	///     The machine listens to the suspend signal while it runs: a signal given before is acted on at once, and the
+	///     signal does not keep the machine once it has run.
+	/// </summary>
+	public override async ValueTask<DataModelValue> Run()
 	{
-		if (_suspending)
+		using (SuspendSignal.Register(StopWaitingExternalEvents))
 		{
-			StopWaitingExternalEvents();
+			return await base.Run().ConfigureAwait(false);
 		}
-
-		return base.Run();
 	}
 
 	protected override async ValueTask Interpret()

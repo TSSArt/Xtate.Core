@@ -25,7 +25,7 @@ public class PersistedStateMachineExternalService : StateMachineExternalService,
 {
 	private StateMachineClass? _stateMachineClass;
 
-	public required ISuspendEventDispatcher SuspendEventDispatcher { private get; [SetByIoC] init; }
+	public required ISuspendSignal SuspendSignal { private get; [SetByIoC] init; }
 
 #region Interface IResumableExternalService
 
@@ -45,13 +45,13 @@ public class PersistedStateMachineExternalService : StateMachineExternalService,
 	// with an error and remove its persisted state, so it could not be resumed with its parent.
 	protected override void Dispose(bool disposing)
 	{
-		if (!SuspendEventDispatcher.IsSuspendRequested)
+		if (!SuspendSignal.IsSuspendRequested)
 		{
 			base.Dispose(disposing);
 		}
 	}
 
-	public override ValueTask Destroy(Exception? reason = null) => SuspendEventDispatcher.IsSuspendRequested ? default : base.Destroy(reason);
+	public override ValueTask Destroy(Exception? reason = null) => SuspendSignal.IsSuspendRequested ? default : base.Destroy(reason);
 
-	protected override ValueTask DisposeAsyncCore() => SuspendEventDispatcher.IsSuspendRequested ? default : base.DisposeAsyncCore();
+	protected override ValueTask DisposeAsyncCore() => SuspendSignal.IsSuspendRequested ? default : base.DisposeAsyncCore();
 }

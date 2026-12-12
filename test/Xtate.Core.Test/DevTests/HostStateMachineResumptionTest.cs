@@ -154,8 +154,8 @@ public class HostStateMachineResumptionTest
 
 			await labels.WaitFor(label: "scheduled", count: 1);
 
-			var suspendEventDispatcher = await firstContainer.GetRequiredService<SuspendEventDispatcher>();
-			suspendEventDispatcher.Suspend(setSuspendRequestedFlag: true);
+			var suspendControl = await firstContainer.GetRequiredService<IHostSuspendControl>();
+			suspendControl.Suspend();
 
 			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
 			await host.Stop();
@@ -211,8 +211,8 @@ public class HostStateMachineResumptionTest
 				new IncomingEvent(new EventEntity("step")) { Type = EventType.External },
 				CancellationToken.None);
 
-			var suspendEventDispatcher = await firstContainer.GetRequiredService<SuspendEventDispatcher>();
-			suspendEventDispatcher.Suspend(setSuspendRequestedFlag: true);
+			var suspendControl = await firstContainer.GetRequiredService<IHostSuspendControl>();
+			suspendControl.Suspend();
 
 			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
 		}

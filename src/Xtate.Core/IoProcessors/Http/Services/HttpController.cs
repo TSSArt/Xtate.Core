@@ -27,7 +27,6 @@ using Xtate.Http;
 using Xtate.Interpreter;
 using Xtate.IoC.Options;
 using Xtate.IoProcessors.Http.Internal;
-using Xtate.Persistence;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 

@@ -100,7 +100,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 						  ExternalServiceType = Mock.Of<IExternalServiceType>(value => value.Type == Const.ScxmlServiceTypeId),
 						  TaskMonitor = taskMonitor,
 						  SecurityContext = SecurityContext.Standard,
-						  SuspendEventDispatcher = Mock.Of<ISuspendEventDispatcher>(),
+						  SuspendSignal = Mock.Of<ISuspendSignal>(),
 						  ExternalServiceSourceBase = Mock.Of<IExternalServiceSource>(value => value.Content == DataModelValue.Undefined),
 						  ExternalServiceParametersBase = Mock.Of<IExternalServiceParameters>(value => value.Parameters == DataModelValue.Undefined),
 						  TaskMonitorBase = taskMonitor,
@@ -147,7 +147,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 						  ExternalServiceType = Mock.Of<IExternalServiceType>(value => value.Type == Const.ScxmlServiceTypeId),
 						  TaskMonitor = taskMonitor,
 						  SecurityContext = SecurityContext.Standard,
-						  SuspendEventDispatcher = Mock.Of<ISuspendEventDispatcher>(),
+						  SuspendSignal = Mock.Of<ISuspendSignal>(),
 						  ExternalServiceSourceBase = Mock.Of<IExternalServiceSource>(value => value.Content == DataModelValue.Undefined),
 						  ExternalServiceParametersBase = Mock.Of<IExternalServiceParameters>(value => value.Parameters == DataModelValue.Undefined),
 						  TaskMonitorBase = taskMonitor,
@@ -452,8 +452,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var cancellation = new CancellationToken(canceled: true);
 		var externalService = new Mock<IExternalService>();
 		externalService.Setup(static service => service.GetResult()).Returns(ValueTask.FromCanceled<DataModelValue>(cancellation));
-		var suspendEventDispatcher = new SuspendEventDispatcher();
-		suspendEventDispatcher.Suspend(setSuspendRequestedFlag: true);
+		var suspendSignal = new SuspendSignal();
+		suspendSignal.Suspend();
 		var externalCommunication = new Mock<IExternalCommunication>();
 		var controller = new PersistedExternalServiceController
 						 {
@@ -462,7 +462,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 							 ExternalCommunication = externalCommunication.Object,
 							 Logger = Mock.Of<ILogger<ExternalServiceController>>(),
 							 ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(),
-							 SuspendEventDispatcher = suspendEventDispatcher,
+							 SuspendSignal = suspendSignal,
 							 ResumeExternalService = null,
 							 ResumableExternalService = externalService.Object
 						 };
@@ -616,7 +616,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 			ExternalCommunication = externalCommunication,
 			Logger = Mock.Of<ILogger<ExternalServiceController>>(),
 			ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(value => value.InvokeId == invokeId),
-			SuspendEventDispatcher = Mock.Of<ISuspendEventDispatcher>(),
+			SuspendSignal = Mock.Of<ISuspendSignal>(),
 			ResumeExternalService = resume ? Mock.Of<IResumeExternalService>() : null,
 			ResumableExternalService = externalService
 		};
@@ -648,7 +648,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 																							IExternalService externalService,
 																							ITaskMonitor taskMonitor,
 																							Action<InvokeData>? onStart = null,
-																							ISuspendEventDispatcher? suspendEventDispatcher = null,
+																							ISuspendSignal? suspendSignal = null,
 																							IExternalCommunication? externalCommunication = null)
 	{
 		var communication = externalCommunication ?? Mock.Of<IExternalCommunication>(value => value.TrySend(It.IsAny<IOutgoingEvent>()) == new ValueTask<SendStatus>(SendStatus.Sent));
@@ -656,7 +656,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		services.AddConstant(externalService);
 		services.AddConstant(new DataConverter(caseSensitivity: null));
 		services.AddConstant(communication);
-		services.AddConstant(suspendEventDispatcher ?? Mock.Of<ISuspendEventDispatcher>());
+		services.AddConstant(suspendSignal ?? Mock.Of<ISuspendSignal>());
 		services.AddConstant(Mock.Of<ILogger<ExternalServiceController>>());
 		services.AddSharedImplementation<PersistedExternalServiceController>(SharedWithin.Scope).For<IExternalServiceController>();
 		var provider = services.BuildProvider();

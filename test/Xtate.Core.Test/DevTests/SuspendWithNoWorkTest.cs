@@ -114,7 +114,7 @@ public class SuspendWithNoWorkTest
 		var sessionId = SessionId.FromString(@"suspend-with-no-work");
 		var labels = new Labels();
 
-		var suspendedEvents = new SuspendedEvents();
+		var suspendedEvents = new SharedServicesRecorder();
 		var clock = new SchedulerClock();
 
 		await using var container = CreateContainer(storageProvider, labels, suspendedEvents, clock);
@@ -127,11 +127,11 @@ public class SuspendWithNoWorkTest
 
 		// Started: the parent and the child it invokes wait for an event, so the tree is suspended after its idle time.
 		var started = await scopeManager.Start(new ScxmlStringStateMachine(ParentWithChild) { SessionId = sessionId }, SecurityContext.Standard);
-		var tree = (await container.GetRequiredService<StateMachineTrees>()).Find(sessionId);
+		var tree = (await container.GetRequiredService<StateMachineTreeCollection>()).Find(sessionId);
 
 		Assert.IsNotNull(tree);
 
-		// The root is suspended first; the service is told once the invoked machine left the memory too.
+		// The root is suspended first; the directory is told once the invoked machine left the memory too.
 		await SuspendedAfterIdleTime(clock, started);
 		await tree.Ended;
 		Assert.IsTrue(storageProvider.ContainsPartition("sm-" + sessionId), message: "The storage of the suspended machine was removed.");
@@ -171,7 +171,7 @@ public class SuspendWithNoWorkTest
 		var storageProvider = new StateMachinePersistenceTest.TestStorage();
 		var sessionId = SessionId.FromString(@"suspend-hands-over-delayed-event");
 		var labels = new Labels();
-		var suspendedEvents = new SuspendedEvents();
+		var suspendedEvents = new SharedServicesRecorder();
 		var clock = new SchedulerClock();
 
 		await using var container = CreateContainer(storageProvider, labels, suspendedEvents, clock);
@@ -196,8 +196,7 @@ public class SuspendWithNoWorkTest
 		Assert.AreEqual(expected: 3600000, handedOver[0].DelayMs);
 		Assert.IsGreaterThanOrEqualTo(startedAt.AddHours(1), handedOver[0].FireOn);
 		Assert.IsLessThanOrEqualTo(clock.GetUtcNow().UtcDateTime.AddHours(1), handedOver[0].FireOn);
-		Assert.AreEqual(expected: 0, suspendedEvents.CancelledBy(sessionId));
-		Assert.AreEqual(sessionId, suspendedEvents.RootsOf(sessionId)[0]);
+		Assert.AreEqual(expected: 0, suspendedEvents.MachineEndedCount(sessionId));
 
 		// The event left the machine: suspended once more, the machine has nothing to hand over.
 		var resumedForPing = await scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard);
@@ -220,7 +219,7 @@ public class SuspendWithNoWorkTest
 		Assert.AreEqual(expected: 1, labels.Count(@"fin"));
 		Assert.AreEqual(expected: 0, labels.Count(@"failed"));
 		Assert.AreEqual(expected: 1, suspendedEvents.ScheduledBy(sessionId).Count);
-		Assert.AreEqual(expected: 1, suspendedEvents.CancelledBy(sessionId));
+		Assert.AreEqual(expected: 1, suspendedEvents.MachineEndedCount(sessionId));
 
 		await host.Stop();
 	}
@@ -233,7 +232,7 @@ public class SuspendWithNoWorkTest
 		var storageProvider = new StateMachinePersistenceTest.TestStorage();
 		var sessionId = SessionId.FromString(@"suspend-hand-over-refused");
 		var labels = new Labels();
-		var suspendedEvents = new SuspendedEvents { Refuses = true };
+		var suspendedEvents = new SharedServicesRecorder { Refuses = true };
 		var clock = new SchedulerClock();
 
 		await using var container = CreateContainer(storageProvider, labels, suspendedEvents, clock);
@@ -281,7 +280,7 @@ public class SuspendWithNoWorkTest
 	{
 		var sessionId = SessionId.FromString(@"suspend-settling-refuses");
 		var labels = new Labels();
-		var suspendedEvents = new SuspendedEvents();
+		var suspendedEvents = new SharedServicesRecorder();
 		var clock = new SchedulerClock();
 
 		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, suspendedEvents, clock);
@@ -334,7 +333,7 @@ public class SuspendWithNoWorkTest
 	{
 		var sessionId = SessionId.FromString(@"suspend-delayed-event-soon");
 		var labels = new Labels();
-		var suspendedEvents = new SuspendedEvents();
+		var suspendedEvents = new SharedServicesRecorder();
 		var clock = new SchedulerClock();
 
 		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, suspendedEvents, clock);
@@ -363,7 +362,7 @@ public class SuspendWithNoWorkTest
 	{
 		var sessionId = SessionId.FromString(@"suspend-cancels-handed-over");
 		var labels = new Labels();
-		var suspendedEvents = new SuspendedEvents();
+		var suspendedEvents = new SharedServicesRecorder();
 		var clock = new SchedulerClock();
 
 		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, suspendedEvents, clock);
@@ -404,7 +403,7 @@ public class SuspendWithNoWorkTest
 		var sessionId = SessionId.FromString(@"suspend-idle-time-from-service");
 		var clock = new SchedulerClock();
 
-		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), new Labels(), new SuspendedEvents(), clock, idleTimeoutIsConstant: false);
+		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), new Labels(), new SharedServicesRecorder(), clock, idleTimeoutIsConstant: false);
 
 		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
 		await host.Start();
@@ -419,7 +418,7 @@ public class SuspendWithNoWorkTest
 
 	private static Container CreateContainer(IStorageProvider storageProvider,
 											 Labels labels,
-											 SuspendedEvents suspendedEvents,
+											 SharedServicesRecorder suspendedEvents,
 											 SchedulerClock clock,
 											 bool idleTimeoutIsConstant = true) =>
 		Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
@@ -437,7 +436,7 @@ public class SuspendWithNoWorkTest
 																						 services.AddSharedImplementation<IdleTimeoutOption>(SharedWithin.Scope).For<ISuspendOnIdleTimeout>();
 																					 }
 
-																					 services.AddConstant<IStateMachineCentral>(suspendedEvents);
+																					 suspendedEvents.AddTo(services);
 																					 services.AddConstant<ILogController>(labels);
 																					 services.AddConstant<TimeProvider>(clock);
 																				 });

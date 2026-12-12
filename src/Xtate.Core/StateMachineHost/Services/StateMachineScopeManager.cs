@@ -108,6 +108,9 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 #endregion
 
+	/// <summary>Whether a state machine of the session is in memory, or is being started.</summary>
+	protected bool IsInMemory(SessionId sessionId) => _scopes?.ContainsKey(sessionId) == true;
+
 	protected virtual async ValueTask<StateMachineResult> Run(StateMachineClass stateMachineClass, SecurityContext securityContext)
 	{
 		Infra.Requires(stateMachineClass);
@@ -121,6 +124,9 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 		try
 		{
+			// The session is known before anything of the start waits: an event for it waits for the state machine.
+			StateMachineCollection.Register(stateMachineClass.SessionId);
+
 			controller = await Start(serviceProvider, stateMachineClass).ConfigureAwait(false);
 		}
 		catch (Exception ex)
@@ -129,7 +135,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 			try
 			{
-				await Cleanup(stateMachineClass, ex).ConfigureAwait(false);
+				await Cleanup(stateMachineClass, ex, isStarted: false).ConfigureAwait(false);
 			}
 			finally
 			{
@@ -164,7 +170,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 		try
 		{
-			await Cleanup(stateMachineClass, exception).ConfigureAwait(false);
+			await Cleanup(stateMachineClass, exception, isStarted: true).ConfigureAwait(false);
 		}
 		catch (Exception ex)
 		{
@@ -215,8 +221,6 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 	protected virtual async ValueTask<IStateMachineController> Start(IServiceProvider serviceProvider, StateMachineClass stateMachineClass)
 	{
-		StateMachineCollection.Register(stateMachineClass.SessionId);
-
 		var stateMachineController = await serviceProvider.GetRequiredService<IStateMachineController>().ConfigureAwait(false);
 
 		StateMachineCollection.SetController(stateMachineClass.SessionId, stateMachineController);
@@ -249,7 +253,11 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		throw Infra.Fail<Exception>(Resources.Exception_MoreThanOneStateMachineWithSameSessionId);
 	}
 
-	protected virtual async ValueTask Cleanup(StateMachineClass stateMachineClass, Exception? exception)
+	/// <summary>Frees the session and the scope of a state machine that is not in memory any more.</summary>
+	/// <param name="stateMachineClass">The state machine.</param>
+	/// <param name="exception">What it ended with, or what its start failed with; <see langword="null" /> when it completed.</param>
+	/// <param name="isStarted">Whether the state machine was started; when not, its start failed and it did not run.</param>
+	protected virtual async ValueTask Cleanup(StateMachineClass stateMachineClass, Exception? exception, bool isStarted)
 	{
 		StateMachineCollection.Unregister(stateMachineClass.SessionId);
 

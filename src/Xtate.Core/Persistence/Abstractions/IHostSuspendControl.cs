@@ -17,9 +17,12 @@
 
 namespace Xtate.Persistence;
 
-public interface ISuspendEventDispatcher
+/// <summary>Suspends the host: every state machine of the host is suspended. Who is to suspend listens to <see cref="ISuspendSignal" />.</summary>
+public interface IHostSuspendControl
 {
-	bool IsSuspendRequested { get; }
-
-	event Action OnSuspend;
+	/// <summary>
+	///     Gives the suspend signal of the host. It stays given: a state machine started later is suspended as soon as it
+	///     waits for an event, and with on-demand persistence a root is not started at all.
+	/// </summary>
+	void Suspend();
 }

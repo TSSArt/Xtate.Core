@@ -24,7 +24,7 @@ namespace Xtate.Persistence.Services;
 [InstantiatedByIoC]
 public class PersistedExternalServiceController : ExternalServiceController
 {
-	public required ISuspendEventDispatcher SuspendEventDispatcher { private get; [SetByIoC] init; }
+	public required ISuspendSignal SuspendSignal { private get; [SetByIoC] init; }
 
 	public required IExternalService ResumableExternalService { private get; [SetByIoC] init; }
 
@@ -52,7 +52,7 @@ public class PersistedExternalServiceController : ExternalServiceController
 			return ValueTask.FromException(suspendedException);
 		}
 
-		if (exception is OperationCanceledException && SuspendEventDispatcher.IsSuspendRequested)
+		if (exception is OperationCanceledException && SuspendSignal.IsSuspendRequested)
 		{
 			return ValueTask.FromException(new ExternalServiceSuspendedException(Resources.Exception_ExternalServiceHasBeenSuspended, exception) { Owner = this });
 		}

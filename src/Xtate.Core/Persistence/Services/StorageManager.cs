@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -40,8 +40,16 @@ public class StorageManager
 			StorageType.StateMachineInvokeData       => StorageProvider.GetTransactionalStorage(GetPartition(StateMachineSessionId.SessionId), key: @"ivd"),
 			StorageType.StateMachineRuntimeData      => StorageProvider.GetTransactionalStorage(GetPartition(StateMachineSessionId.SessionId), key: @"rtd"),
 			StorageType.HostContext                  => StorageProvider.GetTransactionalStorage(partition: @"host", key: @"ctx"),
+			StorageType.HostDirectory                => StorageProvider.GetTransactionalStorage(partition: @"host", key: @"dir"),
+			StorageType.HostSuspendedEvents          => StorageProvider.GetTransactionalStorage(partition: @"host", key: @"sev"),
 			_                                        => throw Infra.Unmatched(storageType)
 		};
+
+	/// <summary>
+	///     The storage of the permissions a root keeps. It is opened by the host, not in the scope of the state machine: what
+	///     the state machine may do is known only from it.
+	/// </summary>
+	public ValueTask<ITransactionalStorage> GetPermissionsStorage(SessionId sessionId) => StorageProvider.GetTransactionalStorage(GetPartition(sessionId), key: @"sec");
 
 	public ValueTask RemoveStorage(SessionId sessionId) => StorageProvider.RemoveAllTransactionalStorage(GetPartition(sessionId));
 }

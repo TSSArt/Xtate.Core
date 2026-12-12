@@ -26,13 +26,13 @@ using Xtate.StateMachine;
 namespace Xtate.Core.Test.UnitTests.Persistence;
 
 [TestClass]
-public class PersistentEventQueueCoverageTest
+public class PersistedEventQueueCoverageTest
 {
 	[TestMethod]
 	public void SynchronousQueueDisposalOwnsTheTransactionalStorage()
 	{
 		var storage = new TrackingStorage();
-		var queue = new PersistentEventQueue(storage);
+		var queue = new PersistedEventQueue(storage);
 		queue.Dispose();
 		Assert.AreEqual(expected: 1, storage.DisposeCount);
 	}
@@ -45,7 +45,7 @@ public class PersistentEventQueueCoverageTest
 		var reader = await container.GetRequiredService<IEventReader>();
 		var dispatcher = await container.GetRequiredService<IEventDispatcher>();
 
-		Assert.IsInstanceOfType<PersistentEventQueue>(reader);
+		Assert.IsInstanceOfType<PersistedEventQueue>(reader);
 		Assert.AreSame<object>(reader, dispatcher);
 	}
 
@@ -60,12 +60,12 @@ public class PersistentEventQueueCoverageTest
 						   Data = "payload"
 					   };
 
-		await using (var firstQueue = new PersistentEventQueue(await storageManager.Factory(StorageType.StateMachineIncomingEvents)))
+		await using (var firstQueue = new PersistedEventQueue(await storageManager.Factory(StorageType.StateMachineIncomingEvents)))
 		{
 			await firstQueue.Dispatch(expected, CancellationToken.None);
 		}
 
-		await using var resumedQueue = new PersistentEventQueue(await storageManager.Factory(StorageType.StateMachineIncomingEvents));
+		await using var resumedQueue = new PersistedEventQueue(await storageManager.Factory(StorageType.StateMachineIncomingEvents));
 
 		Assert.IsTrue(await resumedQueue.WaitToEvent());
 		Assert.IsTrue(resumedQueue.TryReadEvent(out var actual));
@@ -83,12 +83,12 @@ public class PersistentEventQueueCoverageTest
 		var storageManager = await container.GetRequiredService<StorageManager>();
 		var expected = new IncompatiblePersistedIncomingEvent();
 
-		await using (var firstQueue = new PersistentEventQueue(await storageManager.Factory(StorageType.StateMachineIncomingEvents)))
+		await using (var firstQueue = new PersistedEventQueue(await storageManager.Factory(StorageType.StateMachineIncomingEvents)))
 		{
 			await firstQueue.Dispatch(expected, CancellationToken.None);
 		}
 
-		await using var resumedQueue = new PersistentEventQueue(await storageManager.Factory(StorageType.StateMachineIncomingEvents));
+		await using var resumedQueue = new PersistedEventQueue(await storageManager.Factory(StorageType.StateMachineIncomingEvents));
 
 		Assert.IsTrue(await resumedQueue.WaitToEvent());
 		Assert.IsTrue(resumedQueue.TryReadEvent(out var actual));

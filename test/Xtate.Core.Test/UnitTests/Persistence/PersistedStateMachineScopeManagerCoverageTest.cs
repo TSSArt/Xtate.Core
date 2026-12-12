@@ -15,8 +15,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Xtate.Class;
+using Xtate.Core.Test.DevTests;
 using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
@@ -214,22 +216,27 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		return await CreateManager(storage, taskMonitor, services);
 	}
 
+	/// <summary>The storage of the state machines of the host whose list is kept in a storage: the next host finds what they keep.</summary>
+	private static readonly ConditionalWeakTable<ITransactionalStorage, IStorageProvider> StorageProviders = new();
+
 	private static async ValueTask<PersistedStateMachineScopeManager> CreateManager(ITransactionalStorage storage,
 																					ITaskMonitor taskMonitor,
 																					ServiceCollection services)
 	{
 		var serviceProvider = services.BuildProvider();
+		var storageManager = new StorageManager
+							 {
+								 StorageProvider = StorageProviders.GetValue(storage, static _ => new StateMachinePersistenceTest.TestStorage()),
+								 StateMachineSessionId = Mock.Of<IStateMachineSessionId>()
+							 };
 
 		return new TestPersistedStateMachineScopeManager
 			   {
 				   Storage = storage,
-				   StorageManager = new StorageManager
-									{
-										StorageProvider = Mock.Of<IStorageProvider>(),
-										StateMachineSessionId = Mock.Of<IStateMachineSessionId>()
-									},
+				   StorageManager = storageManager,
+				   KeptPermissions = new KeptPermissions { StorageManager = storageManager },
 				   PersistedTaskMonitor = taskMonitor,
-				   SuspendEventDispatcher = new SuspendEventDispatcher(),
+				   HostSuspendControl = new SuspendSignal(),
 				   ServiceScopeFactory = await serviceProvider.GetRequiredService<IServiceScopeFactory>(),
 				   StateMachineCollection = Mock.Of<IStateMachineCollection>(),
 				   TaskMonitor = taskMonitor

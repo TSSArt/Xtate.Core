@@ -129,8 +129,8 @@ public class StateMachineHostDataTest
 			await labels.WaitFor(label: "probed", count: 1);
 			await probes.WaitFor(count: 2);
 
-			var suspendEventDispatcher = await firstContainer.GetRequiredService<SuspendEventDispatcher>();
-			suspendEventDispatcher.Suspend(setSuspendRequestedFlag: true);
+			var suspendControl = await firstContainer.GetRequiredService<IHostSuspendControl>();
+			suspendControl.Suspend();
 
 			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
 		}

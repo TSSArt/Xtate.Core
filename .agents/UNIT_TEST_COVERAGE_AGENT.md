@@ -1129,7 +1129,7 @@ Coverage format below: `line% / block%`, followed by uncovered line/block counts
 - [ ] **P2** `ExternalQueueCompleted() [compiler-generated async/iterator body]` — 66.67% / 50.00% (2 uncovered lines, 5 uncovered blocks)
 - [ ] **P2** `Run()` — 57.14% / 66.67% (3 uncovered lines, 2 uncovered blocks)
 - [ ] **P2** `set_PersistenceOptions(Xtate.Persistence.IPersistenceOptions)` — 71.43% / 66.67% (2 uncovered lines, 2 uncovered blocks)
-- [ ] **P2** `set_SuspendEventDispatcher(Xtate.Persistence.ISuspendEventDispatcher)` — 66.67% / 85.71% (3 uncovered lines, 1 uncovered blocks)
+- [ ] **P2** `set_SuspendSignal(Xtate.Persistence.ISuspendSignal)` — 66.67% / 85.71% (3 uncovered lines, 1 uncovered blocks)
 - [ ] **P2** `CancelInvoke() [compiler-generated async/iterator body]` — 71.43% / 90.00% (2 uncovered lines, 1 uncovered blocks)
 - [ ] **P2** `EnterStates() [compiler-generated async/iterator body]` — 71.43% / 90.00% (2 uncovered lines, 1 uncovered blocks)
 - [ ] **P2** `ExecuteTransitionContent() [compiler-generated async/iterator body]` — 71.43% / 90.00% (2 uncovered lines, 1 uncovered blocks)

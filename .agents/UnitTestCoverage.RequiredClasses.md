@@ -276,7 +276,7 @@ Classes requiring additional coverage: 461.
 | `Xtate.DataModel.XPath.Internal.ElementNodeAdapter` | 88.46 | 89.58 | 4 | 1 | 5 | 7 |
 | `Xtate.DataModel.XPath.Internal.TypeAttributeNodeAdapter` | 0 | 0 | 4 | 0 | 5 | 4 |
 | `Xtate.Interpreter.Services.StateMachineContext` | 89.29 | 94.51 | 4 | 1 | 5 | 7 |
-| `Xtate.Persistence.Services.SuspendEventDispatcher` | 50 | 58.33 | 4 | 1 | 5 | 3 |
+| `Xtate.Persistence.Services.SuspendSignal` | 50 | 58.33 | 4 | 1 | 5 | 3 |
 | `Xtate.DataModel.Runtime.RuntimeAction` | 50 | 50 | 4 | 0 | 4 | 2 |
 | `Xtate.DataModel.Runtime.RuntimePredicate` | 55.56 | 55.56 | 4 | 0 | 4 | 3 |
 | `Xtate.DataModel.Runtime.RuntimeValue` | 60 | 63.64 | 4 | 0 | 4 | 4 |

@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -15,37 +15,24 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using Xtate.DataModel;
-using Xtate.Interpreter.Services;
+using Xtate.Interpreter;
 
 namespace Xtate.Persistence.Services;
 
+/// <summary>
+///     Gives the scope of a state machine, and of a service it invokes, the tree of the machine and the suspend signal of
+///     that tree. The machine is in its tree before anything of it is built.
+/// </summary>
 [InstantiatedByIoC]
-public class PersistentEventQueue(ITransactionalStorage storage)
-	: EventQueue(new PersistentChannel<IIncomingEvent>(storage, PersistedIncomingEvent.Store, PersistedIncomingEvent.Restore)), IAsyncDisposable
+public class StateMachineTreeGetter
 {
-#region Interface IAsyncDisposable
+	public required IStateMachineSessionId StateMachineSessionId { private get; [SetByIoC] init; }
 
-	public async ValueTask DisposeAsync()
-	{
-		await DisposeAsyncCore().ConfigureAwait(false);
+	public required StateMachineTreeCollection StateMachineTreeCollection { private get; [SetByIoC] init; }
 
-		Dispose(false);
+	[CalledByIoC]
+	public StateMachineTree GetStateMachineTree() => StateMachineTreeCollection.Get(StateMachineSessionId.SessionId);
 
-		GC.SuppressFinalize(this);
-	}
-
-#endregion
-
-	protected override void Dispose(bool disposing)
-	{
-		if (disposing)
-		{
-			storage.Dispose();
-		}
-
-		base.Dispose(disposing);
-	}
-
-	protected virtual ValueTask DisposeAsyncCore() => storage.DisposeAsync();
+	[CalledByIoC]
+	public ISuspendSignal GetSuspendSignal() => GetStateMachineTree().SuspendSignal;
 }

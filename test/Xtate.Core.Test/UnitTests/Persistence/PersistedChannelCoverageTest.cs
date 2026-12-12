@@ -24,7 +24,7 @@ using Xtate.Persistence.Services;
 namespace Xtate.Core.Test.UnitTests.Persistence;
 
 [TestClass]
-public class PersistentChannelCoverageTest
+public class PersistedChannelCoverageTest
 {
 	[TestMethod]
 	public async Task DirectHandoffIsRefusedWhileAStoredItemIsBeingRestored()
@@ -219,7 +219,7 @@ public class PersistentChannelCoverageTest
 
 		var restoreFailure = new InvalidOperationException("restore failed");
 		var failRestore = true;
-		var retryChannel = new PersistentChannel<string>(
+		var retryChannel = new PersistedChannel<string>(
 			storage,
 			static (bucket, item) => bucket.Add(key: "value", item),
 
@@ -540,7 +540,7 @@ public class PersistentChannelCoverageTest
 		CollectionAssert.AreEqual(new[] { "stored1", "stored2", "direct" }, items);
 	}
 
-	private static PersistentChannel<string> CreateChannel(ITransactionalStorage storage) =>
+	private static PersistedChannel<string> CreateChannel(ITransactionalStorage storage) =>
 		new(
 			storage,
 			static (bucket, item) => bucket.Add(key: "value", item),

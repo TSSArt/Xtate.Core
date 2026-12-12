@@ -591,6 +591,24 @@
   <data name="Exception_StateMachineHasBeenSuspended" xml:space="preserve">
     <value>State Machine has been suspended.</value>
   </data>
+  <data name="Exception_StateMachineIsNotInMemory" xml:space="preserve">
+    <value>State Machine is not in memory of this host.</value>
+  </data>
+  <data name="Exception_StateMachineIsNotKept" xml:space="preserve">
+    <value>Nothing is kept of the State Machine: it cannot be resumed.</value>
+  </data>
+  <data name="Exception_HostIsBeingSuspended" xml:space="preserve">
+    <value>The host is being suspended: it starts and resumes no State Machine.</value>
+  </data>
+  <data name="Exception_PreviousStayIsNotOver" xml:space="preserve">
+    <value>The State Machine is still leaving the memory: it is resumed when that is over.</value>
+  </data>
+  <data name="Exception_StateMachineTreeIsBeingSuspended" xml:space="preserve">
+    <value>The tree of the State Machine is being suspended: it takes no event.</value>
+  </data>
+  <data name="Exception_StateMachineIsInAnotherHost" xml:space="preserve">
+    <value>State Machine is in memory of another host.</value>
+  </data>
   <data name="Exception_CannotFindResourceLoaderToLoadExternalResource" xml:space="preserve">
     <value>Cannot find ResourceLoader to load external resource: {0}</value>
   </data>

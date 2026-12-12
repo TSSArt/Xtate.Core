@@ -18,7 +18,7 @@
 using System.ComponentModel;
 using Xtate.DataTypes;
 
-namespace Xtate.StateMachineHost;
+namespace Xtate.StateMachineHost.Extensions;
 
 public static class ExternalServiceStateExtensions
 {

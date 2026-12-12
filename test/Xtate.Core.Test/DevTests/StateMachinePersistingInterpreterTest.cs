@@ -70,7 +70,7 @@ public class StateMachinePersistingInterpreterTest
 		var unhandledErrorBehaviourMock = new Mock<IUnhandledErrorBehaviour>();
 		var invokeControllerMock = new Mock<IInvokeController>();
 		var stateMachineSessionId = new Mock<IStateMachineSessionId>();
-		var suspendManagerMock = new Mock<ISuspendEventDispatcher>();
+		var suspendManagerMock = new Mock<ISuspendSignal>();
 		var persistenceOptionsMock = new Mock<IPersistenceOptions>();
 
 		persistenceOptionsMock.Setup(x => x.PersistenceLevel).Returns(PersistenceLevel.StableState);
@@ -94,7 +94,7 @@ public class StateMachinePersistingInterpreterTest
 							  UnhandledErrorBehaviour = unhandledErrorBehaviourMock.Object,
 							  StateMachineContext = noStateMachineContext,
 							  InvokeController = invokeControllerMock.Object,
-							  SuspendEventDispatcher = suspendManagerMock.Object,
+							  SuspendSignal = suspendManagerMock.Object,
 							  PersistenceOptions = persistenceOptionsMock.Object,
 							  DisposeToken = new DisposeToken(),
 							  StateMachinePersistenceContext = noStateMachineContext
@@ -125,41 +125,48 @@ public class StateMachinePersistingInterpreterTest
 							   SessionId = "TMP_44"
 						   };
 
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+
 		var destroyOnIdleTimeoutMock = new Mock<IDestroyOnIdleTimeout>();
 		destroyOnIdleTimeoutMock.Setup(x => x.IdleTimeout).Returns(TimeSpan.FromMilliseconds(20000));
 
 		var persistenceOptionsMock = new Mock<IPersistenceOptions>();
 		persistenceOptionsMock.Setup(x => x.PersistenceLevel).Returns(PersistenceLevel.StableState);
 
-		await using var container = Container.Create<StateMachineProcessorModule, PersistenceModule, LogToConsoleModule>(services =>
-																														 {
-																															 services.AddSharedTypeSync<SharedMemoryStreams<Any>>(
-																																 SharedWithin.Container);
-																															 services.AddImplementation<InMemoryStorageProvider>()
-																																 .For<IStorageProvider>();
-																															 services.AddConstant(destroyOnIdleTimeoutMock.Object);
-																															 services.AddConstant(persistenceOptionsMock.Object);
-																														 });
+		await using (var firstContainer = CreateContainer())
+		{
+			var stateMachineScopeManager = await firstContainer.GetRequiredService<IStateMachineScopeManager>();
+			var stateMachineCollection = await firstContainer.GetRequiredService<IStateMachineCollection>();
+			var stateMachineResult = await stateMachineScopeManager.Start(stateMachine, SecurityContext.Standard);
 
-		var stateMachineScopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var stateMachineCollection = await container.GetRequiredService<IStateMachineCollection>();
-		var stateMachineResult = await stateMachineScopeManager.Start(stateMachine, SecurityContext.Standard);
+			await stateMachineCollection.Dispatch(stateMachine.SessionId, new IncomingEvent(new EventEntity("step")) { Type = EventType.External }, CancellationToken.None);
 
-		var suspendEventDispatcher = await container.GetRequiredService<SuspendEventDispatcher>();
+			var suspendControl = await firstContainer.GetRequiredService<IHostSuspendControl>();
+			suspendControl.Suspend();
 
-		await stateMachineCollection.Dispatch(stateMachine.SessionId, new IncomingEvent(new EventEntity("step")) { Type = EventType.External }, CancellationToken.None);
+			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await stateMachineResult.GetResult());
+		}
 
-		suspendEventDispatcher.Suspend(false);
+		// The next host resumes the machine it keeps when it starts: the machine goes on where it was suspended.
+		await using (var secondContainer = CreateContainer())
+		{
+			await secondContainer.GetRequiredService<IPersistedStateMachineScopeManager>();
+			var stateMachineCollection = await secondContainer.GetRequiredService<IStateMachineCollection>();
 
-		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await stateMachineResult.GetResult());
+			await stateMachineCollection.Dispatch(stateMachine.SessionId, new IncomingEvent(new EventEntity("complete")) { Type = EventType.External }, CancellationToken.None);
 
-		var startResumed = await stateMachineScopeManager.Start(stateMachine, SecurityContext.Standard);
+			await storageProvider.WaitForRemoval("sm-" + stateMachine.SessionId);
+		}
 
-		await stateMachineCollection.Dispatch(stateMachine.SessionId, new IncomingEvent(new EventEntity("complete")) { Type = EventType.External }, CancellationToken.None);
+		return;
 
-		var result = await startResumed.GetResult();
-
-		Assert.AreEqual(expected: "Hello", result);
+		Container CreateContainer() =>
+			Container.Create<StateMachineProcessorModule, PersistenceModule, LogToConsoleModule>(services =>
+																								 {
+																									 services.AddConstant<IStorageProvider>(storageProvider);
+																									 services.AddConstant(destroyOnIdleTimeoutMock.Object);
+																									 services.AddConstant(persistenceOptionsMock.Object);
+																								 });
 	}
 
 	[TestMethod]
@@ -219,11 +226,11 @@ public class StateMachinePersistingInterpreterTest
 		var stateMachineCollection = await container.GetRequiredService<IStateMachineCollection>();
 		var result = await stateMachineScopeManager.Start(stateMachine, SecurityContext.Standard);
 
-		var suspendEventDispatcher = await container.GetRequiredService<SuspendEventDispatcher>();
+		var suspendControl = await container.GetRequiredService<IHostSuspendControl>();
 
 		await stateMachineCollection.Dispatch(stateMachine.SessionId, new IncomingEvent(new EventEntity("step")) { Type = EventType.External }, CancellationToken.None);
 
-		suspendEventDispatcher.Suspend(false);
+		suspendControl.Suspend();
 
 		await result.GetResult();
 	}
