@@ -27,8 +27,6 @@ public class LazyTask<T>
 
 	private readonly CancellationToken _token;
 
-	private CancellationTokenRegistration _cancellationTokenRegistration;
-
 	private TaskCompletionSource<T>? _taskCompletionSource;
 
 	public LazyTask(Func<ValueTask<T>> factory)
@@ -61,9 +59,6 @@ public class LazyTask<T>
 				return existedTcs.Task;
 			}
 
-			// ReSharper disable once PossiblyImpureMethodCallOnReadonlyVariable
-			_cancellationTokenRegistration = _token.Register(static s => ((LazyTask<T>)s!).TokenCancelled(), this, useSynchronizationContext: false);
-
 			var valueTask = Execute();
 
 			if (_taskMonitor is not null)
@@ -84,7 +79,6 @@ public class LazyTask<T>
 		Infra.NotNull(_taskCompletionSource);
 
 		_taskCompletionSource.TrySetCanceled(_token);
-		DisposeCancellationRegistration();
 	}
 
 	private async ValueTask Execute()
@@ -93,6 +87,10 @@ public class LazyTask<T>
 
 		try
 		{
+			// Only this method gives up the registration: once the token is cancelled, there is nothing left to give up.
+			// ReSharper disable once PossiblyImpureMethodCallOnReadonlyVariable
+			using var registration = _token.Register(static s => ((LazyTask<T>)s!).TokenCancelled(), this, useSynchronizationContext: false);
+
 			var result = await _factory().ConfigureAwait(false);
 
 			_taskCompletionSource.TrySetResult(result);
@@ -112,16 +110,5 @@ public class LazyTask<T>
 				throw;
 			}
 		}
-		finally
-		{
-			DisposeCancellationRegistration();
-		}
 	}
-
-	/// <summary>
-	///     The cancellation and the end of the factory may give up the registration at the same time, on two threads. The
-	///     field is not cleared: a thread that reads it while the other one clears it would get a registration that is
-	///     half cleared, and its <see cref="CancellationTokenRegistration.Dispose" /> would wait forever.
-	/// </summary>
-	private void DisposeCancellationRegistration() => _cancellationTokenRegistration.Dispose();
 }
