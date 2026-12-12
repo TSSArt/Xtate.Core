@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -336,6 +336,24 @@ public class ExternalServiceInfrastructureCoverageTest
 
 		Assert.AreSame(sessionId, selfEvent.TargetServiceId);
 		Assert.AreSame(parentSessionId, parentEvent.TargetServiceId);
+	}
+
+	[TestMethod]
+	public async Task ScxmlIoProcessorTakesTheOriginItGivesAsATarget()
+	{
+		var sender = SessionId.FromString("sender");
+		var service = InvokeId.FromString("service");
+		IIoProcessor ofSession = CreateScxmlIoProcessor(invokeId: null, sender);
+		IIoProcessor ofService = CreateScxmlIoProcessor(service, sender);
+		IEventRouter router = CreateScxmlIoProcessor(invokeId: null, SessionId.FromString("receiver"));
+
+		// A state machine gets the origin as a string and sends to that string.
+		var toSession = await router.GetRouterEvent(Mock.Of<IOutgoingEvent>(e => e.Target == new FullUri(ofSession.Target!.ToString())), CancellationToken.None);
+		var toService = await router.GetRouterEvent(Mock.Of<IOutgoingEvent>(e => e.Target == new FullUri(ofService.Target!.ToString())), CancellationToken.None);
+
+		Assert.AreEqual(sender, toSession.TargetServiceId);
+		Assert.IsInstanceOfType<InvokeId>(toService.TargetServiceId);
+		Assert.AreEqual(service.Value, ((InvokeId) toService.TargetServiceId).Value);
 	}
 
 	[TestMethod]

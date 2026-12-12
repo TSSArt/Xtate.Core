@@ -81,9 +81,21 @@ public class ScxmlIoProcessor() : IoProcessorBase(Const.ScxmlIoProcessorId, Cons
 
 	private static bool IsTargetParent(FullUri target) => target == Const.ParentTarget || target == Const.ScxmlIoProcessorParentTarget;
 
-	private static bool IsTargetSessionId(FullUri target, [NotNullWhen(true)] out SessionId? sessionId)
+	/// <summary>
+	///     The target without the base of this processor: the origin of an event is a target resolved against
+	///     <see cref="Const.ScxmlIoProcessorBaseUri" />, and a reply is sent to it as it is (SCXML 5.10.1).
+	/// </summary>
+	private static string GetRelativeTarget(FullUri target)
 	{
 		var value = target.ToString();
+		var baseUri = Const.ScxmlIoProcessorBaseUri.ToString();
+
+		return value.StartsWith(baseUri, StringComparison.Ordinal) ? value[baseUri.Length..] : value;
+	}
+
+	private static bool IsTargetSessionId(FullUri target, [NotNullWhen(true)] out SessionId? sessionId)
+	{
+		var value = GetRelativeTarget(target);
 
 		if (value.StartsWith(Const.ScxmlIoProcessorSessionIdPrefix, StringComparison.Ordinal))
 		{
@@ -99,7 +111,7 @@ public class ScxmlIoProcessor() : IoProcessorBase(Const.ScxmlIoProcessorId, Cons
 
 	private static bool IsTargetInvokeId(FullUri target, [NotNullWhen(true)] out InvokeId? invokeId)
 	{
-		var value = target.ToString();
+		var value = GetRelativeTarget(target);
 
 		if (value.StartsWith(Const.ScxmlIoProcessorInvokeIdPrefix, StringComparison.Ordinal))
 		{
