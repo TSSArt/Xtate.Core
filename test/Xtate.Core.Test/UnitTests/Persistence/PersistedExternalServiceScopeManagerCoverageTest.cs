@@ -198,6 +198,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 	}
 
 	[TestMethod]
+	[Timeout(30000)]
 	public async Task ActiveInvokeDataIsRestoredAndRemovedInvokesAreNotResumed()
 	{
 		await using var storage = new TestTransactionalStorage();
@@ -223,6 +224,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 
 		result.SetResult(DataModelValue.Undefined);
 		await Task.WhenAll(secondMonitor.ForgottenTasks);
+		await storage.WaitForCheckPoints(2);
 
 		var thirdInvokes = new List<InvokeData>();
 		await using var thirdManager = await CreateScopeManager(storage, CreateCollection(), Mock.Of<IExternalService>(), new CapturingTaskMonitor(), thirdInvokes.Add);
@@ -295,6 +297,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 	}
 
 	[TestMethod]
+	[Timeout(30000)]
 	public async Task ResumeRemovesPersistedServiceThatDoesNotImplementResumeContract()
 	{
 		await using var storage = new TestTransactionalStorage();
@@ -305,6 +308,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 
 		await scopeManager.InitializeAsync();
 		await Task.WhenAll(taskMonitor.ForgottenTasks);
+		await storage.WaitForCheckPoints(2);
 
 		var restoredInvokes = new List<InvokeData>();
 		await using var restoredManager = await CreateScopeManager(storage, CreateCollection(), Mock.Of<IExternalService>(), new CapturingTaskMonitor(), restoredInvokes.Add);
@@ -347,6 +351,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 	}
 
 	[TestMethod]
+	[Timeout(30000)]
 	public async Task MultipleNonResumableServicesEachSendParentErrorAndAreNotRetried()
 	{
 		await using var storage = new TestTransactionalStorage();
@@ -383,6 +388,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 
 		await resumedManager.InitializeAsync();
 		await Task.WhenAll(resumedMonitor.ForgottenTasks);
+		await storage.WaitForCheckPoints(4);
 
 		Assert.HasCount(expected: 2, sentEvents);
 		CollectionAssert.AreEquivalent(
@@ -399,6 +405,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 	}
 
 	[TestMethod]
+	[Timeout(30000)]
 	public async Task RestoreExceptionSendsParentErrorWithoutExecutingServiceAndRemovesPersistedEntry()
 	{
 		await using var storage = new TestTransactionalStorage();
@@ -428,6 +435,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 
 		await resumedManager.InitializeAsync();
 		await Task.WhenAll(taskMonitor.ForgottenTasks);
+		await storage.WaitForCheckPoints(2);
 
 		Assert.AreEqual(EventName.GetErrorInvokeName(invokeData.InvokeId), sentEvents.Single().Name);
 		resumableService.Verify(static service => service.RestoreExecutionState(), Times.Once);
@@ -794,6 +802,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 
 	private sealed class TestTransactionalStorage : ITransactionalStorage
 	{
+		private readonly SemaphoreSlim _checkPoints = new(initialCount: 0);
+
 		private readonly InMemoryStorage _storage = new(writeOnly: false);
 
 		public int? FailCheckPointNumber { get; init; }
@@ -842,6 +852,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 				throw new InvalidOperationException("checkpoint failed");
 			}
 
+			_checkPoints.Release();
+
 			return ValueTask.CompletedTask;
 		}
 
@@ -853,5 +865,17 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		}
 
 	#endregion
+
+		/// <summary>
+		///     Waits for the next <paramref name="count" /> checkpoints. The end of a resumed invoke is written after the
+		///     background task of the invoke ended, and nobody gets a task for it: only its checkpoint tells that it is written.
+		/// </summary>
+		public async Task WaitForCheckPoints(int count)
+		{
+			for (var i = 0; i < count; i++)
+			{
+				await _checkPoints.WaitAsync();
+			}
+		}
 	}
 }
