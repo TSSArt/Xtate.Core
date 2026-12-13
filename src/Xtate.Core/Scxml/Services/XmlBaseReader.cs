@@ -41,6 +41,9 @@ public class XmlBaseReader : DelegatedXmlReader
 
 	public override string BaseURI => _baseUris?.Count > 0 ? _baseUris.Peek().BaseUri.ToString() : base.BaseURI;
 
+	/// <summary>The address the document was read from; <see cref="BaseURI" /> follows the <c>xml:base</c> attributes.</summary>
+	public string DocumentUri => base.BaseURI;
+
 	public override bool Read()
 	{
 		PreProcessNode();

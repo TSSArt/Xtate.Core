@@ -27,19 +27,9 @@ public class XPathEngine(IDataModelController? dataModelController)
 {
 	private readonly DataModelList _root = dataModelController?.DataModel ?? [];
 
-	private readonly Stack<DataModelList> _scopeStack = new();
-
 	public object GetVariable(string name)
 	{
 		Infra.RequiresNonEmptyString(name);
-
-		foreach (var vars in _scopeStack)
-		{
-			if (vars.ContainsKey(name, caseInsensitive: false))
-			{
-				return CreateIterator(vars, name);
-			}
-		}
 
 		if (!_root.ContainsKey(name, caseInsensitive: false))
 		{
@@ -94,38 +84,17 @@ public class XPathEngine(IDataModelController? dataModelController)
 			throw new ExecutionException(Res.Format(Resources.Exception_AssignLocationDoesNotSelectNodes, compiledLeftExpression.Expression));
 		}
 
-		DataModelXPathNavigator? firstNavigator = null;
-		List<DataModelXPathNavigator>? otherNavigators = null;
+		// The nodes are selected before the first one changes.
+		var navigators = iterator.Cast<DataModelXPathNavigator>().ToList();
 
-		foreach (DataModelXPathNavigator navigator in iterator)
-		{
-			if (firstNavigator is null)
-			{
-				firstNavigator = navigator;
-			}
-			else if (otherNavigators is null)
-			{
-				otherNavigators = [navigator];
-			}
-			else
-			{
-				otherNavigators.Add(navigator);
-			}
-		}
-
-		if (firstNavigator is null)
+		if (navigators.Count == 0)
 		{
 			throw new ExecutionException(Res.Format(Resources.Exception_AssignLocationDoesNotSelectNodes, compiledLeftExpression.Expression));
 		}
 
-		Assign(firstNavigator, assignType, attributeName, rightValue);
-
-		if (otherNavigators is not null)
+		foreach (var navigator in navigators)
 		{
-			foreach (var navigator in otherNavigators)
-			{
-				Assign(navigator, assignType, attributeName, rightValue);
-			}
+			Assign(navigator, assignType, attributeName, rightValue);
 		}
 	}
 
@@ -202,26 +171,14 @@ public class XPathEngine(IDataModelController? dataModelController)
 		return compiledExpression.Expression;
 	}
 
-	public void EnterScope()
-	{
-		_scopeStack.Push([]);
-	}
-
-	public void LeaveScope()
-	{
-		_scopeStack.Pop();
-	}
-
+	/// <summary>Declares the variable the location names, unless the data model has it already (SCXML, 4.6).</summary>
 	public void DeclareVariable(XPathCompiledExpression compiledExpression)
 	{
 		Infra.Requires(compiledExpression);
 
-		if (_scopeStack.Count > 0)
+		if (compiledExpression.VariableName is { } name && !_root.ContainsKey(name, caseInsensitive: false))
 		{
-			// The variable of the location '$name' is looked up by its name, without the sign.
-			var name = compiledExpression.Expression is ['$', .. var variableName] ? variableName : compiledExpression.Expression;
-
-			_scopeStack.Peek()[name] = DataModelValue.Undefined;
+			_root[name] = DataModelValue.Undefined;
 		}
 	}
 }

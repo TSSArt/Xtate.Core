@@ -89,7 +89,7 @@ public class XPathLocationExpressionEvaluator : ILocationEvaluator, ILocationExp
 
 #endregion
 
-	public async ValueTask DeclareLocalVariable()
+	public async ValueTask DeclareVariable()
 	{
 		var engine = await EngineFactory().ConfigureAwait(false);
 

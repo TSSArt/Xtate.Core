@@ -27,13 +27,13 @@ public class DetailedErrorProcessor(SessionId? sessionId) : IErrorProcessor
 
 #region Interface IErrorProcessor
 
-	public void ThrowIfErrors()
+	public void ThrowIfErrors(Exception? cause = null)
 	{
 		if (_errors is { } errors)
 		{
 			_errors = null;
 
-			throw new StateMachineValidationException(errors.ToImmutable(), sessionId);
+			throw new StateMachineValidationException(errors.ToImmutable(), sessionId, cause);
 		}
 	}
 

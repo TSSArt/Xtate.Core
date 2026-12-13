@@ -25,8 +25,6 @@ namespace Xtate.Interpreter.Services;
 
 public class StateMachineContext : IStateMachineContext
 {
-	private readonly CancellationTokenSource _destroyTokenSource = new();
-
 	public required ICaseSensitivity CaseSensitivity { private get; [SetByIoC] init; }
 
 	public required IStateMachine StateMachine { private get; [SetByIoC] init; }
@@ -54,9 +52,7 @@ public class StateMachineContext : IStateMachineContext
 
 	public DataModelValue DoneData { get; set; }
 
-	public CancellationToken DestroyToken => _destroyTokenSource.Token;
-
-	public void SignalDestroy() => _destroyTokenSource.Cancel();
+	public CancellationToken DestroyToken { get; set; }
 
 #endregion
 

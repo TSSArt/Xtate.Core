@@ -18,6 +18,7 @@
 using Xtate.Ancestor.Extensions;
 using Xtate.DataModel;
 using Xtate.Interpreter.Model;
+using Xtate.IoC.Tools;
 using Xtate.Logging.Extensions;
 using Xtate.ResourceLoaders;
 using Xtate.StateMachine;
@@ -51,6 +52,8 @@ public class InterpreterModelBuilder : StateMachineVisitor
 	public required IErrorProcessorService<InterpreterModelBuilder> ErrorProcessorService { private get; [SetByIoC] init; }
 
 	public required IResourceLoader ResourceLoader { private get; [SetByIoC] init; }
+
+	public required DisposeToken DisposeToken { private get; [SetByIoC] init; }
 
 	public required Func<DocumentIdNode, IInitial, InitialNode> InitialNodeFactory { private get; [SetByIoC] init; }
 
@@ -228,7 +231,7 @@ public class InterpreterModelBuilder : StateMachineVisitor
 				content = await resource.GetContent().ConfigureAwait(false);
 			}
 		}
-		catch (Exception ex) when (ex is not OperationCanceledException)
+		catch (Exception ex) when (ex is not OperationCanceledException || !DisposeToken.IsCancellationRequested)
 		{
 			throw new XtateException(Res.Format(Resources.Exception_FailedToLoadExternalScript, uri.ToLogString()), ex);
 		}

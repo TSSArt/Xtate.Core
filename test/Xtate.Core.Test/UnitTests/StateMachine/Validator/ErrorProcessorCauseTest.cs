@@ -41,7 +41,7 @@ public class ErrorProcessorCauseTest
 		var processor = new DetailedErrorProcessor(sessionId: null);
 		((IErrorProcessor)processor).AddError(new ErrorItem(typeof(ErrorProcessorCauseTest), message: "error", cause));
 
-		var exception = Assert.ThrowsExactly<StateMachineValidationException>(processor.ThrowIfErrors);
+		var exception = Assert.ThrowsExactly<StateMachineValidationException>(() => processor.ThrowIfErrors());
 
 		Assert.AreSame(cause, exception.InnerException);
 	}

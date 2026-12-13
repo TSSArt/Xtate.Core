@@ -89,6 +89,55 @@ public class XIncludeReaderLimitsTest
 		Assert.DoesNotContain("secret-token", failure.Message);
 	}
 
+	[TestMethod]
+	public void DocumentThatIncludesItself_UnderAnotherXmlBase_IsStopped()
+	{
+		const string content = $"<again xmlns:xi='{XIncludeNs}' xml:base='https://example.test/sub/'><xi:include href='../self.xml'/></again>";
+		var resolver = new CountingResolver(static _ => content, RunawayLoads);
+		using var reader = CreateReader($"<root xmlns:xi='{XIncludeNs}'><xi:include href='self.xml'/></root>", resolver, maxNestingLevel: 0);
+
+		Assert.ThrowsExactly<XIncludeException>(() =>
+												{
+													while (reader.Read()) { }
+												});
+
+		Assert.AreEqual(expected: 1, resolver.LoadCount);
+	}
+
+	[TestMethod]
+	public void DocumentNamedByXmlBase_IsNotACycle()
+	{
+		var resolver = new CountingResolver(static _ => "<included/>", RunawayLoads);
+		using var reader = CreateReader($"<root xmlns:xi='{XIncludeNs}' xml:base='https://example.test/other.xml'><xi:include href='other.xml'/></root>", resolver, maxNestingLevel: 0);
+		var elements = new List<string>();
+
+		while (reader.Read())
+		{
+			if (reader.NodeType == XmlNodeType.Element)
+			{
+				elements.Add(reader.LocalName);
+			}
+		}
+
+		Assert.AreEqual(expected: "root,included", string.Join(",", elements));
+	}
+
+	[TestMethod]
+	public void ReferenceThatIsNotAUri_IsReportedWithItsPositionAndWithoutItsText()
+	{
+		var resolver = new CountingResolver(static _ => "<included/>", RunawayLoads);
+		using var reader = CreateReader($"<root xmlns:xi='{XIncludeNs}'><xi:include href='https://user:pass-word@[bad/inc.xml?token=secret-token'/></root>", resolver, maxNestingLevel: 0);
+
+		var failure = Assert.ThrowsExactly<XIncludeException>(() =>
+															  {
+																  while (reader.Read()) { }
+															  });
+
+		Assert.IsNotNull(failure.LineNumber);
+		Assert.DoesNotContain("pass-word", failure.Message);
+		Assert.DoesNotContain("secret-token", failure.Message);
+	}
+
 	private static XIncludeReader CreateReader(string source, XmlResolver resolver, int maxNestingLevel)
 	{
 		var settings = new XmlReaderSettings { XmlResolver = resolver };

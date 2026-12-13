@@ -29,23 +29,23 @@ public class DefaultContentBodyEvaluator(IContentBody contentBody) : ContentBody
 
 	private DataModelValue _contentValue;
 
-	private Exception? _parseException;
+	private bool _parsed;
 
 	public required Deferred<ILogger<DefaultContentBodyEvaluator>> Logger { private get; [SetByIoC] init; }
 
 	public override async ValueTask<IObject> EvaluateObject()
 	{
 		// A failed parse is not repeated: the value stays undefined and the failure is recorded once for the element.
-		if (_contentValue.IsUndefined && _parseException is null)
+		if (!_parsed)
 		{
+			_parsed = true;
+
 			try
 			{
 				_contentValue = ParseToDataModel();
 			}
 			catch (Exception exception)
 			{
-				_parseException = exception;
-
 				var logger = await Logger().ConfigureAwait(false);
 				await logger.LogContentParseFailure(ParseFailedEventId, this, exception).ConfigureAwait(false);
 			}

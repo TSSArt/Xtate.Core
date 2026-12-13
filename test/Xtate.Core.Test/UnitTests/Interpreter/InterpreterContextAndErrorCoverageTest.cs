@@ -99,9 +99,9 @@ public class InterpreterContextAndErrorCoverageTest
 		Assert.AreEqual(DestroyReason.QueueClosed, queueClosed.Reason);
 		Assert.AreEqual(DestroyReason.DestroySignal, destroySignal.Reason);
 		Assert.AreSame(inner, destroySignal.InnerException);
-		Assert.IsTrue(errors.IsDestroyError(liveLock));
-		Assert.IsTrue(errors.IsDestroyError(new Exception(message: "outer", queueClosed)));
-		Assert.IsFalse(otherScope.IsDestroyError(liveLock));
+		Assert.AreSame(liveLock, errors.GetDestroyError(liveLock));
+		Assert.AreSame(queueClosed, errors.GetDestroyError(new Exception(message: "outer", queueClosed)));
+		Assert.IsNull(otherScope.GetDestroyError(liveLock));
 
 		var platformMessage = errors.PlatformError("message");
 		var platformInner = errors.PlatformError(inner);

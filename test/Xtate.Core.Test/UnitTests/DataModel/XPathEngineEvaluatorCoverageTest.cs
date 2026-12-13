@@ -45,7 +45,7 @@ public class XPathEngineEvaluatorCoverageTest
 	}
 
 	[TestMethod]
-	public void EngineCreatesRootAndScopedVariablesWithNearestScopePrecedence()
+	public void DeclaredVariableIsAddedToTheDataModelUnlessItIsThere()
 	{
 		var root = new DataModelList { ["existing"] = "root" };
 		var engine = CreateEngine(root);
@@ -54,17 +54,17 @@ public class XPathEngineEvaluatorCoverageTest
 		Assert.ThrowsExactly<ExecutionException>([ExcludeFromCodeCoverage]() => engine.GetVariable("created"));
 		Assert.IsFalse(root.ContainsKey(key: "created", caseInsensitive: false));
 
-		engine.EnterScope();
 		var local = Compile(expression: "local", engine);
 		engine.DeclareVariable(local);
-		Assert.IsFalse(root.ContainsKey(key: "local", caseInsensitive: false));
+		Assert.IsTrue(root.ContainsKey(key: "local", caseInsensitive: false));
 		Assert.AreEqual(string.Empty, FirstValue(engine.GetVariable("local")));
 		Assert.AreEqual(expected: "local", engine.GetName(local));
-		engine.LeaveScope();
 
-		Assert.IsFalse(root.ContainsKey(key: "local", caseInsensitive: false));
-		engine.DeclareVariable(Compile(expression: "ignored", engine));
-		Assert.IsFalse(root.ContainsKey(key: "ignored", caseInsensitive: false));
+		engine.DeclareVariable(Compile(expression: "$existing", engine));
+		Assert.AreEqual(expected: "root", root["existing"].AsString());
+
+		engine.DeclareVariable(Compile(expression: "path/to/node", engine));
+		Assert.AreEqual(expected: 2, root.Count);
 		Assert.ThrowsExactly<ArgumentException>([ExcludeFromCodeCoverage]() => engine.GetVariable(string.Empty));
 	}
 
@@ -179,16 +179,14 @@ public class XPathEngineEvaluatorCoverageTest
 		await evaluator.SetValue(new XPathObject("new"));
 		Assert.AreEqual(expected: "new", root["target"].AsString());
 
-		engine.EnterScope();
 		var localSource = new XPathLocationExpression(Mock.Of<ILocationExpression>(e => e.Expression == "local"), XPathAssignType.Replace, attribute: null);
 		var local = new XPathLocationExpressionEvaluator(localSource, Compile(expression: "local", engine)) { EngineFactory = () => new ValueTask<XPathEngine>(engine) };
-		await local.DeclareLocalVariable();
+		await local.DeclareVariable();
 		Assert.AreEqual(string.Empty, FirstValue(engine.GetVariable("local")));
-		engine.LeaveScope();
 	}
 
 	[TestMethod]
-	public async Task LocationEvaluatorGetsNameValueAndDeclaresScopedVariablesWithoutMutation()
+	public async Task LocationEvaluatorGetsNameValueAndDeclaresVariables()
 	{
 		var root = new DataModelList { ["target"] = "old" };
 		var engine = CreateEngine(root);
@@ -200,12 +198,10 @@ public class XPathEngineEvaluatorCoverageTest
 		Assert.AreEqual(expected: "target", await evaluator.GetName());
 		Assert.AreEqual(expected: "old", (await evaluator.GetValue()).ToObject());
 
-		engine.EnterScope();
 		var localSource = new XPathLocationExpression(Mock.Of<ILocationExpression>(e => e.Expression == "local"), XPathAssignType.Replace, attribute: null);
 		var local = new XPathLocationExpressionEvaluator(localSource, Compile(expression: "local", engine)) { EngineFactory = () => new ValueTask<XPathEngine>(engine) };
-		await local.DeclareLocalVariable();
+		await local.DeclareVariable();
 		Assert.AreEqual(string.Empty, FirstValue(engine.GetVariable("local")));
-		engine.LeaveScope();
 	}
 
 	[TestMethod]
@@ -267,22 +263,25 @@ public class XPathEngineEvaluatorCoverageTest
 	}
 
 	[TestMethod]
-	public async Task ForEachEvaluatorCreatesAndRemovesItemAndIndexScopeForEmptyArray()
+	public async Task ForEachEvaluatorDeclaresItemAndIndexForEmptyArray()
 	{
 		var root = new DataModelList();
 		var engine = CreateEngine(root);
 		var withIndex = CreateForEachEvaluator(engine, arrayExpression: "missing/item", includeIndex: true);
 		var withoutIndex = CreateForEachEvaluator(engine, arrayExpression: "missing/item", includeIndex: false);
 
-		await withIndex.Execute();
 		await withoutIndex.Execute();
 
-		Assert.IsFalse(root.ContainsKey(key: "item", caseInsensitive: false));
+		Assert.IsTrue(root.ContainsKey(key: "item", caseInsensitive: false));
 		Assert.IsFalse(root.ContainsKey(key: "index", caseInsensitive: false));
+
+		await withIndex.Execute();
+
+		Assert.IsTrue(root.ContainsKey(key: "index", caseInsensitive: false));
 	}
 
 	[TestMethod]
-	public async Task ForEachEvaluatorProcessesNonEmptyArrayAndLeavesScope()
+	public async Task ForEachEvaluatorKeepsTheLastItemAfterTheLoop()
 	{
 		var items = new DataModelList { { "item", "one" }, { "item", "two" } };
 		var root = new DataModelList { ["items"] = items };
@@ -291,8 +290,8 @@ public class XPathEngineEvaluatorCoverageTest
 
 		await evaluator.Execute();
 
-		Assert.IsFalse(root.ContainsKey(key: "item", caseInsensitive: false));
-		Assert.IsFalse(root.ContainsKey(key: "index", caseInsensitive: false));
+		Assert.AreEqual(expected: "two", FirstValue(engine.GetVariable("item")));
+		Assert.IsTrue(root.ContainsKey(key: "index", caseInsensitive: false));
 	}
 
 	private static XPathEngine CreateEngine(DataModelList dataModel) => new(Mock.Of<IDataModelController>(controller => controller.DataModel == dataModel));
@@ -341,7 +340,7 @@ public class XPathEngineEvaluatorCoverageTest
 		forEach.SetupGet(static f => f.Index).Returns(index);
 		forEach.SetupGet(static f => f.Action).Returns([]);
 
-		return new XPathForEachEvaluator(forEach.Object) { EngineFactory = () => new ValueTask<XPathEngine>(engine) };
+		return new XPathForEachEvaluator(forEach.Object);
 	}
 
 	private static string FirstValue(object variable)

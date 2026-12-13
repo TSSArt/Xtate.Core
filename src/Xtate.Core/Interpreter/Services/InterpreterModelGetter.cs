@@ -36,7 +36,8 @@ public class InterpreterModelGetter
 		}
 		catch (Exception ex)
 		{
-			ThrowIfErrors(ex);
+			// The collected validation errors win over a failed build, but the failure stays as their inner exception.
+			ErrorProcessor.ThrowIfErrors(ex);
 
 			throw;
 		}
@@ -44,18 +45,5 @@ public class InterpreterModelGetter
 		ErrorProcessor.ThrowIfErrors();
 
 		return model;
-	}
-
-	// The collected validation errors win over a failed build, but the failure stays as their inner exception.
-	private void ThrowIfErrors(Exception buildException)
-	{
-		try
-		{
-			ErrorProcessor.ThrowIfErrors();
-		}
-		catch (StateMachineValidationException validationException) when (!ReferenceEquals(validationException, buildException))
-		{
-			throw new StateMachineValidationException(validationException.ValidationMessages, validationException.SessionId, buildException);
-		}
 	}
 }

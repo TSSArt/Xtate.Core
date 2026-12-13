@@ -37,28 +37,15 @@ public class XPathForEachEvaluator : DefaultForEachEvaluator
 		_indexEvaluator = base.Index?.UseAncestor.As<XPathLocationExpressionEvaluator>();
 	}
 
-	public required Func<ValueTask<XPathEngine>> EngineFactory { private get; [SetByIoC] init; }
-
 	public override async ValueTask Execute()
 	{
-		var engine = await EngineFactory().ConfigureAwait(false);
+		await _itemEvaluator.DeclareVariable().ConfigureAwait(false);
 
-		engine.EnterScope();
-
-		try
+		if (_indexEvaluator is not null)
 		{
-			await _itemEvaluator.DeclareLocalVariable().ConfigureAwait(false);
-
-			if (_indexEvaluator is not null)
-			{
-				await _indexEvaluator.DeclareLocalVariable().ConfigureAwait(false);
-			}
-
-			await base.Execute().ConfigureAwait(false);
+			await _indexEvaluator.DeclareVariable().ConfigureAwait(false);
 		}
-		finally
-		{
-			engine.LeaveScope();
-		}
+
+		await base.Execute().ConfigureAwait(false);
 	}
 }

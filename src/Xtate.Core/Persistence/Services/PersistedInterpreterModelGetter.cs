@@ -54,10 +54,15 @@ public class PersistedInterpreterModelGetter
 			{
 				interpreterModel = await InterpreterModelBuilder.BuildModel(true).ConfigureAwait(false);
 			}
-			finally
+			catch (Exception ex)
 			{
-				ErrorProcessor.ThrowIfErrors();
+				// The collected validation errors win over a failed build, but the failure stays as their inner exception.
+				ErrorProcessor.ThrowIfErrors(ex);
+
+				throw;
 			}
+
+			ErrorProcessor.ThrowIfErrors();
 
 			await SaveInterpreterModel(interpreterModel).ConfigureAwait(false);
 

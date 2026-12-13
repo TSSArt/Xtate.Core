@@ -38,9 +38,9 @@ public interface IStateMachineContext
 
 	DataModelValue DoneData { get; set; }
 
-	/// <summary>Signalled by <see cref="SignalDestroy" />, when the machine is destroyed.</summary>
-	CancellationToken DestroyToken { get; }
-
-	/// <summary>Tells the data model that the machine is destroyed, so that it stops a running script.</summary>
-	void SignalDestroy();
+	/// <summary>
+	///     Stops a running script when the machine is destroyed. The interpreter sets it: the exit handlers get a token
+	///     that is never cancelled, because they have to run also in a destroyed machine.
+	/// </summary>
+	CancellationToken DestroyToken { get; set; }
 }

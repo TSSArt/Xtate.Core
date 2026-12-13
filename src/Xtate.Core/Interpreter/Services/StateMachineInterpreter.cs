@@ -70,6 +70,8 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 	private static int _loggerFailureReported;
 
+	private readonly CancellationTokenSource _destroySource = new();
+
 	private bool _running = true;
 
 	private StateMachineDestroyedException? _stateMachineDestroyedException;
@@ -115,7 +117,7 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 		StopWaitingExternalEvents();
 
-		StateMachineContext.SignalDestroy();
+		_destroySource.Cancel();
 	}
 
 #endregion
@@ -159,6 +161,8 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 	protected virtual async ValueTask Interpret()
 	{
+		StateMachineContext.DestroyToken = _destroySource.Token;
+
 		try
 		{
 			await EnterSteps().ConfigureAwait(false);
@@ -166,16 +170,16 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 			ThrowIfDestroying();
 		}
-		catch (Exception ex) when (StateMachineRuntimeError.IsDestroyError(ex) || IsDestroyCancellation(ex))
+		catch (Exception ex) when (GetDestroyed(ex) is { } destroyed)
 		{
-			await LogDestroy(ex).ConfigureAwait(false);
+			await LogDestroy(destroyed).ConfigureAwait(false);
 			await NotifyInterpreterState(StateMachineInterpreterState.Destroying).ConfigureAwait(false);
 			await ExitSteps().ConfigureAwait(false);
 
 			// A script stopped by the destroy ends the machine with the destroy exception.
-			if (!StateMachineRuntimeError.IsDestroyError(ex))
+			if (IsDestroyCancellation(ex))
 			{
-				ThrowIfDestroying();
+				throw destroyed;
 			}
 
 			throw;
@@ -191,9 +195,9 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 	}
 
 	// A live lock is recorded where it is detected, with the numbers behind the decision.
-	private async ValueTask LogDestroy(Exception exception)
+	private async ValueTask LogDestroy(StateMachineDestroyedException destroyed)
 	{
-		if ((StateMachineRuntimeError.GetDestroyError(exception) ?? _stateMachineDestroyedException) is { Reason: not DestroyReason.LiveLock } destroyed)
+		if (destroyed.Reason is not DestroyReason.LiveLock)
 		{
 			await Logger.Write(Level.Info, MachineDestroyedEventId, $@"State machine is destroyed. Reason: [{destroyed.Reason:@reason}], Cause: [{destroyed.InnerException?.GetType().Name:@causeType}]").ConfigureAwait(false);
 		}
@@ -212,6 +216,9 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 	protected virtual async ValueTask ExitSteps()
 	{
+		// The exit handlers run to their end, also when the machine is being destroyed.
+		StateMachineContext.DestroyToken = CancellationToken.None;
+
 		await ExitInterpreter().ConfigureAwait(false);
 		await NotifyInterpreterState(StateMachineInterpreterState.Completed).ConfigureAwait(false);
 	}
@@ -376,11 +383,6 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 	{
 		var unhandledErrorBehaviour = UnhandledErrorBehaviour?.Behaviour ?? Interpreter.UnhandledErrorBehaviour.DestroyStateMachine;
 
-		if (unhandledErrorBehaviour is not (Interpreter.UnhandledErrorBehaviour.IgnoreError or Interpreter.UnhandledErrorBehaviour.DestroyStateMachine or Interpreter.UnhandledErrorBehaviour.TerminateStateMachine))
-		{
-			throw Infra.Unmatched(unhandledErrorBehaviour);
-		}
-
 		var logLevel = unhandledErrorBehaviour == Interpreter.UnhandledErrorBehaviour.IgnoreError ? Level.Warning : Level.Error;
 		var exception = incomingEvent.UseAncestor.Is<Exception>(out var ancestor) ? ancestor : null;
 
@@ -402,6 +404,12 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 			case Interpreter.UnhandledErrorBehaviour.TerminateStateMachine:
 				throw GetUnhandledErrorException();
+
+			case Interpreter.UnhandledErrorBehaviour.IgnoreError:
+				break;
+
+			default:
+				throw Infra.Unmatched(unhandledErrorBehaviour);
 		}
 
 		return;
@@ -1160,7 +1168,10 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 	// A script stopped by the destroy of the machine is not an error of the machine: the destroy goes on.
 	protected virtual bool IsError(Exception ex) => ex is not OperationCanceledException || !(DisposeToken.IsCancellationRequested || IsDestroyCancellation(ex));
 
-	private bool IsDestroyCancellation(Exception ex) => ex is OperationCanceledException && _stateMachineDestroyedException is not null && StateMachineContext.DestroyToken.IsCancellationRequested;
+	private StateMachineDestroyedException? GetDestroyed(Exception ex) => IsDestroyCancellation(ex) ? _stateMachineDestroyedException : StateMachineRuntimeError.GetDestroyError(ex);
+
+	// Only the cancellation the destroy itself caused: another operation may be cancelled at the same time for its own reason.
+	private bool IsDestroyCancellation(Exception ex) => ex is OperationCanceledException canceled && canceled.CancellationToken == _destroySource.Token;
 
 	private async ValueTask Error(object source, Exception exception, bool logLoggerErrors = true)
 	{

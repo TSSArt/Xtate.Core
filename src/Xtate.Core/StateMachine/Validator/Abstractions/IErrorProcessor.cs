@@ -21,5 +21,7 @@ public interface IErrorProcessor
 {
 	void AddError(ErrorItem errorItem);
 
-	void ThrowIfErrors();
+	/// <summary>Throws the collected errors, if there are any.</summary>
+	/// <param name="cause">The failure that stopped the work in which the errors were collected; kept as the inner exception.</param>
+	void ThrowIfErrors(Exception? cause = null);
 }

@@ -20,12 +20,13 @@ namespace Xtate.Core.Test.StateMachines.XPath;
 [TestClass]
 public class XPathForEachTest : ScxmlTestRunnerBase
 {
-	private static string Machine(string item, string donedata) =>
+	private static string Machine(string item, string donedata, string data = "") =>
 		$"""
 		 <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="xpath" initial="start">
 		   <datamodel>
 		 	<data id="items"><i xmlns="">a</i><i xmlns="">b</i></data>
 		 	<data id="last" expr="'none'"/>
+		 	{data}
 		   </datamodel>
 		   <state id="start">
 		 	<onentry>
@@ -50,6 +51,13 @@ public class XPathForEachTest : ScxmlTestRunnerBase
 	public Task ItemIsAvailableInTheBody() => ExecuteTestCase(new ScxmlTestCase(Name: "XPath/ForEachItem", Machine(item: "$entry", donedata: "string($last)"), ExpectedFinalData: "b"));
 
 	[TestMethod]
-	[Ignore("XPathLocationExpressionEvaluator.SetValue: a plain variable name in foreach/@item, as SCXML 4.6 writes it, is evaluated as a path in the data model and not as the declared local variable, so the item is never assigned.")]
 	public Task ItemNamedWithoutSignIsAvailableInTheBody() => ExecuteTestCase(new ScxmlTestCase(Name: "XPath/ForEachPlainItem", Machine(item: "entry", donedata: "string($last)"), ExpectedFinalData: "b"));
+
+	[TestMethod]
+	public Task NewItemStaysDeclaredAfterTheLoop() => ExecuteTestCase(new ScxmlTestCase(Name: "XPath/ForEachNewItem", Machine(item: "$entry", donedata: "string($entry)"), ExpectedFinalData: "b"));
+
+	[TestMethod]
+	public Task ExistingDataIsUsedAsTheItem() =>
+		ExecuteTestCase(
+			new ScxmlTestCase(Name: "XPath/ForEachExistingItem", Machine(item: "$entry", donedata: "string($entry)", data: """<data id="entry" expr="'old'"/>"""), ExpectedFinalData: "b"));
 }

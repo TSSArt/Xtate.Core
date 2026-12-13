@@ -45,9 +45,7 @@ public class NoStateMachineContext : IStateMachinePersistenceContext
 
 	public DataModelValue DoneData { get; set; }
 
-	public CancellationToken DestroyToken => CancellationToken.None;
-
-	public void SignalDestroy() { }
+	public CancellationToken DestroyToken { get; set; }
 
 #endregion
 

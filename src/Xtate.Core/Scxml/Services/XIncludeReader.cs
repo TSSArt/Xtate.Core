@@ -264,13 +264,16 @@ public class XIncludeReader : DelegatedXmlReader
 		}
 		catch (UriFormatException ex)
 		{
-			throw new XIncludeException(Res.Format(Resources.Exception_InvalidURI, href), ex);
+			throw new XIncludeException(Res.Format(Resources.Exception_InvalidURI, ToLogString(href)), InnerReader, ex);
 		}
 		catch (Exception ex)
 		{
-			throw new XIncludeException(Res.Format(Resources.Exception_UnresolvableURI, href), ex);
+			throw new XIncludeException(Res.Format(Resources.Exception_UnresolvableURI, ToLogString(href)), InnerReader, ex);
 		}
 	}
+
+	// A reference that is not a URI cannot be cleaned of credentials, so it is not shown; the position of the element is in the message.
+	private static string ToLogString(string href) => Uri.TryCreate(href, UriKind.RelativeOrAbsolute, out var uri) ? uri.ToLogString() : @"...";
 
 	[SuppressMessage(category: "ReSharper", checkId: "MethodHasAsyncOverload")]
 	private async ValueTask<Resource> LoadAcquiredData(Uri uri, bool useAsync)
@@ -331,7 +334,8 @@ public class XIncludeReader : DelegatedXmlReader
 
 	private async ValueTask<bool> ProcessInterDocXmlInclusion(Uri uri, bool useAsync)
 	{
-		EnsureNestingLevel(uri);
+		EnsureNestingLevel();
+		EnsureNotCircular(uri);
 
 		var resource = await LoadAcquiredData(uri, useAsync).ConfigureAwait(false);
 		var stream = await resource.GetStream(true).ConfigureAwait(false);
@@ -354,7 +358,7 @@ public class XIncludeReader : DelegatedXmlReader
 		return settings;
 	}
 
-	private void EnsureNestingLevel(Uri? uri = null)
+	private void EnsureNestingLevel()
 	{
 		var maxNestingLevel = XIncludeOptions?.MaxNestingLevel ?? 0;
 
@@ -362,39 +366,23 @@ public class XIncludeReader : DelegatedXmlReader
 		{
 			throw new XIncludeException(Resources.Exception_NestingReachedLevelInclusion, InnerReader);
 		}
+	}
 
-		// Without a limit a document that includes itself would never end: a document that is being read is not included again.
-		if (uri is not null && IsBeingRead(uri))
+	// Without a nesting limit a document that includes itself would never end: a document that is being read is not included again.
+	private void EnsureNotCircular(Uri uri)
+	{
+		var target = uri.GetLeftPart(UriPartial.Query);
+
+		if (IsSameDocument(InnerReader, target) || _sourceReaders?.Any(reader => IsSameDocument(reader, target)) == true)
 		{
 			throw new XIncludeException(Resources.Exception_NestingReachedLevelInclusion, InnerReader);
 		}
 	}
 
-	private bool IsBeingRead(Uri uri)
-	{
-		var target = uri.GetLeftPart(UriPartial.Query);
-
-		if (IsSameDocument(InnerReader, target))
-		{
-			return true;
-		}
-
-		if (_sourceReaders is not null)
-		{
-			foreach (var reader in _sourceReaders)
-			{
-				if (IsSameDocument(reader, target))
-				{
-					return true;
-				}
-			}
-		}
-
-		return false;
-	}
-
 	private static bool IsSameDocument(XmlReader reader, string target) =>
-		reader.BaseURI is { Length: > 0 } baseUri && Uri.TryCreate(baseUri, UriKind.Absolute, out var source) && string.Equals(source.GetLeftPart(UriPartial.Query), target, StringComparison.Ordinal);
+		reader is XmlBaseReader { DocumentUri: { Length: > 0 } documentUri }
+		&& Uri.TryCreate(documentUri, UriKind.Absolute, out var source)
+		&& string.Equals(source.GetLeftPart(UriPartial.Query), target, StringComparison.Ordinal);
 
 	private void PushInnerReader(XmlReader newInnerReader)
 	{

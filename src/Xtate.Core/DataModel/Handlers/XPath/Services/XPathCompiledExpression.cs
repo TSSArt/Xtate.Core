@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Xml;
 using System.Xml.XPath;
 
 namespace Xtate.DataModel.XPath.Services;
@@ -37,6 +38,17 @@ public class XPathCompiledExpression
 	public XPathResultType ReturnType => _xPathExpression.ReturnType;
 
 	public string Expression => _xPathExpression.Expression;
+
+	/// <summary>The name of the variable when the expression is nothing but a variable: <c>$name</c> or <c>name</c>.</summary>
+	public string? VariableName
+	{
+		get
+		{
+			var name = Expression is ['$', .. var variable] ? variable : Expression;
+
+			return name.Length > 0 && XmlConvert.IsStartNCNameChar(name[0]) && name.All(XmlConvert.IsNCNameChar) ? name : null;
+		}
+	}
 
 	public async ValueTask<XPathExpression> GetXPathExpression()
 	{

@@ -44,7 +44,7 @@ public class DetailedErrorProcessorCoverageTest
 		errorProcessor.AddError(first);
 		errorProcessor.AddError(second);
 
-		var exception = Assert.ThrowsExactly<StateMachineValidationException>(processor.ThrowIfErrors);
+		var exception = Assert.ThrowsExactly<StateMachineValidationException>(() => processor.ThrowIfErrors());
 
 		Assert.AreSame(sessionId, exception.SessionId);
 		Assert.AreEqual(expected: 2, exception.ValidationMessages.Length);

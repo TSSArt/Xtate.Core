@@ -25,7 +25,7 @@ public sealed class DefaultErrorProcessor : IErrorProcessor
 {
 #region Interface IErrorProcessor
 
-	public void ThrowIfErrors() { }
+	public void ThrowIfErrors(Exception? cause = null) { }
 
 	void IErrorProcessor.AddError(ErrorItem errorItem) => throw new StateMachineValidationException([errorItem]);
 
