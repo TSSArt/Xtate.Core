@@ -133,6 +133,28 @@ public class PersistenceCollectionControllerCoverageTest
 	}
 
 	[TestMethod]
+	[Ignore("KeyListPersistingController.OnChanged stores the index of the record under Id, but the constructor reads Id as a document id: a key whose document id is not its record index is restored as another entity (or the restore fails an assertion)")]
+	public void KeyListControllerRestoresTheRecordOfAKeyWhoseDocumentIdIsNotItsIndex()
+	{
+		using var storage = new InMemoryStorage(false);
+		var bucket = new Bucket(storage);
+		var key = new DocumentEntity(7);
+		var item = new DocumentEntity(20);
+		var map = new DictionaryEntityMap(key, item);
+		var source = new KeyList<DocumentEntity>();
+
+		using (new KeyListPersistingController<DocumentEntity>(bucket, source, map))
+		{
+			source.Set(key, [item]);
+		}
+
+		var restored = new KeyList<DocumentEntity>();
+		using var controller = new KeyListPersistingController<DocumentEntity>(bucket, restored, map);
+		Assert.IsTrue(restored.TryGetValue(key, out var items));
+		CollectionAssert.AreEqual(new[] { item }, items);
+	}
+
+	[TestMethod]
 	public void EmptyKeyListRecordSurvivesRecreationAndCanBeUpdated()
 	{
 		using var storage = new InMemoryStorage(false);
