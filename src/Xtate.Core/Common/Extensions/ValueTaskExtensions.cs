@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Runtime.CompilerServices;
 using Xtate.TaskMonitor;
 
 namespace Xtate;
@@ -25,7 +26,7 @@ public static class ValueTaskExtensions
 	{
 		public void Forget() => _ = valueTask.Preserve();
 
-		public void Forget(ITaskMonitor taskMonitor) => taskMonitor.Forget(valueTask);
+		public void Forget(ITaskMonitor taskMonitor, [CallerArgumentExpression(nameof(valueTask))] string? operation = null) => taskMonitor.Forget(valueTask, operation);
 
 		public ValueTask WaitAsync(CancellationToken token) => valueTask.IsCompleted || !token.CanBeCanceled ? valueTask : new ValueTask(valueTask.AsTask().WaitAsync(token));
 
@@ -36,7 +37,7 @@ public static class ValueTaskExtensions
 	{
 		public void Forget() => _ = valueTask.Preserve();
 
-		public void Forget(ITaskMonitor taskMonitor) => taskMonitor.Forget(valueTask);
+		public void Forget(ITaskMonitor taskMonitor, [CallerArgumentExpression(nameof(valueTask))] string? operation = null) => taskMonitor.Forget(valueTask, operation);
 
 		public ValueTask<TResult> WaitAsync(CancellationToken token) => valueTask.IsCompleted || !token.CanBeCanceled ? valueTask : new ValueTask<TResult>(valueTask.AsTask().WaitAsync(token));
 

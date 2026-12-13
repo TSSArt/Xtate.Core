@@ -29,6 +29,10 @@ namespace Xtate.StateMachineHost.Services;
 [InstantiatedByIoC]
 public class ExternalServiceController : IExternalServiceController, IAsyncInitialization
 {
+	private const int ExecutionFailedEventId = 14101;
+
+	private const int ErrorNotSentEventId = 14102;
+
 	private readonly AsyncInit<ExternalServiceController, Task> _execute = new(controller => new ValueTask<Task>(controller.Execute().AsTask()));
 
 	public required IExternalService ExternalService { protected get; [SetByIoC] init; }
@@ -94,8 +98,8 @@ public class ExternalServiceController : IExternalServiceController, IAsyncIniti
 		}
 		catch (Exception ex)
 		{
-			await Logger.Write(Level.Error, eventId: 1, Resources.Message_ServiceExecutionError, exception).ConfigureAwait(false);
-			await Logger.Write(Level.Error, eventId: 2, Resources.Message_ErrorOnSendingErrorToParent, ex).ConfigureAwait(false);
+			await Logger.Write(Level.Error, ExecutionFailedEventId, Resources.Message_ServiceExecutionError, exception).ConfigureAwait(false);
+			await Logger.Write(Level.Error, ErrorNotSentEventId, Resources.Message_ErrorOnSendingErrorToParent, ex).ConfigureAwait(false);
 		}
 	}
 

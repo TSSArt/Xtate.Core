@@ -36,9 +36,9 @@ public class InvokeTest
 
 	private Mock<ILogProvider<IStateMachineInterpreter>> _loggerMockI = null!;
 
-	private Mock<ILogProvider<ILogController>> _loggerMockL = null!;
+	private Mock<ILogProvider<LogController>> _loggerMockL = null!;
 
-	private Mock<ILogProvider<IInvokeController>> _loggerMockV = null!;
+	private Mock<ILogProvider<InvokeController>> _loggerMockV = null!;
 
 	private StateMachineEntity _stateMachine;
 
@@ -69,7 +69,7 @@ public class InvokeTest
 							]
 						};
 
-		_loggerMockL = new Mock<ILogProvider<ILogController>>();
+		_loggerMockL = new Mock<ILogProvider<LogController>>();
 		_loggerMockL.Setup(s => s.IsEnabled(Level.Info)).Returns(true);
 		_loggerMockL.Setup(s => s.IsEnabled(Level.Trace)).Returns(true);
 		_loggerMockI = new Mock<ILogProvider<IStateMachineInterpreter>>();
@@ -78,7 +78,7 @@ public class InvokeTest
 		_loggerMockE = new Mock<ILogProvider<EventController>>();
 		_loggerMockE.Setup(s => s.IsEnabled(Level.Info)).Returns(true);
 		_loggerMockE.Setup(s => s.IsEnabled(Level.Trace)).Returns(true);
-		_loggerMockV = new Mock<ILogProvider<IInvokeController>>();
+		_loggerMockV = new Mock<ILogProvider<InvokeController>>();
 		_loggerMockV.Setup(s => s.IsEnabled(Level.Info)).Returns(true);
 		_loggerMockV.Setup(s => s.IsEnabled(Level.Trace)).Returns(true);
 
@@ -123,9 +123,9 @@ public class InvokeTest
 		_externalCommunicationMock.Verify(l => l.Cancel(InvokeId.FromString("invoke_id", invokeUniqueId), null));
 		_externalCommunicationMock.VerifyNoOtherCalls();
 
-		_loggerMockL.Verify(l => l.Write(Level.Info, 1, "FinalizeExecuted", It.IsAny<IEnumerable<LoggingParameter>>()));
-		_loggerMockV.Verify(l => l.Write(Level.Trace, 1, It.Is<string>(v => v.StartsWith("Start")), It.IsAny<IEnumerable<LoggingParameter>>()));
-		_loggerMockV.Verify(l => l.Write(Level.Trace, 2, It.Is<string>(v => v.StartsWith("Cancel")), It.IsAny<IEnumerable<LoggingParameter>>()));
+		_loggerMockL.Verify(l => l.Write(Level.Info, 11301, "FinalizeExecuted", It.IsAny<IEnumerable<LoggingParameter>>()));
+		_loggerMockV.Verify(l => l.Write(Level.Trace, 11101, It.Is<string>(v => v.StartsWith("Start")), It.IsAny<IEnumerable<LoggingParameter>>()));
+		_loggerMockV.Verify(l => l.Write(Level.Trace, 11102, It.Is<string>(v => v.StartsWith("Cancel")), It.IsAny<IEnumerable<LoggingParameter>>()));
 		_loggerMockL.Verify(l => l.IsEnabled(It.IsAny<Level>()));
 		_loggerMockV.Verify(l => l.IsEnabled(It.IsAny<Level>()));
 		_loggerMockV.Verify(l => l.Write(Level.Trace, It.IsAny<int>(), It.IsAny<string>(), It.IsAny<IEnumerable<LoggingParameter>>()));

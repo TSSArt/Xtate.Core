@@ -23,12 +23,14 @@ namespace Xtate.StateMachineHost.Services;
 
 public class DeadLetterQueue<TSource> : IDeadLetterQueue<TSource>
 {
-	public required ILogger<IDeadLetterQueue<TSource>> Logger { private get; [SetByIoC] init; }
+	private const int EventNotDeliveredEventId = 14001;
+
+	public required ILogger<DeadLetterQueue<TSource>> Logger { private get; [SetByIoC] init; }
 
 #region Interface IDeadLetterQueue<TSource>
 
 	public ValueTask Enqueue(ServiceId recipientServiceId, IIncomingEvent incomingEvent) =>
-		Logger.Write(Level.Warning, eventId: 1, $@"Event can't be delivered to {recipientServiceId.ServiceType:@serviceType} [{recipientServiceId:@serviceId}].", incomingEvent);
+		Logger.Write(Level.Warning, EventNotDeliveredEventId, $@"Event can't be delivered to {recipientServiceId.ServiceType:@serviceType} [{recipientServiceId:@serviceId}].", incomingEvent);
 
 #endregion
 }

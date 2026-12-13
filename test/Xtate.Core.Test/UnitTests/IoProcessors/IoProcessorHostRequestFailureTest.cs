@@ -62,7 +62,7 @@ public class IoProcessorHostRequestFailureTest
 			await Assert.ThrowsAsync<ProcessorException>(async () => await controller.SendEvent(host: null, name: null, target, new IncomingEvent { Name = (EventName)"first" }, timeout.Token));
 			await controller.SendEvent(host: null, name: null, target, new IncomingEvent { Name = (EventName)"second" }, timeout.Token);
 
-			logger.Verify(static value => value.Write(Level.Error, 1, It.IsAny<string>(), It.IsAny<Exception>()), Times.Never, "The loop of the host was left and retried after one message.");
+			logger.Verify(static value => value.Write(Level.Error, 13001, It.IsAny<string>(), It.IsAny<Exception>()), Times.Never, "The loop of the host was left and retried after one message.");
 		}
 		finally
 		{
@@ -85,11 +85,11 @@ public class IoProcessorHostRequestFailureTest
 
 		public ValueTask<TResult> WaitAsync<TResult>(ValueTask<TResult> valueTask, CancellationToken token) => valueTask;
 
-		public void Forget(Task task) => LastTask = task;
+		public void Forget(Task task, string? operation) => LastTask = task;
 
-		public void Forget(ValueTask valueTask) => LastTask = valueTask.AsTask();
+		public void Forget(ValueTask valueTask, string? operation) => LastTask = valueTask.AsTask();
 
-		public void Forget<TResult>(ValueTask<TResult> valueTask) => LastTask = valueTask.AsTask();
+		public void Forget<TResult>(ValueTask<TResult> valueTask, string? operation) => LastTask = valueTask.AsTask();
 
 	#endregion
 	}

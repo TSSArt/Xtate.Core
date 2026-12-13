@@ -440,7 +440,7 @@ public class TaskObservationRegressionTest
 
 		public TaskCompletionSource<Exception> Reported { get; } = new();
 
-		protected override ValueTask TaskFailed(Exception ex)
+		protected override ValueTask TaskFailed(Exception ex, string? operation)
 		{
 			ReportCount++;
 			Reported.TrySetResult(ex);
@@ -448,6 +448,6 @@ public class TaskObservationRegressionTest
 			return Report?.Invoke(ex) ?? ValueTask.CompletedTask;
 		}
 
-		protected override ValueTask TaskCancelled(OperationCanceledException ex) => TaskFailed(ex);
+		protected override ValueTask TaskCancelled(OperationCanceledException ex, string? operation) => TaskFailed(ex, operation);
 	}
 }

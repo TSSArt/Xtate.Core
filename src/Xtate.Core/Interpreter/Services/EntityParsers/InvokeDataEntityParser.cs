@@ -16,6 +16,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.DataModel;
+using Xtate.Logging;
+using Xtate.Logging.Extensions;
 using Xtate.Logging.Provider;
 
 namespace Xtate.Interpreter.Services;
@@ -31,7 +33,7 @@ public class InvokeDataEntityParser : EntityParserBase<InvokeData>
 
 		if (invokeData.Source is { } source)
 		{
-			yield return new LoggingParameter(name: @"InvokeSource", source);
+			yield return new LoggingParameter(name: @"InvokeSource", source.ToLogString());
 		}
 	}
 }

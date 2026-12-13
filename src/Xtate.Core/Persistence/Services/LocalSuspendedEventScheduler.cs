@@ -43,6 +43,10 @@ namespace Xtate.Persistence.Services;
 [InstantiatedByIoC]
 public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInitialization, IDisposable
 {
+	private const int SendFailedEventId = 15101;
+
+	private const int RemoveFailedEventId = 15102;
+
 	private const int SessionKey = 1;
 
 	private const int EventKey = 2;
@@ -189,7 +193,7 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 			{
 				if (Logger.IsEnabled(Level.Warning))
 				{
-					await Logger.Write(Level.Warning, eventId: 2, $@"Error on removing kept events of ended state machine. SessionId: [{sessionId:@sessionId}].", ex).ConfigureAwait(false);
+					await Logger.Write(Level.Warning, RemoveFailedEventId, $@"Error on removing kept events of ended state machine. SessionId: [{sessionId:@sessionId}].", ex).ConfigureAwait(false);
 				}
 			}
 		}
@@ -325,7 +329,7 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 			// The state machine does not have the event: the scheduler keeps it, and the host that starts next sends it.
 			if (Logger.IsEnabled(Level.Error))
 			{
-				await Logger.Write(Level.Error, eventId: 1, $@"Error on sending kept event. SendId: [{keptEvent.Event.SendId:@sendId}].", ex).ConfigureAwait(false);
+				await Logger.Write(Level.Error, SendFailedEventId, $@"Error on sending kept event. SendId: [{keptEvent.Event.SendId:@sendId}].", ex).ConfigureAwait(false);
 			}
 
 			return;

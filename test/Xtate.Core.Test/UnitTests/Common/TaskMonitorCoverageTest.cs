@@ -140,7 +140,7 @@ public class TaskMonitorCoverageTest
 		cancellationTokenSource.Cancel();
 		Assert.IsTrue(cancelled.TrySetCanceled(cancellationTokenSource.Token));
 		var cancellationLog = await CompleteWithin(logger.Next.Task);
-		Assert.AreEqual(Level.Warning, cancellationLog.Level);
+		Assert.AreEqual(Level.Debug, cancellationLog.Level);
 		Assert.IsInstanceOfType<OperationCanceledException>(cancellationLog.Entity);
 	}
 
@@ -159,14 +159,14 @@ public class TaskMonitorCoverageTest
 
 		public TaskCompletionSource<Exception> Failed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-		protected override ValueTask TaskCancelled(OperationCanceledException ex)
+		protected override ValueTask TaskCancelled(OperationCanceledException ex, string? operation)
 		{
 			Cancelled.TrySetResult(ex);
 
 			return ValueTask.CompletedTask;
 		}
 
-		protected override ValueTask TaskFailed(Exception ex)
+		protected override ValueTask TaskFailed(Exception ex, string? operation)
 		{
 			Failed.TrySetResult(ex);
 

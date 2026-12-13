@@ -16,6 +16,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.DataModel;
+using Xtate.Logging;
+using Xtate.Logging.Extensions;
 using Xtate.Logging.Provider;
 
 namespace Xtate.Interpreter.Services;
@@ -34,7 +36,7 @@ public class EventEntityParser : EntityParserBase<IIncomingEvent>
 
 		if (incomingEvent.Origin is { } origin)
 		{
-			yield return new LoggingParameter(name: @"Origin", origin);
+			yield return new LoggingParameter(name: @"Origin", origin.ToLogString());
 		}
 
 		if (incomingEvent.OriginType is { } originType)

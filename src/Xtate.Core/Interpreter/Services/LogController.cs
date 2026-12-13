@@ -24,9 +24,9 @@ namespace Xtate.Interpreter.Services;
 [InstantiatedByIoC]
 public class LogController : ILogController
 {
-	private const int EventId = 1;
+	private const int EventId = 11301;
 
-	public required ILogger<ILogController> Logger { private get; [SetByIoC] init; }
+	public required ILogger<LogController> Logger { private get; [SetByIoC] init; }
 
 #region Interface ILogController
 

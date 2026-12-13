@@ -48,7 +48,7 @@ public class InterpreterServiceCoverageTest
 								Name = EventName.FromString("event.name"),
 								SendId = SendId.FromString("send-id"),
 								Type = new FullUri("https://example.test/type"),
-								Target = new FullUri("https://example.test/target"),
+								Target = new FullUri("https://example.test/target?token=1"),
 								DelayMs = 250
 							};
 
@@ -59,7 +59,7 @@ public class InterpreterServiceCoverageTest
 		Assert.AreEqual(outgoingEvent.Name.ToString(), properties["EventName"].Value!.ToString());
 		Assert.AreEqual(outgoingEvent.SendId, properties["SendId"].Value);
 		Assert.AreEqual(outgoingEvent.Type, properties["EventType"].Value);
-		Assert.AreEqual(outgoingEvent.Target, properties["Target"].Value);
+		Assert.AreEqual(expected: "https://example.test/target", properties["Target"].Value);
 		Assert.AreEqual(expected: 250, properties["DelayMs"].Value);
 	}
 

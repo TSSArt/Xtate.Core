@@ -39,7 +39,7 @@ internal static class ScxmlRuntimeHarness
 	public static async ValueTask<DataModelValue> ExecuteAsync(string scxml,
 															   INotifyStateChanged? notification,
 															   ILogger<StateMachineInterpreter>? logger,
-															   ILogger<ILogController>? actionLogger = null)
+															   ILogger<LogController>? actionLogger = null)
 	{
 		await using var container = Container.Create<StateMachineProcessorModule>(services =>
 																				  {

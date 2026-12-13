@@ -344,11 +344,11 @@ public class ScopeManagerCompletionTest
 
 		public ValueTask<TResult> WaitAsync<TResult>(ValueTask<TResult> task, CancellationToken token) => new(task.AsTask().WaitAsync(token));
 
-		public void Forget(Task task) => Tasks.Add(task);
+		public void Forget(Task task, string? operation) => Tasks.Add(task);
 
-		public void Forget(ValueTask task) => Tasks.Add(task.AsTask());
+		public void Forget(ValueTask task, string? operation) => Tasks.Add(task.AsTask());
 
-		public void Forget<TResult>(ValueTask<TResult> task) => Tasks.Add(task.AsTask());
+		public void Forget<TResult>(ValueTask<TResult> task, string? operation) => Tasks.Add(task.AsTask());
 
 	#endregion
 	}

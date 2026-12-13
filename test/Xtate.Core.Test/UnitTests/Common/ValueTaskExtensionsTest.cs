@@ -104,14 +104,14 @@ public class ValueTaskExtensionsTest
 
 	#region Interface ITaskMonitor
 
-		public void Forget(Task task) { }
+		public void Forget(Task task, string? operation) { }
 
-		public void Forget(ValueTask valueTask)
+		public void Forget(ValueTask valueTask, string? operation)
 		{
 			ForgottenValueTasks.Add(valueTask);
 		}
 
-		public void Forget<TResult>(ValueTask<TResult> valueTask) { }
+		public void Forget<TResult>(ValueTask<TResult> valueTask, string? operation) { }
 
 		public Task WaitAsync(Task task, CancellationToken token) => task;
 

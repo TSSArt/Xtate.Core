@@ -24,6 +24,7 @@ using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.Logging;
+using Xtate.Logging.Internal;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
 using Xtate.Security;
@@ -125,7 +126,7 @@ public class MonitoredMachineEndTest
 				}
 			}
 
-			logger.Verify(static value => value.Write(Level.Error, 2, It.IsAny<string>(), It.IsAny<Exception>()), Times.Never, "An ordinary end of the machine is logged as a failed task.");
+			logger.Verify(static value => value.Write<Exception>(Level.Error, 10002, It.IsAny<LoggingInterpolatedStringHandler>(), It.IsAny<Exception>()), Times.Never, "An ordinary end of the machine is logged as a failed task.");
 		}
 	}
 
@@ -141,11 +142,11 @@ public class MonitoredMachineEndTest
 
 		public ValueTask<TResult> WaitAsync<TResult>(ValueTask<TResult> valueTask, CancellationToken token) => valueTask;
 
-		public void Forget(Task task) => observed.Enqueue(task);
+		public void Forget(Task task, string? operation) => observed.Enqueue(task);
 
-		public void Forget(ValueTask valueTask) => observed.Enqueue(valueTask.AsTask());
+		public void Forget(ValueTask valueTask, string? operation) => observed.Enqueue(valueTask.AsTask());
 
-		public void Forget<TResult>(ValueTask<TResult> valueTask) => observed.Enqueue(valueTask.AsTask());
+		public void Forget<TResult>(ValueTask<TResult> valueTask, string? operation) => observed.Enqueue(valueTask.AsTask());
 
 	#endregion
 	}

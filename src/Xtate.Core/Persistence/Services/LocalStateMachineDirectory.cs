@@ -44,6 +44,10 @@ namespace Xtate.Persistence.Services;
 [InstantiatedByIoC]
 public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitialization, IDisposable
 {
+	private const int ResumeFailedEventId = 15001;
+
+	private const int WriteFailedEventId = 15002;
+
 	private const int RootKey = 1;
 
 	private const int SessionKey = 2;
@@ -261,7 +265,7 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 				// The tree stays suspended: an event for one of its state machines tries again.
 				if (Logger.IsEnabled(Level.Error))
 				{
-					await Logger.Write(Level.Error, eventId: 1, $@"Error on resuming state machine. SessionId: [{rootSessionId:@sessionId}].", ex).ConfigureAwait(false);
+					await Logger.Write(Level.Error, ResumeFailedEventId, $@"Error on resuming state machine. SessionId: [{rootSessionId:@sessionId}].", ex).ConfigureAwait(false);
 				}
 			}
 		}
@@ -304,7 +308,7 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 			{
 				if (Logger.IsEnabled(Level.Warning))
 				{
-					await Logger.Write(Level.Warning, eventId: 2, @"Error on writing down the state of state machines. Trying again.", ex).ConfigureAwait(false);
+					await Logger.Write(Level.Warning, WriteFailedEventId, @"Error on writing down the state of state machines. Trying again.", ex).ConfigureAwait(false);
 				}
 			}
 

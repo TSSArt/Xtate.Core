@@ -132,7 +132,7 @@ public class EventAndInvokeControllerCoverageTest
 	public async Task InvokeControllerForwardsStartCancelAndEventsAndWritesTraceEntries()
 	{
 		var manager = new Mock<IExternalServiceManager>();
-		var logger = new Mock<ILogger<IInvokeController>>();
+		var logger = new Mock<ILogger<InvokeController>>();
 		var controller = CreateInvokeController(manager.Object, logger.Object);
 		var invokeId = InvokeId.FromString("invoke");
 		var invokeData = CreateInvokeData(invokeId);
@@ -200,12 +200,12 @@ public class EventAndInvokeControllerCoverageTest
 		};
 
 	private static InvokeController CreateInvokeController(IExternalServiceManager manager,
-														   ILogger<IInvokeController>? logger = null,
+														   ILogger<InvokeController>? logger = null,
 														   StateMachineRuntimeError? runtimeError = null) =>
 		new()
 		{
 			ExternalServiceManager = manager,
-			Logger = logger ?? Mock.Of<ILogger<IInvokeController>>(),
+			Logger = logger ?? Mock.Of<ILogger<InvokeController>>(),
 			StateMachineRuntimeError = runtimeError ?? new StateMachineRuntimeError(new ScopeObject())
 		};
 

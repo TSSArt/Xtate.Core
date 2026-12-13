@@ -22,6 +22,8 @@ namespace Xtate.IoProcessors;
 
 public abstract class ResilientIoProcessorHostBase : IoProcessorHostBase
 {
+	private const int BackgroundProcessFailedEventId = 13001;
+
 	public required ILogger<ResilientIoProcessorHostBase> LoggerBase { private get; [SetByIoC] init; }
 
 	protected abstract Task ProtectedBackgroundProcess();
@@ -48,7 +50,7 @@ public abstract class ResilientIoProcessorHostBase : IoProcessorHostBase
 			}
 			catch (Exception ex)
 			{
-				await LoggerBase.Write(Level.Error, eventId: 1, Resources.Message_AnErrorOccurredInTheBackgroundProcess, ex).ConfigureAwait(false);
+				await LoggerBase.Write(Level.Error, BackgroundProcessFailedEventId, Resources.Message_AnErrorOccurredInTheBackgroundProcess, ex).ConfigureAwait(false);
 			}
 
 			try

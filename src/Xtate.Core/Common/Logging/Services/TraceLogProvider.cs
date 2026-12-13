@@ -22,7 +22,7 @@ using Xtate.Logging.Provider;
 namespace Xtate.Logging.Services;
 
 [InstantiatedByIoC]
-public class TraceLogProvider<TSource>(IEnumerable<TraceListener> traceListeners) : TraceLogProvider(typeof(TSource).FullName!, traceListeners, SourceLevels.All), ILogProvider<TSource>;
+public class TraceLogProvider<TSource>(IEnumerable<TraceListener> traceListeners) : TraceLogProvider(typeof(TSource).FullName!, traceListeners), ILogProvider<TSource>;
 
 public abstract class TraceLogProvider
 {
@@ -30,9 +30,9 @@ public abstract class TraceLogProvider
 
 	private readonly TraceSource _traceSource;
 
-	protected TraceLogProvider(string name, IEnumerable<TraceListener> traceListeners, SourceLevels defaultLevels)
+	protected TraceLogProvider(string name, IEnumerable<TraceListener> traceListeners)
 	{
-		_traceSource = new TraceSource(name, defaultLevels);
+		_traceSource = new TraceSource(name, SourceLevels.Information);
 
 		foreach (var traceListener in traceListeners)
 		{
@@ -40,7 +40,15 @@ public abstract class TraceLogProvider
 		}
 	}
 
-	public virtual bool IsEnabled(Level level) => _traceSource.Switch.ShouldTrace(GetTraceEventType(level));
+	/// <summary>
+	///     What is written; by default <see cref="System.Diagnostics.SourceLevels.Information" /> and above. Only
+	///     <see cref="System.Diagnostics.SourceLevels.All" /> adds <see cref="Level.Verbose" />, which contains event data and
+	///     parameters of invokes.
+	/// </summary>
+	public SourceLevels Levels { init => _traceSource.Switch.Level = value; }
+
+	public virtual bool IsEnabled(Level level) =>
+		level == Level.Verbose ? _traceSource.Switch.Level == SourceLevels.All : _traceSource.Switch.ShouldTrace(GetTraceEventType(level));
 
 	private static string GetFormat(int len) => len < Formats.Length ? Formats[len] ??= FormatFactory(len) : FormatFactory(len);
 
@@ -75,9 +83,7 @@ public abstract class TraceLogProvider
 						   string? message,
 						   IEnumerable<LoggingParameter>? parameters)
 	{
-		var traceEventType = GetTraceEventType(level);
-
-		if (_traceSource.Switch.ShouldTrace(traceEventType))
+		if (IsEnabled(level))
 		{
 			var args = new List<LoggingParameter> { new(string.Empty, message ?? string.Empty) };
 
@@ -86,7 +92,7 @@ public abstract class TraceLogProvider
 				args.AddRange(parameters);
 			}
 
-			_traceSource.TraceEvent(traceEventType, eventId, GetFormat(args.Count), [.. args]);
+			_traceSource.TraceEvent(GetTraceEventType(level), eventId, GetFormat(args.Count), [.. args]);
 		}
 
 		return default;

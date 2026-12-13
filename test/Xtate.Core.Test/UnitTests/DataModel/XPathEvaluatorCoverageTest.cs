@@ -119,7 +119,7 @@ public class XPathEvaluatorCoverageTest
 	{
 		var evaluator = new XPathInlineContentEvaluator(new InlineContentSource { Value = "<value>text</value>" })
 						{
-							Logger = CreateLogger<IInlineContent>(),
+							Logger = CreateLogger<DefaultInlineContentEvaluator>(),
 							XPathXmlParserContextFactory = CreateParserContextFactory()
 						};
 
@@ -134,7 +134,7 @@ public class XPathEvaluatorCoverageTest
 
 		var empty = new XPathInlineContentEvaluator(new InlineContentSource())
 					{
-						Logger = CreateLogger<IInlineContent>(),
+						Logger = CreateLogger<DefaultInlineContentEvaluator>(),
 						XPathXmlParserContextFactory = CreateParserContextFactory()
 					};
 		Assert.AreEqual(DataModelValueType.Null, DataModelValue.FromObject(await empty.EvaluateObject()).Type);
@@ -145,7 +145,7 @@ public class XPathEvaluatorCoverageTest
 	{
 		var evaluator = new XPathContentBodyEvaluator(new ContentBodySource { Value = "<body>text</body>" })
 						{
-							Logger = CreateLogger<IContentBody>(),
+							Logger = CreateLogger<DefaultContentBodyEvaluator>(),
 							XPathXmlParserContextFactory = CreateParserContextFactory()
 						};
 
@@ -160,7 +160,7 @@ public class XPathEvaluatorCoverageTest
 
 		var empty = new XPathContentBodyEvaluator(new ContentBodySource())
 					{
-						Logger = CreateLogger<IContentBody>(),
+						Logger = CreateLogger<DefaultContentBodyEvaluator>(),
 						XPathXmlParserContextFactory = CreateParserContextFactory()
 					};
 		Assert.AreEqual(DataModelValueType.Null, DataModelValue.FromObject(await empty.EvaluateObject()).Type);

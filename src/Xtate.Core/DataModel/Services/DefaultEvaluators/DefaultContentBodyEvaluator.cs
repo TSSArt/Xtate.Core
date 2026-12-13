@@ -25,11 +25,13 @@ namespace Xtate.DataModel.Services;
 [InstantiatedByIoC]
 public class DefaultContentBodyEvaluator(IContentBody contentBody) : ContentBodyEvaluator(contentBody)
 {
+	private const int ParseFailedEventId = 12001;
+
 	private DataModelValue _contentValue;
 
 	private Exception? _parseException;
 
-	public required Deferred<ILogger<IContentBody>> Logger { private get; [SetByIoC] init; }
+	public required Deferred<ILogger<DefaultContentBodyEvaluator>> Logger { private get; [SetByIoC] init; }
 
 	public override async ValueTask<IObject> EvaluateObject()
 	{
@@ -44,7 +46,7 @@ public class DefaultContentBodyEvaluator(IContentBody contentBody) : ContentBody
 				_parseException = exception;
 
 				var logger = await Logger().ConfigureAwait(false);
-				await logger.Write(Level.Warning, eventId: 1, Resources.Exception_FailedToParseContentBody, exception).ConfigureAwait(false);
+				await logger.Write(Level.Warning, ParseFailedEventId, Resources.Exception_FailedToParseContentBody, exception).ConfigureAwait(false);
 			}
 
 			_contentValue.MakeDeepConstant();

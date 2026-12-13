@@ -35,7 +35,7 @@ public class LazyTaskCoverageTest
 		var factory = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
 		Task? observed = null;
 		var monitor = new Mock<ITaskMonitor>();
-		monitor.Setup(value => value.Forget(It.IsAny<ValueTask>())).Callback<ValueTask>(value => observed = value.AsTask());
+		monitor.Setup(value => value.Forget(It.IsAny<ValueTask>(), It.IsAny<string?>())).Callback<ValueTask, string?>((value, _) => observed = value.AsTask());
 		var lazy = new LazyTask<int>(() => new ValueTask<int>(factory.Task), monitor.Object, cancellation.Token);
 		var result = lazy.Task;
 		cancellation.Cancel();

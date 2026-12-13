@@ -153,11 +153,11 @@ public class StateMachineControllerBaseCoverageTest
 
 		public ValueTask<TResult> WaitAsync<TResult>(ValueTask<TResult> valueTask, CancellationToken token) => valueTask;
 
-		public void Forget(Task task) => Tasks.Add(task);
+		public void Forget(Task task, string? operation) => Tasks.Add(task);
 
-		public void Forget(ValueTask valueTask) => Tasks.Add(valueTask.AsTask());
+		public void Forget(ValueTask valueTask, string? operation) => Tasks.Add(valueTask.AsTask());
 
-		public void Forget<TResult>(ValueTask<TResult> valueTask) => Tasks.Add(valueTask.AsTask());
+		public void Forget<TResult>(ValueTask<TResult> valueTask, string? operation) => Tasks.Add(valueTask.AsTask());
 
 	#endregion
 	}

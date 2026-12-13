@@ -367,11 +367,11 @@ public class StateMachineScopeManagerCoverageTest
 
 		public ValueTask<TResult> WaitAsync<TResult>(ValueTask<TResult> valueTask, CancellationToken token) => new(valueTask.AsTask().WaitAsync(token));
 
-		public void Forget(Task task) => ForgottenTasks.Add(task);
+		public void Forget(Task task, string? operation) => ForgottenTasks.Add(task);
 
-		public void Forget(ValueTask valueTask) => ForgottenTasks.Add(valueTask.AsTask());
+		public void Forget(ValueTask valueTask, string? operation) => ForgottenTasks.Add(valueTask.AsTask());
 
-		public void Forget<TResult>(ValueTask<TResult> valueTask) => ForgottenTasks.Add(valueTask.AsTask());
+		public void Forget<TResult>(ValueTask<TResult> valueTask, string? operation) => ForgottenTasks.Add(valueTask.AsTask());
 
 	#endregion
 	}

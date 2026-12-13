@@ -61,7 +61,7 @@ public class InProcEventSchedulerCoverageTest
 	[TestMethod]
 	public async Task SchedulingFailureIsLoggedForMissingOriginAndUnknownRouter()
 	{
-		var logger = new Mock<ILogger<IEventScheduler>>();
+		var logger = new Mock<ILogger<InProcEventScheduler>>();
 		logger.Setup(static l => l.IsEnabled(Level.Error)).Returns(true);
 		var monitor = new CapturingTaskMonitor();
 		await using var scheduler = CreateScheduler([], monitor, logger.Object);
@@ -86,7 +86,7 @@ public class InProcEventSchedulerCoverageTest
 		router.Setup(r => r.CanHandle(type)).Returns(true);
 		router.Setup(static r => r.Dispatch(It.IsAny<IRouterEvent>(), It.IsAny<CancellationToken>()))
 			  .Returns(ValueTask.FromException(new InvalidOperationException("dispatch failed")));
-		var logger = new Mock<ILogger<IEventScheduler>>();
+		var logger = new Mock<ILogger<InProcEventScheduler>>();
 		logger.Setup(static l => l.IsEnabled(Level.Error)).Returns(false);
 		var monitor = new CapturingTaskMonitor();
 		await using var scheduler = CreateScheduler([router.Object], monitor, logger.Object);
@@ -171,7 +171,7 @@ public class InProcEventSchedulerCoverageTest
 
 	private static TestInProcEventScheduler CreateScheduler(IReadOnlyCollection<IEventRouter> routers,
 															CapturingTaskMonitor monitor,
-															ILogger<IEventScheduler>? logger = null,
+															ILogger<InProcEventScheduler>? logger = null,
 															TimeProvider? clock = null)
 	{
 		var timeProvider = clock ?? new SchedulerClock();
@@ -179,7 +179,7 @@ public class InProcEventSchedulerCoverageTest
 		return new TestInProcEventScheduler
 			   {
 				   EventRouters = routers,
-				   Logger = logger ?? Mock.Of<ILogger<IEventScheduler>>(),
+				   Logger = logger ?? Mock.Of<ILogger<InProcEventScheduler>>(),
 				   TaskMonitor = monitor,
 				   DisposeToken = new DisposeToken(),
 				   TimeProvider = timeProvider
@@ -233,11 +233,11 @@ public class InProcEventSchedulerCoverageTest
 
 		public ValueTask<TResult> WaitAsync<TResult>(ValueTask<TResult> valueTask, CancellationToken token) => valueTask;
 
-		public void Forget(Task task) => Tasks.Add(task);
+		public void Forget(Task task, string? operation) => Tasks.Add(task);
 
-		public void Forget(ValueTask valueTask) => Tasks.Add(valueTask.AsTask());
+		public void Forget(ValueTask valueTask, string? operation) => Tasks.Add(valueTask.AsTask());
 
-		public void Forget<TResult>(ValueTask<TResult> valueTask) => Tasks.Add(valueTask.AsTask());
+		public void Forget<TResult>(ValueTask<TResult> valueTask, string? operation) => Tasks.Add(valueTask.AsTask());
 
 	#endregion
 	}

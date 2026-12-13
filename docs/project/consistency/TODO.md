@@ -66,6 +66,8 @@ All nine decisions were approved by the user on 2026-10-30 and documented in con
 
   **Alternative / tradeoff:** Preserve unrestricted payload-rich diagnostics and make all redaction the provider/host's responsibility. This retains current debugging detail but requires every host to provide effective redaction and makes built-in default output unsuitable for some consumers. A global event-ID registry is another alternative; category-scoped IDs avoid unnecessary renumbering.
 
+  **Changed on 2026-12-13:** the user chose ids that are unique in the solution, with a range per project (see the [README](../../../README.md#event-ids)). This replaces the identity by (source category, eventId) above.
+
   **Dependencies / risk / acceptance:** Coordinate public logging documentation with CONS-014. Audit fields at producers, enrichers and providers, not just logger call text. Require enabled/disabled-level tests, structured category/event identity tests and recognizable sentinel values proving default secret/body fields are absent. The policy does not authorize changing persisted formats or silently dropping all exception context.
 
 <a id="cons-013"></a>

@@ -25,6 +25,8 @@ namespace Xtate.StateMachineHost.Services;
 
 public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposable
 {
+	private const int DispatchFailedEventId = 14201;
+
 	private static readonly SendId EmptySendId = SendId.FromString(string.Empty);
 
 	private readonly ExtCollection<SendId, ScheduledEvent> _scheduledEvents = [];
@@ -33,7 +35,7 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 
 	public required IReadOnlyCollection<IEventRouter> EventRouters { private get; [SetByIoC] init; }
 
-	public required ILogger<IEventScheduler> Logger { private get; [SetByIoC] init; }
+	public required ILogger<InProcEventScheduler> Logger { private get; [SetByIoC] init; }
 
 	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
 
@@ -182,7 +184,7 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 			{
 				if (Logger.IsEnabled(Level.Error))
 				{
-					await Logger.Write(Level.Error, eventId: 1, $@"Error on dispatching event. SendId: [{scheduledEvent.SendId:@sendId}].", ex).ConfigureAwait(false);
+					await Logger.Write(Level.Error, DispatchFailedEventId, $@"Error on dispatching event. SendId: [{scheduledEvent.SendId:@sendId}].", ex).ConfigureAwait(false);
 				}
 			}
 		}

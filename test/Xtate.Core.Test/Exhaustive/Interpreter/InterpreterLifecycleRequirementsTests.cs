@@ -126,7 +126,7 @@ public sealed class InterpreterLifecycleRequirementsTests
 		var log = new InterpreterLogTrace<StateMachineInterpreter>();
 		await ScxmlRuntimeHarness.ExecuteAsync(scxml: "<scxml xmlns=\"http://www.w3.org/2005/07/scxml\" version=\"1.0\"><final id=\"complete\" /></scxml>", notification: null, log);
 
-		CollectionAssert.IsSubsetOf(new[] { 4, 6, 7 }, log.EventIds.ToArray());
+		CollectionAssert.IsSubsetOf(new[] { 11004, 11006, 11007 }, log.EventIds.ToArray());
 	}
 
 	/* TEST-METADATA
@@ -176,9 +176,9 @@ public sealed class InterpreterLifecycleRequirementsTests
 			notification: null, log);
 
 		var eventIds = log.EventIds.ToArray();
-		var exit = Array.IndexOf(eventIds, value: 8);
-		var transition = Array.IndexOf(eventIds, value: 10);
-		var entry = Array.LastIndexOf(eventIds, value: 6);
+		var exit = Array.IndexOf(eventIds, value: 11008);
+		var transition = Array.IndexOf(eventIds, value: 11010);
+		var entry = Array.LastIndexOf(eventIds, value: 11006);
 		Assert.IsTrue(exit >= 0 && transition > exit && entry > transition, string.Join(separator: ",", eventIds));
 	}
 
@@ -208,7 +208,7 @@ public sealed class InterpreterLifecycleRequirementsTests
 	[TestMethod]
 	public async Task SCXML_EXEC_004_Log_emits_its_label_without_preventing_completion()
 	{
-		var actionLog = new InterpreterLogTrace<ILogController>();
+		var actionLog = new InterpreterLogTrace<LogController>();
 		var result = await ScxmlRuntimeHarness.ExecuteAsync(
 			scxml: """
 				   <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
@@ -277,7 +277,7 @@ public sealed class InterpreterLifecycleRequirementsTests
 		}
 
 		document.Append("</onentry><transition target=\"complete\" /></state><final id=\"complete\" /></scxml>");
-		var actionLog = new InterpreterLogTrace<ILogController>();
+		var actionLog = new InterpreterLogTrace<LogController>();
 
 		var result = await ScxmlRuntimeHarness.ExecuteAsync(document.ToString(), notification: null, logger: null, actionLog);
 

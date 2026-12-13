@@ -156,8 +156,8 @@ public class ExternalServiceExecutionCoverageTest
 		await controller.WaitForCompletion();
 
 		communication.Verify(static c => c.TrySend(It.IsAny<IOutgoingEvent>()), Times.Exactly(2));
-		logger.Verify(static l => l.Write(Level.Error, eventId: 1, "Service Execution error.", It.IsAny<Exception>()), Times.Once);
-		logger.Verify(static l => l.Write(Level.Error, eventId: 2, "Error on sending error to Parent.", It.IsAny<Exception>()), Times.Once);
+		logger.Verify(static l => l.Write(Level.Error, eventId: 14101, "Service Execution error.", It.IsAny<Exception>()), Times.Once);
+		logger.Verify(static l => l.Write(Level.Error, eventId: 14102, "Error on sending error to Parent.", It.IsAny<Exception>()), Times.Once);
 	}
 
 	[TestMethod]

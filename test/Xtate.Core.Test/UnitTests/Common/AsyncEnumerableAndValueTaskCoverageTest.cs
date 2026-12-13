@@ -72,8 +72,8 @@ public class AsyncEnumerableAndValueTaskCoverageTest
 
 		monitor.Verify(m => m.WaitAsync(It.IsAny<ValueTask>(), cancellation.Token), Times.Once);
 		monitor.Verify(m => m.WaitAsync(It.IsAny<ValueTask<int>>(), cancellation.Token), Times.Once);
-		monitor.Verify(m => m.Forget(It.IsAny<ValueTask>()), Times.Once);
-		monitor.Verify(m => m.Forget(It.IsAny<ValueTask<int>>()), Times.Once);
+		monitor.Verify(m => m.Forget(It.IsAny<ValueTask>(), It.IsAny<string?>()), Times.Once);
+		monitor.Verify(m => m.Forget(It.IsAny<ValueTask<int>>(), It.IsAny<string?>()), Times.Once);
 	}
 
 	private static async IAsyncEnumerable<T> Values<T>(params T[] values)

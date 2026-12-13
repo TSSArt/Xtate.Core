@@ -24,15 +24,15 @@ namespace Xtate.Interpreter.Services;
 
 public class InvokeController : IInvokeController
 {
-	private const int StartInvokeEventId = 1;
+	private const int StartInvokeEventId = 11101;
 
-	private const int CancelInvokeEventId = 2;
+	private const int CancelInvokeEventId = 11102;
 
-	private const int EventForwardEventId = 3;
+	private const int EventForwardEventId = 11103;
 
 	public required IExternalServiceManager ExternalServiceManager { private get; [SetByIoC] init; }
 
-	public required ILogger<IInvokeController> Logger { private get; [SetByIoC] init; }
+	public required ILogger<InvokeController> Logger { private get; [SetByIoC] init; }
 
 	public required StateMachineRuntimeError StateMachineRuntimeError { private get; [SetByIoC] init; }
 

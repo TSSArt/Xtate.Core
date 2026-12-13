@@ -19,6 +19,7 @@ using System.Threading;
 using Xtate.Core.Test.UnitTests.Common;
 using Xtate.Interpreter;
 using Xtate.Logging;
+using Xtate.Logging.Internal;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
 using Xtate.TaskMonitor;
@@ -117,7 +118,7 @@ public class StateMachineDestroyOnIdleCoverageTest
 		var interpreter = new Mock<IStateMachineInterpreter>();
 		interpreter.Setup(static item => item.TriggerDestroySignal(null)).Throws(failure);
 		var logger = new Mock<ILogger<StateMachineDestroyOnIdle>>();
-		logger.Setup(item => item.Write(Level.Error, 1, It.IsAny<string>(), It.IsAny<Exception>()))
+		logger.Setup(item => item.Write(Level.Error, 14301, It.IsAny<string>(), It.IsAny<Exception>()))
 			  .Callback<Level, int, string?, Exception>((_, _, _,
 														 exception) => logged.TrySetResult(exception))
 			  .Returns(ValueTask.CompletedTask);
@@ -147,7 +148,7 @@ public class StateMachineDestroyOnIdleCoverageTest
 		var interpreter = new Mock<IStateMachineInterpreter>();
 		interpreter.Setup(static item => item.TriggerDestroySignal(null)).Throws(failure);
 		var logger = new Mock<ILogger<StateMachineDestroyOnIdle>>();
-		logger.Setup(item => item.Write(Level.Error, 1, It.IsAny<string>(), It.IsAny<Exception>())).Returns(logging.ValueTask);
+		logger.Setup(item => item.Write(Level.Error, 14301, It.IsAny<string>(), It.IsAny<Exception>())).Returns(logging.ValueTask);
 		var service = CreateService(TimeSpan.Zero, interpreter.Object, logger.Object, monitor);
 		var tracker = await service.Factory();
 		Assert.IsNotNull(tracker);
@@ -165,7 +166,7 @@ public class StateMachineDestroyOnIdleCoverageTest
 			if (loggingFails)
 			{
 				logging.SetException(reportingFailure);
-				monitorLogger.Verify(item => item.Write<Exception>(Level.Error, 2, It.IsAny<string>(), reportingFailure), Times.Once);
+				monitorLogger.Verify(item => item.Write<Exception>(Level.Error, 10002, It.IsAny<LoggingInterpolatedStringHandler>(), reportingFailure), Times.Once);
 			}
 			else
 			{
@@ -174,7 +175,7 @@ public class StateMachineDestroyOnIdleCoverageTest
 			}
 
 			Assert.AreEqual(expected: 1, logging.Consumptions);
-			logger.Verify(item => item.Write<Exception>(Level.Error, 1, It.IsAny<string>(), failure), Times.Once);
+			logger.Verify(item => item.Write<Exception>(Level.Error, 14301, It.IsAny<string>(), failure), Times.Once);
 		}
 		finally
 		{

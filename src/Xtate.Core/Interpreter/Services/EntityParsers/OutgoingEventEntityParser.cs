@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using Xtate.Logging;
+using Xtate.Logging.Extensions;
 using Xtate.Logging.Provider;
 using Xtate.StateMachine;
 
@@ -42,7 +44,7 @@ public class OutgoingEventEntityParser : EntityParserBase<IOutgoingEvent>
 
 		if (outgoingEvent.Target is { } target)
 		{
-			yield return new LoggingParameter(name: @"Target", target);
+			yield return new LoggingParameter(name: @"Target", target.ToLogString());
 		}
 
 		if (outgoingEvent.DelayMs is var delayMs and > 0)

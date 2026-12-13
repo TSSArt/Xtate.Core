@@ -98,7 +98,7 @@ public class EntityParserCoverageTest
 							{
 								Name = EventName.FromString("event.name"),
 								Type = EventType.External,
-								Origin = new FullUri("https://example.test/origin"),
+								Origin = new FullUri("https://user:secret@example.test/origin?token=1"),
 								OriginType = new FullUri("https://example.test/origin-type"),
 								SendId = SendId.FromString("send-id"),
 								InvokeId = InvokeId.FromString("invoke-id")
@@ -110,7 +110,7 @@ public class EntityParserCoverageTest
 		Assert.AreEqual(expected: 6, properties.Count);
 		Assert.AreEqual(expected: "event.name", properties["EventName"].Value!.ToString());
 		Assert.AreEqual(EventType.External, properties["EventType"].Value);
-		Assert.AreEqual(incomingEvent.Origin, properties["Origin"].Value);
+		Assert.AreEqual(expected: "https://example.test/origin", properties["Origin"].Value);
 		Assert.AreEqual(incomingEvent.OriginType, properties["OriginType"].Value);
 		Assert.AreEqual(incomingEvent.SendId, properties["SendId"].Value);
 		Assert.AreEqual(incomingEvent.InvokeId, properties["InvokeId"].Value);
@@ -135,7 +135,7 @@ public class EntityParserCoverageTest
 		var invokeData = new InvokeData(
 			InvokeId.FromString("invoke-id"),
 			new FullUri("https://example.test/invoke-type"),
-			new Uri("https://example.test/source"),
+			new Uri("https://example.test/source?token=1"),
 			RawContent: null,
 			Content: default,
 			Parameters: default);
@@ -145,7 +145,7 @@ public class EntityParserCoverageTest
 		Assert.AreEqual(Level.Info, parser.Level);
 		Assert.HasCount(expected: 2, properties);
 		Assert.AreEqual(invokeData.Type, properties["InvokeType"].Value);
-		Assert.AreEqual(invokeData.Source, properties["InvokeSource"].Value);
+		Assert.AreEqual(expected: "https://example.test/source", properties["InvokeSource"].Value);
 	}
 
 	[TestMethod]

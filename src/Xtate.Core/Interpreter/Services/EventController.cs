@@ -26,9 +26,9 @@ namespace Xtate.Interpreter.Services;
 [InstantiatedByIoC]
 public class EventController : IEventController
 {
-	private const int SendEventId = 1;
+	private const int SendEventId = 11201;
 
-	private const int CancelEventId = 2;
+	private const int CancelEventId = 11202;
 
 	public required IExternalCommunication ExternalCommunication { private get; [SetByIoC] init; }
 

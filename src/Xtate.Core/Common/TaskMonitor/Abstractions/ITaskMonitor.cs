@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Runtime.CompilerServices;
+
 namespace Xtate.TaskMonitor;
 
 public interface ITaskMonitor
@@ -27,9 +29,9 @@ public interface ITaskMonitor
 
 	ValueTask<TResult> WaitAsync<TResult>(ValueTask<TResult> valueTask, CancellationToken token);
 
-	void Forget(Task task);
+	void Forget(Task task, [CallerArgumentExpression(nameof(task))] string? operation = null);
 
-	void Forget(ValueTask valueTask);
+	void Forget(ValueTask valueTask, [CallerArgumentExpression(nameof(valueTask))] string? operation = null);
 
-	void Forget<TResult>(ValueTask<TResult> valueTask);
+	void Forget<TResult>(ValueTask<TResult> valueTask, [CallerArgumentExpression(nameof(valueTask))] string? operation = null);
 }

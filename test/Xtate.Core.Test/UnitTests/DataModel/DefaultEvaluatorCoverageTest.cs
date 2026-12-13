@@ -181,7 +181,7 @@ public class DefaultEvaluatorCoverageTest
 	[TestMethod]
 	public async Task DefaultContentEvaluatorsCacheSuccessfulParsesAndRetryLoggedFailures()
 	{
-		var bodyLogger = new Mock<ILogger<IContentBody>>();
+		var bodyLogger = new Mock<ILogger<DefaultContentBodyEvaluator>>();
 		var bodySuccess = new TestContentBodyEvaluator(new StringContentBody("body"), static () => new DataModelValue("parsed-body"))
 						  {
 							  Logger = () => ValueTask.FromResult(bodyLogger.Object)
@@ -198,9 +198,9 @@ public class DefaultEvaluatorCoverageTest
 		Assert.IsTrue(((DataModelValue)await bodyFailure.EvaluateObject()).IsUndefined);
 		Assert.IsTrue(((DataModelValue)await bodyFailure.EvaluateObject()).IsUndefined);
 		Assert.AreEqual(expected: 2, bodyFailure.ParseCount);
-		bodyLogger.Verify(logger => logger.Write(Level.Warning, eventId: 1, It.IsAny<string>(), It.Is<Exception>(exception => ReferenceEquals(exception, bodyException))), Times.Exactly(2));
+		bodyLogger.Verify(logger => logger.Write(Level.Warning, eventId: 12001, It.IsAny<string>(), It.Is<Exception>(exception => ReferenceEquals(exception, bodyException))), Times.Exactly(2));
 
-		var inlineLogger = new Mock<ILogger<IInlineContent>>();
+		var inlineLogger = new Mock<ILogger<DefaultInlineContentEvaluator>>();
 		var inlineSuccess = new TestInlineContentEvaluator(new InlineObjectContent("inline"), static () => new DataModelValue("parsed-inline"))
 							{
 								Logger = () => ValueTask.FromResult(inlineLogger.Object)
@@ -217,7 +217,7 @@ public class DefaultEvaluatorCoverageTest
 		Assert.IsTrue(((DataModelValue)await inlineFailure.EvaluateObject()).IsUndefined);
 		Assert.IsTrue(((DataModelValue)await inlineFailure.EvaluateObject()).IsUndefined);
 		Assert.AreEqual(expected: 2, inlineFailure.ParseCount);
-		inlineLogger.Verify(logger => logger.Write(Level.Warning, eventId: 1, It.IsAny<string>(), It.Is<Exception>(exception => ReferenceEquals(exception, inlineException))), Times.Exactly(2));
+		inlineLogger.Verify(logger => logger.Write(Level.Warning, eventId: 12101, It.IsAny<string>(), It.Is<Exception>(exception => ReferenceEquals(exception, inlineException))), Times.Exactly(2));
 	}
 
 	private static DefaultSendEvaluator CreateSendEvaluator(ISend source, IEventController controller) =>

@@ -34,27 +34,27 @@ using DefaultHistoryContent = Dictionary<IIdentifier, ImmutableArray<IExecEvalua
 
 public class StateMachineInterpreter : IStateMachineInterpreter
 {
-	private const int PlatformErrorEventId = 1;
+	private const int PlatformErrorEventId = 11001;
 
-	private const int ExecutionErrorEventId = 2;
+	private const int ExecutionErrorEventId = 11002;
 
-	private const int CommunicationErrorEventId = 3;
+	private const int CommunicationErrorEventId = 11003;
 
-	private const int InterpreterStateEventId = 4;
+	private const int InterpreterStateEventId = 11004;
 
-	private const int EventProcessingEventId = 5;
+	private const int EventProcessingEventId = 11005;
 
-	private const int EnteringStateEventId = 6;
+	private const int EnteringStateEventId = 11006;
 
-	private const int EnteredStateEventId = 7;
+	private const int EnteredStateEventId = 11007;
 
-	private const int ExitingStateEventId = 8;
+	private const int ExitingStateEventId = 11008;
 
-	private const int ExitedStateEventId = 9;
+	private const int ExitedStateEventId = 11009;
 
-	private const int ExecutingTransitionEventId = 10;
+	private const int ExecutingTransitionEventId = 11010;
 
-	private const int ExecutedTransitionEventId = 11;
+	private const int ExecutedTransitionEventId = 11011;
 
 	private bool _running = true;
 

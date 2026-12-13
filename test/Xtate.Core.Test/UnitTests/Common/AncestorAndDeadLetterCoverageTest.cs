@@ -76,7 +76,7 @@ public class AncestorAndDeadLetterCoverageTest
 	[TestMethod]
 	public async Task DeadLetterQueueWritesWarningForUndeliverableEvent()
 	{
-		var logger = new Mock<ILogger<IDeadLetterQueue<TestSource>>>();
+		var logger = new Mock<ILogger<DeadLetterQueue<TestSource>>>();
 		logger.Setup(static l => l.IsEnabled(Level.Warning)).Returns(false);
 		var incomingEvent = Mock.Of<IIncomingEvent>();
 		var queue = new DeadLetterQueue<TestSource> { Logger = logger.Object };
@@ -85,14 +85,14 @@ public class AncestorAndDeadLetterCoverageTest
 
 		logger.Verify(static l => l.IsEnabled(Level.Warning), Times.Once);
 
-		var enabledLogger = new Mock<ILogger<IDeadLetterQueue<TestSource>>>();
+		var enabledLogger = new Mock<ILogger<DeadLetterQueue<TestSource>>>();
 		enabledLogger.Setup(static l => l.IsEnabled(Level.Warning)).Returns(true);
 		var enabledQueue = new DeadLetterQueue<TestSource> { Logger = enabledLogger.Object };
 		await enabledQueue.Enqueue(InvokeId.FromString("invoke"), incomingEvent);
 		Assert.AreEqual(expected: 1, enabledLogger.Invocations.Count(static invocation => invocation.Method.Name == nameof(ILogger<>.Write)));
 	}
 
-	// Moq must be able to proxy ILogger<IDeadLetterQueue<TestSource>> at runtime.
+	// Moq must be able to proxy ILogger<DeadLetterQueue<TestSource>> at runtime.
 	// ReSharper disable once MemberCanBePrivate.Global
 	// ReSharper disable once ClassNeverInstantiated.Global
 	public sealed class TestSource;

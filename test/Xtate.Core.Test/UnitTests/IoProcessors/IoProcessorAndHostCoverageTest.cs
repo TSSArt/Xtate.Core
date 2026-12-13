@@ -104,13 +104,13 @@ public class IoProcessorAndHostCoverageTest
 				   {
 					   DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor, LoggerBase = logger.Object
 				   };
-		logger.Setup(value => value.Write(Level.Error, 1, It.IsAny<string>(), It.IsAny<Exception>()))
+		logger.Setup(value => value.Write(Level.Error, 13001, It.IsAny<string>(), It.IsAny<Exception>()))
 			  .Returns(() => ((IIoProcessorHost)host).Stop());
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 		await ((IIoProcessorHost)host).Start();
 		await monitor.LastTask!.WaitAsync(timeout.Token);
 		Assert.AreEqual(expected: 1, host.AttemptCount);
-		logger.Verify(value => value.Write(Level.Error, 1, It.IsAny<string>(), It.IsAny<Exception>()), Times.Once);
+		logger.Verify(value => value.Write(Level.Error, 13001, It.IsAny<string>(), It.IsAny<Exception>()), Times.Once);
 	}
 
 	[TestMethod]
@@ -266,7 +266,7 @@ public class IoProcessorAndHostCoverageTest
 		await monitor.LastTask!.WaitAsync(cts.Token);
 
 		Assert.AreEqual(expected: 2, host.AttemptCount);
-		logger.Verify(static l => l.Write(Level.Error, eventId: 1, It.IsAny<string>(), It.IsAny<Exception>()), Times.Once);
+		logger.Verify(static l => l.Write(Level.Error, eventId: 13001, It.IsAny<string>(), It.IsAny<Exception>()), Times.Once);
 		await ((IIoProcessorHost)host).Stop();
 	}
 
@@ -793,11 +793,11 @@ public class IoProcessorAndHostCoverageTest
 
 		public ValueTask<TResult> WaitAsync<TResult>(ValueTask<TResult> valueTask, CancellationToken token) => valueTask;
 
-		public void Forget(Task task) => LastTask = task;
+		public void Forget(Task task, string? operation) => LastTask = task;
 
-		public void Forget(ValueTask valueTask) => LastTask = valueTask.AsTask();
+		public void Forget(ValueTask valueTask, string? operation) => LastTask = valueTask.AsTask();
 
-		public void Forget<TResult>(ValueTask<TResult> valueTask) => LastTask = valueTask.AsTask();
+		public void Forget<TResult>(ValueTask<TResult> valueTask, string? operation) => LastTask = valueTask.AsTask();
 
 	#endregion
 	}

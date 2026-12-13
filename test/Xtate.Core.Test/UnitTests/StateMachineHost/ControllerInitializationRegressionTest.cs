@@ -20,6 +20,7 @@ using Xtate.Core.Test.UnitTests.Common;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.Logging;
+using Xtate.Logging.Internal;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
 using MonitoredTask = Xtate.TaskMonitor.Services.TaskMonitor;
@@ -49,8 +50,8 @@ public class ControllerInitializationRegressionTest
 		var status = new StateMachineStatus();
 		var logger = new Mock<ILogger<MonitoredTask>>();
 		var reported = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
-		logger.Setup(item => item.Write(It.IsAny<Level>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<Exception>()))
-			  .Callback<Level, int, string?, Exception>((_, _, _,
+		logger.Setup(item => item.Write(It.IsAny<Level>(), It.IsAny<int>(), It.IsAny<LoggingInterpolatedStringHandler>(), It.IsAny<Exception>()))
+			  .Callback<Level, int, LoggingInterpolatedStringHandler, Exception>((_, _, _,
 														 exception) => reported.TrySetResult(exception))
 			  .Returns(ValueTask.CompletedTask);
 		var controller = CreateController(source.GenericValueTask, status, logger.Object);
@@ -93,7 +94,7 @@ public class ControllerInitializationRegressionTest
 		Assert.AreEqual(expected: 1, source.Consumptions);
 
 		// Completed execution propagates directly; pending execution is reported by the monitor.
-		logger.Verify(item => item.Write(It.IsAny<Level>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<Exception>()), delayed ? Times.Once() : Times.Never());
+		logger.Verify(item => item.Write(It.IsAny<Level>(), It.IsAny<int>(), It.IsAny<LoggingInterpolatedStringHandler>(), It.IsAny<Exception>()), delayed ? Times.Once() : Times.Never());
 	}
 
 	[TestMethod]

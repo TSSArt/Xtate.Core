@@ -31,7 +31,6 @@ namespace Xtate.Core.Test.UnitTests.Interpreter;
 public class LoggerSourceTest
 {
 	[TestMethod]
-	[Ignore("LogController: declares ILogger<ILogController>, so the record of <log> has the interface as its source instead of the declaring class LogController.")]
 	public async Task LogElementRecordHasLogControllerAsSource()
 	{
 		var records = await Run("""
@@ -46,7 +45,6 @@ public class LoggerSourceTest
 	}
 
 	[TestMethod]
-	[Ignore("InvokeController: declares ILogger<IInvokeController>, so the 'Start invoke' record has the interface as its source instead of the declaring class InvokeController.")]
 	public async Task StartInvokeRecordHasInvokeControllerAsSource()
 	{
 		var records = await Run("""

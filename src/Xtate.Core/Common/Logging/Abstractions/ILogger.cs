@@ -84,7 +84,7 @@ public interface ILogger
 ///     </para>
 ///     <example>
 ///         <code>
-/// await logger.Write(Level.Debug, eventId: 1, $"Item {item.Name:@name} has amount {value:@amount|F2}");
+/// await logger.Write(Level.Debug, ItemReadEventId, $"Item {item.Name:@name} has amount {value:@amount|F2}");
 /// // Message:    "Item Sample has amount 12.35"
 /// // Parameters: name = "Sample" (format null), amount = 12.3456 (format "F2")
 ///         </code>

@@ -100,6 +100,19 @@ dotnet test test/Xtate.Core.Test/Xtate.Core.Test.csproj \
 | `.github/workflows` | Build, security analysis, and publishing workflows |
 | `.agents` | Repository guide and focused test-planning documents |
 
+## Event ids
+
+The log records of this project use the event ids 10000–19999. An id belongs to one record and is used nowhere else in the solution. Each class takes the next free hundred of its component. Ids below 10000 are free for applications that use the engine.
+
+| Ids | Component |
+| --- | --- |
+| 10000–10999 | Common (`TaskMonitor`) |
+| 11000–11999 | Interpreter; 11301 is every `<log>` of a state machine |
+| 12000–12999 | Data model |
+| 13000–13999 | IO processors |
+| 14000–14999 | State machine host |
+| 15000–15999 | Persistence |
+
 ## Contributing
 
 Contributions are welcome. Read the [repository guide](.agents/AGENTS.md), follow `.editorconfig`, and add or update tests for behavioral changes. Keep generated files and unrelated work unchanged.

@@ -19,6 +19,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Xtate.Logging;
+using Xtate.Logging.Extensions;
 using Xtate.Logging.Internal;
 using Xtate.Logging.Provider;
 using Xtate.Logging.Services;
@@ -73,9 +74,9 @@ public class LoggerCoverageTest
 		Assert.IsTrue(provider.IsEnabled(Level.Error));
 		Assert.IsTrue(provider.IsEnabled(Level.Warning));
 		Assert.IsTrue(provider.IsEnabled(Level.Info));
-		Assert.IsTrue(provider.IsEnabled(Level.Debug));
-		Assert.IsTrue(provider.IsEnabled(Level.Trace));
-		Assert.IsTrue(provider.IsEnabled(Level.Verbose));
+		Assert.IsFalse(provider.IsEnabled(Level.Debug));
+		Assert.IsFalse(provider.IsEnabled(Level.Trace));
+		Assert.IsFalse(provider.IsEnabled(Level.Verbose));
 
 		await provider.Write(Level.Info, eventId: 10, message: null, parameters: null);
 		await provider.Write(Level.Warning, eventId: 11, message: "short", [new LoggingParameter(name: "name", value: "value")]);
@@ -88,6 +89,29 @@ public class LoggerCoverageTest
 		StringAssert.Contains(listener.Output, substring: "p16");
 		Assert.ThrowsExactly<InvalidOperationException>(() => provider.IsEnabled((Level)int.MaxValue));
 	}
+
+	[TestMethod]
+	public void TraceLogProviderWritesVerboseOnlyWhenAllIsAskedFor()
+	{
+		var debug = new TraceLogProvider<TestSource>([]) { Levels = SourceLevels.Verbose };
+
+		Assert.IsTrue(debug.IsEnabled(Level.Debug));
+		Assert.IsTrue(debug.IsEnabled(Level.Trace));
+		Assert.IsFalse(debug.IsEnabled(Level.Verbose));
+
+		var all = new TraceLogProvider<TestSource>([]) { Levels = SourceLevels.All };
+
+		Assert.IsTrue(all.IsEnabled(Level.Verbose));
+	}
+
+	[TestMethod]
+	[DataRow("https://user:secret@host.example:8443/a%20b/c?token=1#part", "https://host.example:8443/a%20b/c#part")]
+	[DataRow("urn:example:thing", "urn:example:thing")]
+	[DataRow("machine.scxml?key=1", "machine.scxml")]
+	[DataRow("machine.scxml?key=1#part?", "machine.scxml#part?")]
+	[DataRow("#_internal", "#_internal")]
+	[DataRow("mailto:someone@example.com", "mailto:example.com")]
+	public void UriIsLoggedWithoutCredentialsAndQuery(string uri, string expected) => Assert.AreEqual(expected, new Uri(uri, UriKind.RelativeOrAbsolute).ToLogString());
 
 	[TestMethod]
 	public async Task LoggerWritesToGenericAndNonGenericProvidersWithEntityParserAndEnrichers()

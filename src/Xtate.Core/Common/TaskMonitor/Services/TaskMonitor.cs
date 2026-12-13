@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Runtime.CompilerServices;
 using Xtate.Logging;
 
 namespace Xtate.TaskMonitor.Services;
@@ -22,6 +23,10 @@ namespace Xtate.TaskMonitor.Services;
 [InstantiatedByIoC]
 public class TaskMonitor : ITaskMonitor
 {
+	private const int TaskCancelledEventId = 10001;
+
+	private const int TaskFailedEventId = 10002;
+
 	public required ILogger<TaskMonitor> Logger { protected get; [SetByIoC] init; }
 
 #region Interface ITaskMonitor
@@ -46,7 +51,7 @@ public class TaskMonitor : ITaskMonitor
 	private static async Task<TResult> AsTask<TResult>(ValueTask<TResult> valueTask) => await valueTask.ConfigureAwait(false);
 #endif
 
-	public void Forget(Task task)
+	public void Forget(Task task, [CallerArgumentExpression(nameof(task))] string? operation = null)
 	{
 		if (task.Status is TaskStatus.RanToCompletion)
 		{
@@ -60,10 +65,10 @@ public class TaskMonitor : ITaskMonitor
 			return;
 		}
 
-		_ = MonitorTaskCompletion(task);
+		_ = MonitorTaskCompletion(task, operation);
 	}
 
-	public void Forget(ValueTask valueTask)
+	public void Forget(ValueTask valueTask, [CallerArgumentExpression(nameof(valueTask))] string? operation = null)
 	{
 		if (valueTask.IsCompleted)
 		{
@@ -72,10 +77,10 @@ public class TaskMonitor : ITaskMonitor
 			return;
 		}
 
-		_ = MonitorTaskCompletion(valueTask);
+		_ = MonitorTaskCompletion(valueTask, operation);
 	}
 
-	public void Forget<TResult>(ValueTask<TResult> valueTask)
+	public void Forget<TResult>(ValueTask<TResult> valueTask, [CallerArgumentExpression(nameof(valueTask))] string? operation = null)
 	{
 		if (valueTask.IsCompleted)
 		{
@@ -84,7 +89,7 @@ public class TaskMonitor : ITaskMonitor
 			return;
 		}
 
-		_ = MonitorTaskCompletion(valueTask);
+		_ = MonitorTaskCompletion(valueTask, operation);
 	}
 
 #endregion
@@ -99,7 +104,7 @@ public class TaskMonitor : ITaskMonitor
 		}
 		catch (OperationCanceledException ex) when (token.IsCancellationRequested && ex.CancellationToken == token && !ReferenceEquals(wait, task))
 		{
-			_ = MonitorTaskCompletion(task);
+			_ = MonitorTaskCompletion(task, operation: null);
 
 			throw;
 		}
@@ -115,13 +120,13 @@ public class TaskMonitor : ITaskMonitor
 		}
 		catch (OperationCanceledException ex) when (token.IsCancellationRequested && ex.CancellationToken == token && !ReferenceEquals(wait, task))
 		{
-			_ = MonitorTaskCompletion(task);
+			_ = MonitorTaskCompletion(task, operation: null);
 
 			throw;
 		}
 	}
 
-	private async Task MonitorTaskCompletion(Task task)
+	private async Task MonitorTaskCompletion(Task task, string? operation)
 	{
 		try
 		{
@@ -129,15 +134,15 @@ public class TaskMonitor : ITaskMonitor
 		}
 		catch (OperationCanceledException ex)
 		{
-			await TaskCancelled(ex).ConfigureAwait(false);
+			await TaskCancelled(ex, operation).ConfigureAwait(false);
 		}
 		catch (Exception ex)
 		{
-			await TaskFailed(ex).ConfigureAwait(false);
+			await TaskFailed(ex, operation).ConfigureAwait(false);
 		}
 	}
 
-	private async Task MonitorTaskCompletion(ValueTask valueTask)
+	private async Task MonitorTaskCompletion(ValueTask valueTask, string? operation)
 	{
 		try
 		{
@@ -145,15 +150,15 @@ public class TaskMonitor : ITaskMonitor
 		}
 		catch (OperationCanceledException ex)
 		{
-			await TaskCancelled(ex).ConfigureAwait(false);
+			await TaskCancelled(ex, operation).ConfigureAwait(false);
 		}
 		catch (Exception ex)
 		{
-			await TaskFailed(ex).ConfigureAwait(false);
+			await TaskFailed(ex, operation).ConfigureAwait(false);
 		}
 	}
 
-	private async Task MonitorTaskCompletion<TResult>(ValueTask<TResult> valueTask)
+	private async Task MonitorTaskCompletion<TResult>(ValueTask<TResult> valueTask, string? operation)
 	{
 		try
 		{
@@ -161,15 +166,17 @@ public class TaskMonitor : ITaskMonitor
 		}
 		catch (OperationCanceledException ex)
 		{
-			await TaskCancelled(ex).ConfigureAwait(false);
+			await TaskCancelled(ex, operation).ConfigureAwait(false);
 		}
 		catch (Exception ex)
 		{
-			await TaskFailed(ex).ConfigureAwait(false);
+			await TaskFailed(ex, operation).ConfigureAwait(false);
 		}
 	}
 
-	protected virtual ValueTask TaskCancelled(OperationCanceledException ex) => Logger.Write(Level.Warning, eventId: 1, Resources.Message_TaskWasCanceled, ex);
+	protected virtual ValueTask TaskCancelled(OperationCanceledException ex, string? operation) =>
+		Logger.Write(Level.Debug, TaskCancelledEventId, $@"Background task was canceled. Operation: '{operation}'", ex);
 
-	protected virtual ValueTask TaskFailed(Exception ex) => Logger.Write(Level.Error, eventId: 2, Resources.Message_TaskFailed, ex);
+	protected virtual ValueTask TaskFailed(Exception ex, string? operation) =>
+		Logger.Write(Level.Error, TaskFailedEventId, $@"Background task failed. Operation: '{operation}'", ex);
 }

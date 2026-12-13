@@ -199,11 +199,11 @@ public class HttpClientServiceCoverageTest
 
 		public ValueTask<TResult> WaitAsync<TResult>(ValueTask<TResult> valueTask, CancellationToken token) => valueTask;
 
-		public void Forget(Task task) { }
+		public void Forget(Task task, string? operation) { }
 
-		public void Forget(ValueTask valueTask) { }
+		public void Forget(ValueTask valueTask, string? operation) { }
 
-		public void Forget<TResult>(ValueTask<TResult> valueTask) { }
+		public void Forget<TResult>(ValueTask<TResult> valueTask, string? operation) { }
 
 	#endregion
 	}

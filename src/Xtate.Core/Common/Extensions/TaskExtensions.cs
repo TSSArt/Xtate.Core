@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Runtime.CompilerServices;
 using Xtate.TaskMonitor;
 
 namespace Xtate;
@@ -25,7 +26,7 @@ public static class TaskExtensions
 	{
 		public void Forget() { }
 
-		public void Forget(ITaskMonitor taskMonitor) => taskMonitor.Forget(task);
+		public void Forget(ITaskMonitor taskMonitor, [CallerArgumentExpression(nameof(task))] string? operation = null) => taskMonitor.Forget(task, operation);
 
 		public Task WaitAsync(ITaskMonitor taskMonitor, CancellationToken token) => taskMonitor.WaitAsync(task, token);
 	}

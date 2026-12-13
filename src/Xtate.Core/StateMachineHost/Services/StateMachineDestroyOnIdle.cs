@@ -24,6 +24,8 @@ namespace Xtate.StateMachineHost.Services;
 [InstantiatedByIoC]
 public class StateMachineDestroyOnIdle
 {
+	private const int DestroySignalFailedEventId = 14301;
+
 	private IStateMachineInterpreter? _stateMachineInterpreter;
 
 	public required ILogger<StateMachineDestroyOnIdle> Logger { private get; [SetByIoC] init; }
@@ -93,7 +95,7 @@ public class StateMachineDestroyOnIdle
 			}
 			catch (Exception ex)
 			{
-				owner.Logger.Write(Level.Error, eventId: 1, Resources.Message_AnErrorOccurredWhileTriggeringTheDestroySignal, ex).Forget(owner.TaskMonitor);
+				owner.Logger.Write(Level.Error, DestroySignalFailedEventId, Resources.Message_AnErrorOccurredWhileTriggeringTheDestroySignal, ex).Forget(owner.TaskMonitor);
 			}
 		}
 	}
