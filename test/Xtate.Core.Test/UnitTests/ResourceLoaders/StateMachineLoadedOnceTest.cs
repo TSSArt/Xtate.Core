@@ -34,7 +34,8 @@ namespace Xtate.Core.Test.UnitTests.ResourceLoaders;
 public class StateMachineLoadedOnceTest
 {
 	[TestMethod]
-	[Ignore("ResourceLoaderService.Request writes its record while the state machine is being loaded: when the load has not left the thread, the log enrichers ask for that state machine and it is loaded again")]
+	[Ignore(
+		"ResourceLoaderService.Request writes its record while the state machine is being loaded: when the load has not left the thread, the log enrichers ask for that state machine and it is loaded again")]
 	public async Task StateMachineFromALocation_IsLoadedOnce()
 	{
 		var loader = new CountingLoader();
