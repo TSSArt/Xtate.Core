@@ -27,9 +27,10 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 	{
 		Listener = new HttpListener();
 
-		if (options.Value.ListenUrl is { } listenUrl)
+		if (options.Value.Binding is { } binding)
 		{
-			Listener.Prefixes.Add(listenUrl);
+			// A prefix of HttpListener always ends with a slash.
+			Listener.Prefixes.Add(binding.EndsWith(@"/", StringComparison.Ordinal) ? binding : binding + @"/");
 		}
 	}
 
@@ -71,12 +72,52 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 		{
 			while (!Token.IsCancellationRequested)
 			{
-				await HttpController.ReceiveAndProcessEvent(Listener, Token).ConfigureAwait(false);
+				var context = await Listener.GetContextAsync().WaitAsync(Token).ConfigureAwait(false);
+
+				await ProcessRequest(context).ConfigureAwait(false);
 			}
 		}
 		finally
 		{
 			StopListener();
+		}
+	}
+
+	private async ValueTask ProcessRequest(HttpListenerContext context)
+	{
+		var request = context.Request;
+		var response = context.Response;
+
+		try
+		{
+			// HttpListener gives no address when it cannot read the one of the request.
+			if (request.Url is not { } url)
+			{
+				response.StatusCode = (int)HttpStatusCode.BadRequest;
+
+				return;
+			}
+
+			var eventRequest = new HttpEventRequest
+							   {
+								   Method = request.HttpMethod,
+								   Url = url,
+								   Headers = request.Headers,
+								   Body = request.HasEntityBody ? request.InputStream : null
+							   };
+
+			var eventResponse = await HttpController.ReceiveEvent(eventRequest, Token).ConfigureAwait(false);
+
+			response.StatusCode = (int)eventResponse.StatusCode;
+
+			if (eventResponse.Location is { } location)
+			{
+				response.RedirectLocation = location.AbsoluteUri;
+			}
+		}
+		finally
+		{
+			response.Close();
 		}
 	}
 

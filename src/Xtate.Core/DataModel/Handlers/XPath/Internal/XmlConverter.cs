@@ -239,7 +239,7 @@ public static class XmlConverter
 
 				case XmlNodeType.Text:
 				case XmlNodeType.CDATA:
-					content.AddText(xmlReader.Value);
+					content.AddText(await xmlReader.GetValueAsync().ConfigureAwait(false));
 
 					break;
 

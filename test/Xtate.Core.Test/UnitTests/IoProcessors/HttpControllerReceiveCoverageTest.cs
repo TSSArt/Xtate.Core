@@ -15,17 +15,23 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Collections.Specialized;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
 using Xtate.DataModel;
 using Xtate.IoC.Options;
+using Xtate.IoC.Tools;
+using Xtate.IoProcessors;
 using Xtate.IoProcessors.Http;
 using Xtate.IoProcessors.Http.Services;
+using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
+using Xtate.TaskMonitor;
 
 namespace Xtate.Core.Test.UnitTests.IoProcessors;
 
@@ -124,21 +130,91 @@ public class HttpControllerReceiveCoverageTest
 		await Exchange(kind: "empty", dispatcher.Object, HttpStatusCode.ServiceUnavailable);
 	}
 
+	[TestMethod]
+	[DataRow("text/plain; charset=iso-8859-1")]
+	[DataRow("text/plain; charset=\"iso-8859-1\"")]
+	public async Task BodyIsReadInTheCharsetOfItsContentType(string contentType)
+	{
+		IIncomingEvent? received = null;
+		var dispatcher = new Mock<IExternalEventDispatcher<HttpIoProcessor>>();
+		dispatcher.Setup(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()))
+				  .Callback<ServiceId, IIncomingEvent, CancellationToken>((_, message, _) => received = message)
+				  .Returns(default(ValueTask));
+
+		var controller = CreateController(new HttpIoProcessorOptions { PublicBaseUrl = "http://localhost/" }, dispatcher.Object);
+
+		var response = await controller.ReceiveEvent(CreateTextRequest("http://localhost/session/receiver", contentType, [0x63, 0xE9]), CancellationToken.None);
+
+		Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+		Assert.AreEqual(expected: "c\u00E9", received!.Data.AsString());
+	}
+
+	[TestMethod]
+	[Ignore("HttpController.GetEventNameAndData reads Content-Length from the query string instead of the headers, and compares it with MaxMessageSize even when 0 means no limit: 413 instead of 200")]
+	public async Task ContentLengthInTheQueryDoesNotLimitTheBody()
+	{
+		var controller = CreateController(new HttpIoProcessorOptions { PublicBaseUrl = "http://localhost/" }, Mock.Of<IExternalEventDispatcher<HttpIoProcessor>>());
+
+		var response = await controller.ReceiveEvent(CreateTextRequest("http://localhost/session/receiver?Content-Length=10", "text/plain", [0x61]), CancellationToken.None);
+
+		Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+	}
+
+	[TestMethod]
+	[DataRow(false, "http://10.0.0.5:8080/app/session/receiver", HttpStatusCode.InternalServerError)]
+	[DataRow(true, "http://10.0.0.5:8080/app/session/receiver", HttpStatusCode.OK)]
+	[DataRow(true, "http://10.0.0.5:8080/other/session/receiver", HttpStatusCode.InternalServerError)]
+	[DataRow(true, "http://10.0.0.5:8080//machines.example/app/session/receiver", HttpStatusCode.InternalServerError)]
+	public async Task EventFromAProxyIsAcceptedOnlyWhenAllowedAndOnlyByItsPath(bool acceptAnyHost, string url, HttpStatusCode expected)
+	{
+		var dispatcher = new Mock<IExternalEventDispatcher<HttpIoProcessor>>();
+		var controller = CreateController(new HttpIoProcessorOptions { PublicBaseUrl = "https://machines.example/app/", AcceptAnyHost = acceptAnyHost }, dispatcher.Object);
+
+		var response = await controller.ReceiveEvent(CreateTextRequest(url, "text/plain", [0x61]), CancellationToken.None);
+
+		Assert.AreEqual(expected, response.StatusCode);
+		dispatcher.Verify(
+			value => value.Dispatch(SessionId.FromString("receiver"), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()),
+			expected == HttpStatusCode.OK ? Times.Once() : Times.Never());
+	}
+
+	[TestMethod]
+	public async Task EventFromAProxyIsRedirectedToTheHostOfTheStateMachine()
+	{
+		var dispatcher = new Mock<IExternalEventDispatcher<HttpIoProcessor>>();
+		dispatcher.Setup(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()))
+				  .Throws(new StateMachineInAnotherHostException(message: "in another host", new Uri("https://other.example/scxml/")));
+		var controller = CreateController(new HttpIoProcessorOptions { PublicBaseUrl = "https://machines.example/app/", AcceptAnyHost = true }, dispatcher.Object);
+
+		var response = await controller.ReceiveEvent(CreateTextRequest("http://10.0.0.5:8080/app/session/receiver?_scxmleventname=order.paid", "text/plain", [0x61]), CancellationToken.None);
+
+		Assert.AreEqual(HttpStatusCode.TemporaryRedirect, response.StatusCode);
+		Assert.AreEqual(expected: "https://other.example/scxml/session/receiver?_scxmleventname=order.paid", response.Location?.AbsoluteUri);
+	}
+
+	private static HttpEventRequest CreateTextRequest(string url, string contentType, byte[] body) =>
+		new()
+		{
+			Method = "POST",
+			Url = new Uri(url),
+			Headers = new NameValueCollection { { "Content-Type", contentType } },
+			Body = new MemoryStream(body)
+		};
+
 	private static async Task<Uri?> Exchange(string kind, IExternalEventDispatcher<HttpIoProcessor> dispatcher, HttpStatusCode expected)
 	{
 		var baseUrl = $"http://localhost:{TestPort.Next()}/";
-		using var listener = new HttpListener();
-		listener.Prefixes.Add(baseUrl);
-		listener.Start();
-
-		var options = new HttpIoProcessorOptions { PublicBaseUrl = baseUrl, MaxMessageSize = kind == "oversize" ? 2 : 4096 };
-		var controller = new HttpController(Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options))
+		var options = new HttpIoProcessorOptions { Binding = baseUrl, PublicBaseUrl = baseUrl, MaxMessageSize = kind == "oversize" ? 2 : 4096 };
+		using var host = new LoopbackHost(Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options))
 						 {
-							 ExternalEventDispatcher = dispatcher,
-							 HttpClientFactory = () => new HttpClient()
+							 HttpController = CreateController(options, dispatcher),
+							 DisposeTokenBase = new DisposeToken(CancellationToken.None),
+							 TaskMonitorBase = Mock.Of<ITaskMonitor>(),
+							 LoggerBase = Mock.Of<ILogger<ResilientIoProcessorHostBase>>()
 						 };
 		using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-		var receive = controller.ReceiveAndProcessEvent(listener, cancellation.Token).AsTask();
+		await ((IIoProcessorHost)host).Start();
+		await host.Started.Task.WaitAsync(cancellation.Token);
 		var path = kind == "invalid-target" ? "unknown/receiver" : "session/receiver";
 		if (kind is "text" or "form-query") path += "?_scxmleventname=query.event";
 		if (kind == "oversize") path += "?Content-Length=10";
@@ -157,9 +233,27 @@ public class HttpControllerReceiveCoverageTest
 							  _                           => new StringContent(content: "hello", Encoding.UTF8, mediaType: "text/plain")
 						  };
 		using var response = await SharedHttpClient.SendAsync(request, cancellation.Token);
-		await receive;
+		await ((IIoProcessorHost)host).Stop();
 		Assert.AreEqual(expected, response.StatusCode);
 
 		return response.Headers.Location;
+	}
+
+	private static HttpController CreateController(HttpIoProcessorOptions options, IExternalEventDispatcher<HttpIoProcessor> dispatcher) =>
+		new(Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options))
+		{
+			ExternalEventDispatcher = dispatcher,
+			HttpClientFactory = () => new HttpClient()
+		};
+
+	private sealed class LoopbackHost(IOptions<HttpIoProcessorOptions> options) : HttpIoProcessorHost(options)
+	{
+		public TaskCompletionSource<bool> Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		protected override void StartListener()
+		{
+			base.StartListener();
+			Started.SetResult(true);
+		}
 	}
 }

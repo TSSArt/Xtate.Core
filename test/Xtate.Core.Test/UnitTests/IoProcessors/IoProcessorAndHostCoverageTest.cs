@@ -17,8 +17,11 @@
 
 // ReSharper disable UseAwaitUsing
 
+using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
+using System.Text;
 using System.Threading;
 using Xtate.DataModel;
 using Xtate.DataTypes;
@@ -114,7 +117,7 @@ public class IoProcessorAndHostCoverageTest
 	public async Task HttpHostProcessesARequestAndStopsItsListenerAfterShutdown()
 	{
 		var address = $"http://{IPAddress.Loopback}:{TestPort.Next()}/";
-		var options = new HttpIoProcessorOptions { ListenUrl = address, PublicBaseUrl = address };
+		var options = new HttpIoProcessorOptions { Binding = address, PublicBaseUrl = address };
 		var optionSource = Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options);
 		var dispatcher = new Mock<IExternalEventDispatcher<HttpIoProcessor>>();
 		var monitor = new CapturingTaskMonitor();
@@ -146,6 +149,44 @@ public class IoProcessorAndHostCoverageTest
 		dispatcher.Verify(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()), Times.Once);
 	}
 
+	/// <summary>A client that never finishes its request must not keep the listener, and so the port, open.</summary>
+	[TestMethod]
+	[Ignore("HttpIoProcessorHost.ProcessRequest: the body read of HttpListener does not end with the stop, so the listener stays open until the client finishes its request")]
+	public async Task HttpIoProcessorHost_StoppedWhileItReadsABody_StopsItsListener()
+	{
+		var port = TestPort.Next();
+		var address = $"http://{IPAddress.Loopback}:{port}/";
+		var options = new HttpIoProcessorOptions { Binding = address, PublicBaseUrl = address };
+		var monitor = new CapturingTaskMonitor();
+		using var client = new TcpClient();
+		using var host = new LoopbackHttpHost(Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options))
+						 {
+							 HttpController = new HttpController(Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options))
+											  {
+												  ExternalEventDispatcher = Mock.Of<IExternalEventDispatcher<HttpIoProcessor>>(), HttpClientFactory = () => new HttpClient()
+											  },
+							 DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor,
+							 LoggerBase = Mock.Of<ILogger<ResilientIoProcessorHostBase>>()
+						 };
+		IIoProcessorHost processorHost = host;
+		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+		await processorHost.Start();
+		await host.Started.Task.WaitAsync(timeout.Token);
+
+		await client.ConnectAsync(IPAddress.Loopback, port);
+		var request = Encoding.ASCII.GetBytes($"POST /session/receiver HTTP/1.1\r\nHost: {IPAddress.Loopback}:{port}\r\nContent-Type: text/plain\r\nContent-Length: 10\r\nExpect: 100-continue\r\n\r\n");
+		await client.GetStream().WriteAsync(request, offset: 0, request.Length, timeout.Token);
+
+		// The server asks for the body when it begins to read it; the client sends none.
+		using var reader = new StreamReader(client.GetStream(), Encoding.ASCII);
+		Assert.AreEqual(expected: "HTTP/1.1 100 Continue", await reader.ReadLineAsync().WaitAsync(timeout.Token));
+
+		await processorHost.Stop();
+
+		await monitor.LastTask!.WaitAsync(timeout.Token);
+		Assert.IsFalse(host.IsListening);
+	}
+
 	/// <summary>
 	///     A listener that failed to start (its address taken) is closed by <see cref="HttpListener" /> itself; disposing the
 	///     host must not call <c>Stop</c> on it (that threw <see cref="ObjectDisposedException" />; seen in the Xtx suite,
@@ -161,7 +202,7 @@ public class IoProcessorAndHostCoverageTest
 		taken.Prefixes.Add(address);
 		taken.Start();
 
-		var options = new HttpIoProcessorOptions { ListenUrl = address, PublicBaseUrl = address };
+		var options = new HttpIoProcessorOptions { Binding = address };
 		var host = new StartableHttpHost(Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options))
 				   {
 					   HttpController = CreateHttpController(new CapturingHttpMessageHandler()),
@@ -542,9 +583,11 @@ public class IoProcessorAndHostCoverageTest
 	}
 
 	[TestMethod]
-	public async Task HttpIoProcessorHostConfiguresPrefixRunsCancelledLoopAndDisposesListener()
+	[DataRow("http://localhost:54321/")]
+	[DataRow("http://localhost:54321")]
+	public async Task HttpIoProcessorHostConfiguresPrefixRunsCancelledLoopAndDisposesListener(string binding)
 	{
-		var options = new HttpIoProcessorOptions { ListenUrl = "http://localhost:54321/", PublicBaseUrl = "http://localhost:54321/" };
+		var options = new HttpIoProcessorOptions { Binding = binding };
 		var host = new TestHttpIoProcessorHost(Mock.Of<IOptions<HttpIoProcessorOptions>>(o => o.Value == options))
 				   {
 					   HttpController = CreateHttpController(new CapturingHttpMessageHandler()),
@@ -553,7 +596,7 @@ public class IoProcessorAndHostCoverageTest
 					   LoggerBase = Mock.Of<ILogger<ResilientIoProcessorHostBase>>()
 				   };
 
-		Assert.AreEqual(expected: 1, host.PrefixCount);
+		Assert.AreEqual(expected: "http://localhost:54321/", host.Prefix);
 		await host.RunProtected();
 		Assert.AreEqual(expected: 1, host.StartListenerCount);
 		Assert.AreEqual(expected: 1, host.StopListenerCount);
@@ -716,7 +759,7 @@ public class IoProcessorAndHostCoverageTest
 
 	private sealed class TestHttpIoProcessorHost(IOptions<HttpIoProcessorOptions> options) : HttpIoProcessorHost(options)
 	{
-		public int PrefixCount => Listener.Prefixes.Count;
+		public string Prefix => Listener.Prefixes.Single();
 
 		public int StartListenerCount { get; private set; }
 

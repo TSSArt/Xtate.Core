@@ -39,6 +39,8 @@ public class HttpController
 
 	private const string ContentLength = @"Content-Length";
 
+	private const string ContentTypeHeader = @"Content-Type";
+
 	private const string MediaTypeApplicationFormUrlEncoded = @"application/x-www-form-urlencoded";
 
 	private const string MediaTypeApplicationJson = @"application/json";
@@ -56,7 +58,7 @@ public class HttpController
 	private const string ScxmlInvokeid = @"SCXML-InvokeId";
 
 	/// <summary>421 Misdirected Request; the older target frameworks have no name for it.</summary>
-	private const int MisdirectedRequest = 421;
+	private const HttpStatusCode MisdirectedRequest = (HttpStatusCode)421;
 
 	private static readonly FullUri HttpIoProcessorOriginType = new(@"http://www.w3.org/TR/scxml/#BasicHTTPEventProcessor");
 
@@ -257,14 +259,56 @@ public class HttpController
 		}
 	}
 
-	public async ValueTask ReceiveAndProcessEvent(HttpListener httpListener, CancellationToken token)
+	/// <summary>
+	///     Dispatches the event a request carries to the session or the invoked service its address names, and says how the
+	///     server answers the request. Throws nothing: every failure is a status.
+	/// </summary>
+	public async ValueTask<HttpEventResponse> ReceiveEvent(HttpEventRequest request, CancellationToken token)
 	{
-		var context = await httpListener.GetContextAsync().WaitAsync(token).ConfigureAwait(false);
+		var url = _options.AcceptAnyHost ? ToPublicUrl(request.Url) : request.Url;
 
-		await ProcessRequest(context, token).ConfigureAwait(false);
+		try
+		{
+			var incomingEvent = await CreateIncomingEvent(request, token).ConfigureAwait(false);
+
+			if (!TryMatchTarget(url, out var targetServiceId))
+			{
+				return new HttpEventResponse(HttpStatusCode.InternalServerError);
+			}
+
+			await ExternalEventDispatcher.Dispatch(targetServiceId, incomingEvent, token).ConfigureAwait(false);
+
+			return new HttpEventResponse(HttpStatusCode.OK);
+		}
+		catch (HttpRequestProcessException ex)
+		{
+			return new HttpEventResponse(ex.StatusCode);
+		}
+		catch (StateMachineInAnotherHostException ex) when (ex.HostUri is { } hostUri)
+		{
+			// The event belongs to the host with this address: the sender repeats the request there, as it is.
+			return new HttpEventResponse(HttpStatusCode.TemporaryRedirect, new Uri(hostUri, _base.MakeRelativeUri(url)));
+		}
+		catch (StateMachineInAnotherHostException)
+		{
+			// The event belongs to another host, and which one is not known.
+			return new HttpEventResponse(MisdirectedRequest);
+		}
+		catch (EventRefusedException)
+		{
+			// The event was not taken, and the sender sends it again later.
+			return new HttpEventResponse(HttpStatusCode.ServiceUnavailable);
+		}
+		catch (Exception)
+		{
+			return new HttpEventResponse(HttpStatusCode.InternalServerError);
+		}
 	}
 
-	protected virtual async ValueTask<IIncomingEvent> CreateIncomingEvent(HttpListenerRequest request, CancellationToken token)
+	/// <summary>The address the sender used, when a proxy passed the request on to another one.</summary>
+	private Uri ToPublicUrl(Uri url) => new UriBuilder(url) { Scheme = _base.Scheme, Host = _base.Host, Port = _base.Port }.Uri;
+
+	protected virtual async ValueTask<IIncomingEvent> CreateIncomingEvent(HttpEventRequest request, CancellationToken token)
 	{
 		var (eventName, data) = await GetEventNameAndData(request, token).ConfigureAwait(false);
 
@@ -280,77 +324,27 @@ public class HttpController
 			   };
 	}
 
-	protected virtual async ValueTask ProcessRequest(HttpListenerContext context, CancellationToken token)
-	{
-		try
-		{
-			var request = context.Request;
-
-			var eventMessage = await CreateIncomingEvent(request, token).ConfigureAwait(false);
-
-			Infra.NotNull(request.Url);
-
-			if (TryMatchTarget(request.Url, out var targetServiceId))
-			{
-				await ExternalEventDispatcher.Dispatch(targetServiceId, eventMessage, token).ConfigureAwait(false);
-
-				context.Response.StatusCode = (int)HttpStatusCode.OK;
-			}
-			else
-			{
-				Infra.Fail();
-			}
-		}
-		catch (HttpRequestProcessException ex)
-		{
-			context.Response.StatusCode = (int)ex.StatusCode;
-		}
-		catch (StateMachineInAnotherHostException ex) when (ex.HostUri is { } hostUri && context.Request.Url is { } url)
-		{
-			// The event belongs to the host with this address: the sender repeats the request there, as it is.
-			context.Response.RedirectLocation = new Uri(hostUri, _base.MakeRelativeUri(url)).AbsoluteUri;
-			context.Response.StatusCode = (int)HttpStatusCode.TemporaryRedirect;
-		}
-		catch (StateMachineInAnotherHostException)
-		{
-			// The event belongs to another host, and which one is not known.
-			context.Response.StatusCode = MisdirectedRequest;
-		}
-		catch (EventRefusedException)
-		{
-			// The event was not taken, and the sender sends it again later.
-			context.Response.StatusCode = (int)HttpStatusCode.ServiceUnavailable;
-		}
-		catch (Exception)
-		{
-			context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
-		}
-		finally
-		{
-			context.Response.Close();
-		}
-	}
-
-	protected async ValueTask<(string EventName, DataModelValue Data)> GetEventNameAndData(HttpListenerRequest request, CancellationToken token)
+	protected async ValueTask<(string EventName, DataModelValue Data)> GetEventNameAndData(HttpEventRequest request, CancellationToken token)
 	{
 		static string? Normalize(string? name) => string.IsNullOrWhiteSpace(name) ? null : name;
 
-		var eventName = Normalize(request.QueryString[EventNameParameterName]);
+		var queryString = QueryStringHelper.ParseQuery(request.Url.Query);
+		var eventName = Normalize(queryString[EventNameParameterName]);
 
-		if (!request.HasEntityBody)
+		if (request.Body is not { } body)
 		{
-			return (eventName ?? request.HttpMethod, DataModelValue.Undefined);
+			return (eventName ?? request.Method, DataModelValue.Undefined);
 		}
 
-		var contentType = new ContentType(request.ContentType ?? DefaultContentType);
-		var contentLength = request.QueryString[ContentLength] is { } contentLengthValue ? long.Parse(contentLengthValue) : (long?)null;
+		var contentType = new ContentType(request.Headers[ContentTypeHeader] ?? DefaultContentType);
+		var contentLength = queryString[ContentLength] is { } contentLengthValue ? long.Parse(contentLengthValue) : (long?)null;
 
 		if (contentLength > _options.MaxMessageSize)
 		{
 			throw new HttpRequestProcessException(Resources.Exception_ContentLengthExceedsTheMaximumAllowedLength) { StatusCode = HttpStatusCode.RequestEntityTooLarge };
 		}
 
-		var stream = _options.MaxMessageSize > 0 ? new ReadLimitStream(request.InputStream, _options.MaxMessageSize) : request.InputStream;
+		var stream = _options.MaxMessageSize > 0 ? new ReadLimitStream(body, _options.MaxMessageSize) : body;
 
 		await using (stream.ConfigureAwait(false))
 		{
@@ -360,7 +354,7 @@ public class HttpController
 			{
 				case MediaTypeNames.Text.Plain:
 				{
-					using var reader = new StreamReader(stream, request.ContentEncoding);
+					using var reader = new StreamReader(stream, GetEncoding(contentType));
 					data = await reader.ReadToEndAsync(token).ConfigureAwait(false);
 
 					break;
@@ -368,7 +362,7 @@ public class HttpController
 
 				case MediaTypeApplicationFormUrlEncoded:
 				{
-					using var reader = new StreamReader(stream, request.ContentEncoding);
+					using var reader = new StreamReader(stream, GetEncoding(contentType));
 					var formUrl = await reader.ReadToEndAsync(token).ConfigureAwait(false);
 					var nameValueCollection = QueryStringHelper.ParseQuery(formUrl);
 
@@ -411,7 +405,24 @@ public class HttpController
 					throw new HttpRequestProcessException(Res.Format(Resources.Exception_UnsupportedMediaType, contentType.MediaType)) { StatusCode = HttpStatusCode.UnsupportedMediaType };
 			}
 
-			return (eventName ?? request.HttpMethod, data);
+			return (eventName ?? request.Method, data);
+		}
+	}
+
+	private static Encoding GetEncoding(ContentType contentType)
+	{
+		if (contentType.CharSet is not { Length: > 0 } charSet)
+		{
+			return Encoding.UTF8;
+		}
+
+		try
+		{
+			return Encoding.GetEncoding(charSet);
+		}
+		catch (ArgumentException)
+		{
+			return Encoding.UTF8;
 		}
 	}
 }

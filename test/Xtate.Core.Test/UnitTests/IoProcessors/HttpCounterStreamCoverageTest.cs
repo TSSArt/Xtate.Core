@@ -174,6 +174,25 @@ public class HttpCounterStreamCoverageTest
 	}
 
 	[TestMethod]
+	[Ignore("ReadLimitStream.PreRead refuses the read that would find the end of a content of exactly the limit: a body of MaxMessageSize bytes is answered with 413")]
+	public void ReadLimitStream_ContentOfExactlyTheLimit_IsReadToItsEnd()
+	{
+		using var stream = new ReadLimitStream(new MemoryStream([0x61, 0x62, 0x63]), maxReadBytes: 3);
+		using var reader = new StreamReader(stream);
+
+		Assert.AreEqual(expected: "abc", reader.ReadToEnd());
+	}
+
+	[TestMethod]
+	[Ignore("CounterStream does not override CopyTo and CopyToAsync, and DelegatedStream gives them to the inner stream: a copy is not limited. Nothing copies from a ReadLimitStream today")]
+	public async Task ReadLimitStream_CopyOfContentOverTheLimit_Throws()
+	{
+		using var stream = new ReadLimitStream(new MemoryStream([1, 2, 3, 4]), maxReadBytes: 3);
+
+		await Assert.ThrowsExactlyAsync<HttpRequestProcessException>(async () => await stream.CopyToAsync(new MemoryStream(), bufferSize: 10, CancellationToken.None));
+	}
+
+	[TestMethod]
 	public async Task ReadLimitStreamAppliesLimitToAsyncRead()
 	{
 		using var stream = new ReadLimitStream(new MemoryStream([1, 2, 3, 4]), maxReadBytes: 2);

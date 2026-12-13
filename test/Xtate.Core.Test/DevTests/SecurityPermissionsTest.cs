@@ -133,11 +133,8 @@ public class SecurityPermissionsTest
 		return Container.Create<StateMachineProcessorModule, HttpIoProcessorModule>(services =>
 																					{
 																						services.AddConstant<ILogController>(labels);
-																						services.Configure<HttpIoProcessorOptions>(options =>
-																																   {
-																																	   options.ListenUrl = $"http://localhost:{ownPort}/";
-																																	   options.PublicBaseUrl = $"http://localhost:{ownPort}/";
-																																   });
+																						services.Configure<HttpIoProcessorOptions>(options => options.Binding = $"http://localhost:{ownPort}/");
+																						services.Configure<HttpIoProcessorOptions>(options => options.PublicBaseUrl = $"http://localhost:{ownPort}/");
 																					});
 	}
 

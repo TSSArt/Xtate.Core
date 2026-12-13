@@ -45,5 +45,6 @@ public class StateMachineProcessorModule : Module<ExternalServiceModule, EventSc
 
 		Services.AddImplementation<DeadLetterQueue<Any>>().For<IDeadLetterQueue<Any>>();
 		Services.AddImplementation<Services.StateMachineHost>().For<IStateMachineHost>();
+		Services.AddSharedType<StopRequest>(SharedWithin.Container);
 	}
 }

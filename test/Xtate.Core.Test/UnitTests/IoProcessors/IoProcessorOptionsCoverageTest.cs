@@ -29,13 +29,13 @@ public class IoProcessorOptionsCoverageTest
 	{
 		var options = new HttpIoProcessorOptions
 					  {
-						  ListenUrl = "http://localhost:8080/",
+						  Binding = "http://localhost:8080/",
 						  PublicBaseUrl = "https://example.test/base/",
 						  MaxMessageSize = 1024,
 						  Timeout = TimeSpan.FromSeconds(10)
 					  };
 
-		Assert.AreEqual(expected: "http://localhost:8080/", options.ListenUrl);
+		Assert.AreEqual(expected: "http://localhost:8080/", options.Binding);
 		Assert.AreEqual(expected: "https://example.test/base/", options.PublicBaseUrl);
 		Assert.AreEqual(expected: 1024, options.MaxMessageSize);
 		Assert.AreEqual(TimeSpan.FromSeconds(10), options.Timeout);
@@ -46,11 +46,13 @@ public class IoProcessorOptionsCoverageTest
 	{
 		var options = new HttpIoProcessorOptions();
 
+		Assert.IsNull(options.Binding);
 		Assert.AreEqual(expected: "http://notexist.invalid/", options.PublicBaseUrl);
 		Assert.AreEqual(expected: 0, options.MaxMessageSize);
 		Assert.AreEqual(Timeout.InfiniteTimeSpan, options.Timeout);
+		Assert.IsFalse(options.AcceptAnyHost);
 
-		Assert.ThrowsExactly<InvalidOperationException>(() => options.ListenUrl = null);
+		Assert.ThrowsExactly<InvalidOperationException>(() => options.Binding = null);
 		Assert.ThrowsExactly<InvalidOperationException>(() => options.PublicBaseUrl = null!);
 		Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => options.MaxMessageSize = -1);
 		Assert.ThrowsExactly<ArgumentException>(() => options.Timeout = Timeout.InfiniteTimeSpan - TimeSpan.FromMilliseconds(1));
