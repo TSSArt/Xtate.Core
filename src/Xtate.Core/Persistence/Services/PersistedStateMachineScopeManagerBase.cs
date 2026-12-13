@@ -15,8 +15,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Diagnostics;
 using Xtate.Class;
 using Xtate.IoC;
+using Xtate.Logging;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
 
@@ -25,15 +27,32 @@ namespace Xtate.Persistence.Services;
 /// <summary>What the scope managers of persisted state machines have in common: how the host is suspended, and which machine they start.</summary>
 public abstract class PersistedStateMachineScopeManagerBase : StateMachineScopeManager, IPersistedStateMachineScopeManager
 {
+	private const int SuspendRequestedEventId = 15501;
+
+	private const int SuspendFailedEventId = 15502;
+
+	private const int SuspendedEventId = 15503;
+
 	public required IHostSuspendControl HostSuspendControl { private get; [SetByIoC] init; }
+
+	public required ILogger<PersistedStateMachineScopeManagerBase> LoggerPersistence { private get; [SetByIoC] init; }
 
 #region Interface IPersistedStateMachineScopeManager
 
 	public virtual async ValueTask SuspendAll()
 	{
+		var started = Stopwatch.GetTimestamp();
+		var count = CountInMemory;
+
 		HostSuspendControl.Suspend();
 
+		// Directly after the suspend: a machine that ends during the write must be in the wait.
 		var waitAll = WaitAll().AsTask();
+
+		if (LoggerPersistence.IsEnabled(Level.Info))
+		{
+			await LoggerPersistence.Write(Level.Info, eventId: SuspendRequestedEventId, $@"Suspend of the state machines of the host is requested. Count: [{count:@count}].").ConfigureAwait(false);
+		}
 
 		try
 		{
@@ -41,11 +60,32 @@ public abstract class PersistedStateMachineScopeManagerBase : StateMachineScopeM
 		}
 		catch when (waitAll.Exception is { } ex)
 		{
+			// Each machine that failed is reported by its own record; this one tells that the suspend of the host was not clean.
+			if (LoggerPersistence.IsEnabled(Level.Error))
+			{
+				var failed = ex.Flatten().InnerExceptions.Count(static e => e is not StateMachineSuspendedException);
+
+				if (failed > 0)
+				{
+					await LoggerPersistence.Write(Level.Error, eventId: SuspendFailedEventId, $@"State machines failed instead of suspending. Failed: [{failed:@failed}].", ex).ConfigureAwait(false);
+				}
+			}
+
 			ex.Handle(e => e is StateMachineSuspendedException);
+		}
+
+		if (LoggerPersistence.IsEnabled(Level.Info))
+		{
+			var duration = ElapsedSince(started);
+
+			await LoggerPersistence.Write(Level.Info, eventId: SuspendedEventId, $@"State machines of the host are suspended. Duration: [{duration:@duration}].").ConfigureAwait(false);
 		}
 	}
 
 #endregion
+
+	/// <summary>The time since a <see cref="Stopwatch.GetTimestamp" /> reading.</summary>
+	protected static TimeSpan ElapsedSince(long timestamp) => TimeSpan.FromSeconds((double)(Stopwatch.GetTimestamp() - timestamp) / Stopwatch.Frequency);
 
 	/// <summary>Whether no state machine invoked this one: it is the root of its tree of state machines.</summary>
 	protected static bool IsRoot(StateMachineClass stateMachineClass) => stateMachineClass is not IInvokedStateMachine;

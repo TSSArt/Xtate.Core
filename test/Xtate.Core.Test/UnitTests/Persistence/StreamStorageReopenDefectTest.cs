@@ -17,6 +17,7 @@
 
 using System.IO;
 using System.Threading;
+using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.Persistence.Extensions;
 using Xtate.Persistence.Services;
@@ -29,7 +30,6 @@ public class StreamStorageReopenDefectTest
 	[TestMethod]
 	[DataRow(3)]
 	[DataRow(4)]
-	[Ignore("StreamStorage.ReadStream does not count the bytes jumped over by a skip block in streamTotal: after an interrupted compaction the first start cuts the file to its new data, which begins with a skip block that points past the end, and the second start reads an empty storage")]
 	public async Task StorageOpenedAfterAnInterruptedShrinkIsReadableAgainAtTheNextStart(int failingWrite)
 	{
 		var stream = new FailingWriteStream();
@@ -60,11 +60,39 @@ public class StreamStorageReopenDefectTest
 		Assert.AreEqual(expected: "v1", new Bucket(second).GetString("k"));
 	}
 
+	[TestMethod]
+	public async Task StorageThatIsCutAtTheStartSaysSoWithoutTheContent()
+	{
+		var stream = new MemoryStream();
+		var first = CreateStorage(stream);
+		await first.InitializeAsync();
+		var bucket = new Bucket(first);
+		bucket.Add(key: "secret-key", value: "secret-value");
+		await first.CheckPoint(level: 0);
+		bucket.Add(key: "secret-key", value: "secret-value-2");
+		await first.CheckPoint(level: 1);
+		await first.DisposeAsync();
+
+		var recorder = new LogRecorder<StreamStorage>();
+		await using var second = new StreamStorage(new MemoryStream(stream.ToArray()), disposeStream: true, rollbackLevel: 0)
+								 {
+									 InMemoryStorageFactory = static writeOnly => new InMemoryStorage(writeOnly),
+									 InMemoryStorageBaselineFactory = static memory => new InMemoryStorage(memory.Span),
+									 Logger = recorder
+								 };
+		await second.InitializeAsync();
+
+		var record = recorder.Records.Single();
+		Assert.AreEqual(Level.Warning, record.Level);
+		Assert.IsFalse(record.Message!.Contains("secret", StringComparison.Ordinal), message: "The record names sizes, never keys or values.");
+	}
+
 	private static StreamStorage CreateStorage(Stream stream) =>
 		new(stream, disposeStream: false)
 		{
 			InMemoryStorageFactory = static writeOnly => new InMemoryStorage(writeOnly),
-			InMemoryStorageBaselineFactory = static memory => new InMemoryStorage(memory.Span)
+			InMemoryStorageBaselineFactory = static memory => new InMemoryStorage(memory.Span),
+			Logger = Mock.Of<ILogger<StreamStorage>>()
 		};
 
 	private sealed class FailingWriteStream : MemoryStream

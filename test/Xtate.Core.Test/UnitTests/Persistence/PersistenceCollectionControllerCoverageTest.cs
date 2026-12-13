@@ -133,7 +133,6 @@ public class PersistenceCollectionControllerCoverageTest
 	}
 
 	[TestMethod]
-	[Ignore("KeyListPersistingController.OnChanged stores the index of the record under Id, but the constructor reads Id as a document id: a key whose document id is not its record index is restored as another entity (or the restore fails an assertion)")]
 	public void KeyListControllerRestoresTheRecordOfAKeyWhoseDocumentIdIsNotItsIndex()
 	{
 		using var storage = new InMemoryStorage(false);

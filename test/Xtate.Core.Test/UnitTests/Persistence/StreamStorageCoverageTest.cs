@@ -18,6 +18,7 @@
 // ReSharper disable MethodHasAsyncOverload
 
 using System.IO;
+using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.Persistence.Services;
 
@@ -145,7 +146,8 @@ public class StreamStorageCoverageTest
 		new(stream, disposeStream, rollbackLevel)
 		{
 			InMemoryStorageFactory = static writeOnly => new InMemoryStorage(writeOnly),
-			InMemoryStorageBaselineFactory = static memory => new InMemoryStorage(memory.Span)
+			InMemoryStorageBaselineFactory = static memory => new InMemoryStorage(memory.Span),
+			Logger = Mock.Of<ILogger<StreamStorage>>()
 		};
 
 	private static async Task AssertMalformed(byte[] bytes)

@@ -176,7 +176,7 @@ public class StateMachineReaderCoverageTest
 		invokeBucket.Add(Key.Parameters, value: 0);
 		var finalizeBucket = invokeBucket.Nested(Key.Finalize);
 		finalizeBucket.Add(Key.TypeInfo, TypeInfo.FinalizeNode);
-		finalizeBucket.Add(Key.Parameters, value: 0);
+		finalizeBucket.Add(Key.Action, value: 0);
 		AddContent(invokeBucket.Nested(Key.Content), body: "invoke content");
 
 		var invoke = Assert.IsInstanceOfType<IInvoke>(Invoke(reader, methodName: "RestoreInvoke", invokeBucket));

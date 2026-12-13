@@ -708,7 +708,7 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 					? StateMachineContext.Configuration.ToFilteredList(Deep, state)
 					: StateMachineContext.Configuration.ToFilteredList(Shallow, state);
 
-				StateMachineContext.HistoryValue.Set(history.Id, list);
+				StateMachineContext.HistoryValue.Set(history, list);
 
 				continue;
 
@@ -918,7 +918,7 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 	{
 		if (state is HistoryNode history)
 		{
-			if (StateMachineContext.HistoryValue.TryGetValue(history.Id, out var states))
+			if (StateMachineContext.HistoryValue.TryGetValue(history, out var states))
 			{
 				foreach (var s in states)
 				{
@@ -1084,7 +1084,7 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 		{
 			if (state is HistoryNode history)
 			{
-				if (!StateMachineContext.HistoryValue.TryGetValue(history.Id, out var values))
+				if (!StateMachineContext.HistoryValue.TryGetValue(history, out var values))
 				{
 					values = GetEffectiveTargetStates(history.Transition);
 				}

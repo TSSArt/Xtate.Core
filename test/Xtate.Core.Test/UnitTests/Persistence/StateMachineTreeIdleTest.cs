@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Threading;
+using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.Persistence.Services;
 using Xtate.StateMachine;
@@ -27,6 +28,10 @@ namespace Xtate.Core.Test.UnitTests.Persistence;
 [TestClass]
 public class StateMachineTreeIdleTest
 {
+	private const int MachineCannotAnswerEventId = 15701;
+
+	private const int HandOverFailedEventId = 15702;
+
 	private static readonly SessionId Root = SessionId.FromString(@"root");
 
 	private static readonly SessionId Child = SessionId.FromString(@"child");
@@ -34,6 +39,10 @@ public class StateMachineTreeIdleTest
 	private static readonly InvokeId Invoke = InvokeId.FromString(@"invoke");
 
 	private readonly SchedulerClock _clock = new();
+
+	private readonly LogRecorder<StateMachineTree> _recorder = new();
+
+	private ILogger<StateMachineTree> _logger => _recorder;
 
 	private StateMachineTreeCollection _trees = null!;
 
@@ -293,6 +302,38 @@ public class StateMachineTreeIdleTest
 	}
 
 	[TestMethod]
+	public async Task DelayedEventsThatAreNotTakenOver_AreLoggedOnceAsAWarningWithTheRoot()
+	{
+		var tree = await Join(TimeSpan.Zero, Root, new Readiness(ready: true), handOver: static () => throw new InvalidOperationException("refused"));
+
+		_clock.Advance(TimeSpan.Zero);
+
+		Assert.IsFalse(tree.IsSuspendRequested);
+
+		var record = _recorder.Records.Single(r => r.Level is Level.Warning or Level.Error);
+		Assert.AreEqual(Level.Warning, record.Level);
+		Assert.AreEqual(expected: HandOverFailedEventId, record.EventId);
+		Assert.Contains(Root.Value, record.Message);
+		Assert.IsInstanceOfType<InvalidOperationException>(record.Entity);
+	}
+
+	[TestMethod]
+	public async Task MachineThatCannotTellWhetherItCanBeSuspended_IsLoggedOnceAsAnErrorAndTheTreeStays()
+	{
+		var tree = await Join(TimeSpan.Zero, Root, new ThrowingReadiness());
+
+		_clock.Advance(TimeSpan.Zero);
+
+		Assert.IsFalse(tree.IsSuspendRequested);
+
+		var record = _recorder.Records.Single(r => r.Level is Level.Warning or Level.Error);
+		Assert.AreEqual(Level.Error, record.Level);
+		Assert.AreEqual(expected: MachineCannotAnswerEventId, record.EventId);
+		Assert.Contains(Root.Value, record.Message);
+		Assert.IsInstanceOfType<InvalidOperationException>(record.Entity);
+	}
+
+	[TestMethod]
 	public async Task TreeToldToSuspend_DoesNotSettle()
 	{
 		var handedOver = 0;
@@ -437,17 +478,22 @@ public class StateMachineTreeIdleTest
 		tree.MachineBuilt(sessionId);
 	}
 
-	private StateMachineTreeCollection Trees(TimeSpan idleTimeout) => _trees ??= NewTrees(idleTimeout, _clock);
+	private StateMachineTreeCollection Trees(TimeSpan idleTimeout) => _trees ??= NewTrees(idleTimeout, _clock, _logger);
 
-	private static StateMachineTreeCollection NewTrees(TimeSpan idleTimeout, TimeProvider timeProvider)
+	private static StateMachineTreeCollection NewTrees(TimeSpan idleTimeout, TimeProvider timeProvider, ILogger<StateMachineTree>? logger = null)
 	{
 		var suspendOnIdleTimeout = Mock.Of<ISuspendOnIdleTimeout>(options => options.IdleTimeout == idleTimeout);
 		var hostSignal = new SuspendSignal();
 
 		return new StateMachineTreeCollection
 			   {
-				   StateMachineTreeFactory = root => new ValueTask<StateMachineTree>(new StateMachineTree(root) { SuspendOnIdleTimeout = suspendOnIdleTimeout, TimeProvider = timeProvider, HostSuspendSignal = hostSignal })
+				   StateMachineTreeFactory = root => new ValueTask<StateMachineTree>(new StateMachineTree(root) { SuspendOnIdleTimeout = suspendOnIdleTimeout, TimeProvider = timeProvider, Logger = logger ?? Mock.Of<ILogger<StateMachineTree>>(), HostSuspendSignal = hostSignal })
 			   };
+	}
+
+	private sealed class ThrowingReadiness : ISuspendReadiness
+	{
+		public bool CanSuspend() => throw new InvalidOperationException("The machine cannot answer.");
 	}
 
 	private sealed class Readiness(bool ready) : ISuspendReadiness

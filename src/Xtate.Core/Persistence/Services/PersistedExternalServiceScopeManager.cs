@@ -19,6 +19,8 @@ using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.IoC;
 using Xtate.IoC.Tools;
+using Xtate.Logging;
+using Xtate.Logging.Extensions;
 using Xtate.Persistence.Extensions;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
@@ -46,6 +48,12 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 	private const int State = 6;
 
+	private const int ResumeFailedEventId = 15901;
+
+	private const int InvokeNotRemovedEventId = 15902;
+
+	private const int ResumingEventId = 15903;
+
 	private readonly Bucket _bucket;
 
 	private readonly AsyncInit<PersistedExternalServiceScopeManager> _init = new(manager => manager.Init());
@@ -68,6 +76,8 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 	public required Func<InvokeData, ValueTask<ResumeExternalServiceClass>> ResumeExternalServiceClassFactory { private get; [SetByIoC] init; }
 
 	public required DisposeToken DisposeToken { private get; [SetByIoC] init; }
+
+	public required ILogger<PersistedExternalServiceScopeManager> Logger { private get; [SetByIoC] init; }
 
 #region Interface IAsyncInitialization
 
@@ -160,9 +170,29 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 	{
 		var externalServiceClass = await ResumeExternalServiceClassFactory(invokeData).ConfigureAwait(false);
 
-		await StartInternal(invokeData, externalServiceClass, DisposeToken).ConfigureAwait(false);
+		if (Logger.IsEnabled(Level.Debug))
+		{
+			await Logger.Write(Level.Debug, eventId: ResumingEventId, $@"Invoke of the resumed state machine is started again. InvokeId: [{invokeData.InvokeId:@invokeId}], Type: [{invokeData.Type.ToLogString():@type}].").ConfigureAwait(false);
+		}
+
+		try
+		{
+			await StartInternal(invokeData, externalServiceClass, DisposeToken).ConfigureAwait(false);
+		}
+		catch (Exception ex)
+		{
+			// Nobody is told here: the machine was not asked to start the invoke, and one that fails does not fail the resume of the others.
+			if (Logger.IsEnabled(Level.Error))
+			{
+				await Logger.Write(Level.Error, eventId: ResumeFailedEventId, $@"Error on starting invoke of the resumed state machine. InvokeId: [{invokeData.InvokeId:@invokeId}], Type: [{invokeData.Type.ToLogString():@type}].", ex).ConfigureAwait(false);
+			}
+		}
 	}
 
+	/// <summary>
+	///     A start that fails is thrown to the machine, which raises an error event, as without persistence. A suspend is
+	///     not a failure: the invoke stays kept, and its result tells it.
+	/// </summary>
 	public override async ValueTask<ExternalServiceResult> Start(ExternalServiceClass externalServiceClass, CancellationToken token)
 	{
 		var invokeData = CreatePersistedInvokeData(externalServiceClass);
@@ -182,12 +212,14 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 		}
 		catch (Exception ex)
 		{
-			if (!IsSuspendException(ex))
+			if (IsSuspendException(ex))
 			{
-				await RemoveInvoke(invokeData).ConfigureAwait(false);
+				return new ExternalServiceResult(Task.FromException(ex));
 			}
 
-			return new ExternalServiceResult(Task.FromException(ex));
+			await RemoveInvokeLogged(invokeData).ConfigureAwait(false);
+
+			throw;
 		}
 	}
 
@@ -201,13 +233,34 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 		{
 			if (!IsSuspendException(ex))
 			{
-				await RemoveInvoke(invokeData).ConfigureAwait(false);
+				await RemoveInvokeLogged(invokeData).ConfigureAwait(false);
 			}
 
 			throw;
 		}
 
-		await RemoveInvoke(invokeData).ConfigureAwait(false);
+		await RemoveInvokeLogged(invokeData).ConfigureAwait(false);
+	}
+
+	/// <summary>
+	///     Nobody awaits the task that removes the invoke when it ended: a failure is told here. The invoke runs again after
+	///     the next start.
+	/// </summary>
+	private async ValueTask RemoveInvokeLogged(PersistedInvokeData invokeData)
+	{
+		try
+		{
+			await RemoveInvoke(invokeData).ConfigureAwait(false);
+		}
+		catch (Exception ex)
+		{
+			if (Logger.IsEnabled(Level.Error))
+			{
+				await Logger.Write(Level.Error, eventId: InvokeNotRemovedEventId, $@"The end of the invoke is not written: it runs again after a restart. InvokeId: [{invokeData.InvokeId:@invokeId}], Type: [{invokeData.Type.ToLogString():@type}].", ex).ConfigureAwait(false);
+			}
+
+			throw;
+		}
 	}
 
 	private static bool IsSuspendException(Exception exception) => exception is ExternalServiceSuspendedException;

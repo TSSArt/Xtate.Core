@@ -35,7 +35,7 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 
 	public required IReadOnlyCollection<IEventRouter> EventRouters { private get; [SetByIoC] init; }
 
-	public required ILogger<InProcEventScheduler> Logger { private get; [SetByIoC] init; }
+	public required ILogger<InProcEventScheduler> LoggerBase { private get; [SetByIoC] init; }
 
 	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
 
@@ -182,9 +182,9 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 			}
 			catch (Exception ex)
 			{
-				if (Logger.IsEnabled(Level.Error))
+				if (LoggerBase.IsEnabled(Level.Error))
 				{
-					await Logger.Write(Level.Error, DispatchFailedEventId, $@"Error on dispatching event. SendId: [{scheduledEvent.SendId:@sendId}].", ex).ConfigureAwait(false);
+					await LoggerBase.Write(Level.Error, DispatchFailedEventId, $@"Error on dispatching event. SendId: [{scheduledEvent.SendId:@sendId}].", ex).ConfigureAwait(false);
 				}
 			}
 		}

@@ -65,7 +65,6 @@ public class PersistedInvokeStartFailureDefectTest
 
 	[TestMethod]
 	[Timeout(60000)]
-	[Ignore("PersistedExternalServiceScopeManager.StartInternal returns the start exception inside ExternalServiceResult, and ExternalServiceManager.Start does not read it: with persistence the machine is not told, and waits for an answer that never comes")]
 	public async Task InvokeThatFailsToStart_RaisesAnErrorWithPersistence()
 	{
 		var labels = new Labels();

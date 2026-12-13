@@ -18,6 +18,7 @@
 using Xtate.Class;
 using Xtate.DataTypes;
 using Xtate.IoC;
+using Xtate.Logging;
 using Xtate.Persistence.Extensions;
 using Xtate.Persistence.Internal;
 using Xtate.Security;
@@ -37,6 +38,18 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 {
 	private const int SessionIdKey = 3;
 
+	private const int NotKeptEventId = 15401;
+
+	private const int ResumeFailedEventId = 15402;
+
+	private const int ResumedAllEventId = 15403;
+
+	private const int CleanupFailedEventId = 15404;
+
+	private const int ResumingEventId = 15405;
+
+	private const int CleanupDoneEventId = 15406;
+
 	private readonly AsyncInit<PersistedStateMachineScopeManager> _asyncInit = new(m => m.Init());
 
 	private readonly SemaphoreSlim _lock = new(initialCount: 1, maxCount: 1);
@@ -55,40 +68,69 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 	public required KeptPermissions KeptPermissions { private get; [SetByIoC] init; }
 
+	public required ILogger<PersistedStateMachineScopeManager> Logger { private get; [SetByIoC] init; }
+
 #region Interface IAsyncInitialization
 
 	public ValueTask InitializeAsync() => AsyncInit.For(this).Run(_asyncInit);
 
 #endregion
 
-	private async Task Resume(SessionId sessionId)
+	/// <returns>Whether the state machine was resumed.</returns>
+	private async Task<bool> Resume(SessionId sessionId)
 	{
-		// It runs with the permissions it keeps. One that keeps none ended after its storage was removed, before it was
-		// unregistered: it is not resumed.
-		if (await KeptPermissions.Restore(sessionId).ConfigureAwait(false) is not { } securityContext)
+		try
 		{
-			await Unregister(sessionId).ConfigureAwait(false);
+			// It runs with the permissions it keeps. One that keeps none ended after its storage was removed, before it was
+			// unregistered: it is not resumed.
+			if (await KeptPermissions.Restore(sessionId).ConfigureAwait(false) is not { } securityContext)
+			{
+				await Unregister(sessionId).ConfigureAwait(false);
 
-			return;
+				if (Logger.IsEnabled(Level.Warning))
+				{
+					await Logger.Write(Level.Warning, eventId: NotKeptEventId, $@"Registered state machine is not resumed and is unregistered: no permissions are kept for it. SessionId: [{sessionId:@sessionId}].").ConfigureAwait(false);
+				}
+
+				return false;
+			}
+
+			if (Logger.IsEnabled(Level.Debug))
+			{
+				await Logger.Write(Level.Debug, eventId: ResumingEventId, $@"Resuming state machine. SessionId: [{sessionId:@sessionId}], Permissions: [{securityContext.Permissions:@permissions}].").ConfigureAwait(false);
+			}
+
+			// The permissions are read above: base.Run takes them as they are.
+			var stateMachineResult = await base.Run(new ResumedStateMachine(sessionId), securityContext).ConfigureAwait(false);
+
+			Observe(stateMachineResult.GetResult()).Forget(PersistedTaskMonitor);
+
+			return true;
 		}
+		catch (Exception ex)
+		{
+			// The caller sees the first failure only, and not the session.
+			if (Logger.IsEnabled(Level.Error))
+			{
+				await Logger.Write(Level.Error, eventId: ResumeFailedEventId, $@"Error on resuming state machine. SessionId: [{sessionId:@sessionId}].", ex).ConfigureAwait(false);
+			}
 
-		// The permissions are read above: base.Run takes them as they are.
-		var stateMachineResult = await base.Run(new ResumedStateMachine(sessionId), securityContext).ConfigureAwait(false);
-
-		IgnoreSuspension(stateMachineResult.GetResult()).Forget(PersistedTaskMonitor);
+			throw;
+		}
 	}
 
 	/// <summary>
-	///     Nobody waits for the result of a resumed state machine, so the task monitor observes it. Suspending the machine
-	///     again (when the host is suspended) is the expected way for it to end and is not reported as a failure.
+	///     Nobody waits for the result of a resumed state machine, so it is observed here, and its end is not reported a
+	///     second time: a suspend (when the host is suspended), a destroy and a failure are recorded where they happen,
+	///     by the state machine host (<c>StateMachineRuntimeController</c> and <c>StateMachineScopeManager</c>).
 	/// </summary>
-	private static async ValueTask<DataModelValue> IgnoreSuspension(ValueTask<DataModelValue> result)
+	private static async ValueTask<DataModelValue> Observe(ValueTask<DataModelValue> result)
 	{
 		try
 		{
 			return await result.ConfigureAwait(false);
 		}
-		catch (StateMachineSuspendedException)
+		catch
 		{
 			return DataModelValue.Undefined;
 		}
@@ -143,12 +185,34 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 		if (!resumeFailed && exception is not StateMachineSuspendedException)
 		{
-			if (IsRoot(stateMachineClass))
+			var step = @"unregister";
+
+			try
 			{
-				await Unregister(stateMachineClass.SessionId).ConfigureAwait(false);
+				if (IsRoot(stateMachineClass))
+				{
+					await Unregister(stateMachineClass.SessionId).ConfigureAwait(false);
+				}
+
+				step = @"remove storage";
+
+				await StorageManager.RemoveStorage(stateMachineClass.SessionId).ConfigureAwait(false);
+			}
+			catch (Exception ex)
+			{
+				// The exception goes into the result of the machine, which often nobody awaits: the data stays.
+				if (Logger.IsEnabled(Level.Error))
+				{
+					await Logger.Write(Level.Error, eventId: CleanupFailedEventId, $@"Error on removing data of ended state machine. SessionId: [{stateMachineClass.SessionId:@sessionId}], Step: [{step:@step}].", ex).ConfigureAwait(false);
+				}
+
+				throw;
 			}
 
-			await StorageManager.RemoveStorage(stateMachineClass.SessionId).ConfigureAwait(false);
+			if (Logger.IsEnabled(Level.Debug))
+			{
+				await Logger.Write(Level.Debug, eventId: CleanupDoneEventId, $@"State machine ended and its storage is removed. SessionId: [{stateMachineClass.SessionId:@sessionId}].").ConfigureAwait(false);
+			}
 		}
 	}
 
@@ -184,7 +248,14 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 												 }
 											 }).ConfigureAwait(false);
 
-		await Task.WhenAll(sessionIds.Select(Resume)).ConfigureAwait(false);
+		var resumed = await Task.WhenAll(sessionIds.Select(Resume)).ConfigureAwait(false);
+
+		if (Logger.IsEnabled(Level.Info))
+		{
+			var count = resumed.Count(static isResumed => isResumed);
+
+			await Logger.Write(Level.Info, eventId: ResumedAllEventId, $@"State machines of the host are resumed. Registered: [{sessionIds.Count:@registered}], Resumed: [{count:@resumed}].").ConfigureAwait(false);
+		}
 	}
 
 	private ValueTask Register(SessionId sessionId) => Write(RecordType.Registered, sessionId);

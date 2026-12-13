@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.IoC;
+using Xtate.Logging;
 using Xtate.Persistence.Extensions;
 using Xtate.Persistence.Internal;
 using Xtate.StateMachineHost;
@@ -30,6 +31,10 @@ public class PersistedEventScheduler : InProcEventScheduler, IAsyncInitializatio
 
 	private const int ScheduledRecordKey = 4;
 
+	private const int RestoredEventId = 15801;
+
+	private const int RemoveFailedEventId = 15802;
+
 	private readonly AsyncInit<PersistedEventScheduler> _init = new(scheduler => scheduler.Init());
 
 	private readonly SemaphoreSlim _lock = new(initialCount: 1, maxCount: 1);
@@ -41,6 +46,8 @@ public class PersistedEventScheduler : InProcEventScheduler, IAsyncInitializatio
 	{
 		[SetByIoC] init => _log = new RecordLog(value);
 	}
+
+	public required ILogger<PersistedEventScheduler> Logger { private get; [SetByIoC] init; }
 
 #region Interface IAsyncInitialization
 
@@ -110,6 +117,14 @@ public class PersistedEventScheduler : InProcEventScheduler, IAsyncInitializatio
 											 }
 										 }).ConfigureAwait(false);
 
+		if (events.Count > 0 && Logger.IsEnabled(Level.Debug))
+		{
+			var now = TimeProvider.GetUtcNow().UtcDateTime;
+			var overdue = events.Count(scheduledEvent => scheduledEvent.FireOn <= now);
+
+			await Logger.Write(Level.Debug, eventId: RestoredEventId, $@"Delayed events of the resumed state machine are started again. Events: [{events.Count:@events}], Overdue: [{overdue:@overdue}].").ConfigureAwait(false);
+		}
+
 		foreach (var scheduledEvent in events)
 		{
 			await base.ScheduleEvent(scheduledEvent, CancellationToken.None).ConfigureAwait(false);
@@ -122,7 +137,23 @@ public class PersistedEventScheduler : InProcEventScheduler, IAsyncInitializatio
 
 		await WaitForTime(persistedEvent).ConfigureAwait(false);
 
-		await RemoveEvents([persistedEvent], CancellationToken.None).ConfigureAwait(false);
+		try
+		{
+			await RemoveEvents([persistedEvent], CancellationToken.None).ConfigureAwait(false);
+		}
+		catch (Exception ex)
+		{
+			// The event is not sent by this process: it stays kept and is sent after the next resume.
+			if (Logger.IsEnabled(Level.Error))
+			{
+				await Logger.Write(Level.Error,
+								   eventId: RemoveFailedEventId,
+								   $@"Due event cannot be removed from the storage and is not sent. SendId: [{persistedEvent.SendId:@sendId}], EventName: [{persistedEvent.Name:@eventName}].",
+								   ex).ConfigureAwait(false);
+			}
+
+			throw;
+		}
 	}
 
 	/// <summary>Waits until the time of the event has come. After it the event leaves the storage and is sent.</summary>

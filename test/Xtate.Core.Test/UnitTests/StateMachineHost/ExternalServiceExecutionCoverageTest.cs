@@ -233,7 +233,7 @@ public class ExternalServiceExecutionCoverageTest
 			ExternalService = service,
 			DataConverter = new DataConverter(caseSensitivity: null),
 			ExternalCommunication = communication,
-			Logger = logger,
+			LoggerBase = logger,
 			ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(i => i.InvokeId == invokeId)
 		};
 

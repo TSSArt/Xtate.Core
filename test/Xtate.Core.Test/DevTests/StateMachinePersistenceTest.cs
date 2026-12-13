@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.IO;
+using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.Persistence.Services;
 
@@ -51,7 +52,8 @@ public class StateMachinePersistenceTest
 			var streamStorage = new StreamStorage(memStream, disposeStream: false)
 								{
 									InMemoryStorageFactory = b => new InMemoryStorage(b),
-									InMemoryStorageBaselineFactory = memory => new InMemoryStorage(memory.Span)
+									InMemoryStorageBaselineFactory = memory => new InMemoryStorage(memory.Span),
+									Logger = Mock.Of<ILogger<StreamStorage>>()
 								};
 			await streamStorage.InitializeAsync();
 

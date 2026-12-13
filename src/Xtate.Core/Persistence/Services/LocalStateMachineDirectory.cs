@@ -54,6 +54,13 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 
 	private const int IdleKey = 3;
 
+	private const int WrittenAtLastEventId = 15003;
+
+	private const int RestoredEventId = 15004;
+
+	/// <summary>A write that keeps failing is repeated each second; it is said at the first failure, and then once in this many attempts.</summary>
+	private const int FailureRecordEveryAttempts = 60;
+
 	/// <summary>How long the directory waits before it writes down again what the storage failed to keep.</summary>
 	private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(1);
 
@@ -141,7 +148,7 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 
 		try
 		{
-			await CommitUntilKept(() => NewRecord(RecordType.Ended).AddId(SessionKey, sessionId)).ConfigureAwait(false);
+			await CommitUntilKept(operation: @"machine ended", sessionId, () => NewRecord(RecordType.Ended).AddId(SessionKey, sessionId)).ConfigureAwait(false);
 
 			ApplyEnded(sessionId);
 		}
@@ -157,7 +164,7 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 
 		try
 		{
-			await CommitUntilKept(() => NewRecord(RecordType.ResumeFailed).AddId(RootKey, rootSessionId)).ConfigureAwait(false);
+			await CommitUntilKept(operation: @"resume failed", rootSessionId, () => NewRecord(RecordType.ResumeFailed).AddId(RootKey, rootSessionId)).ConfigureAwait(false);
 
 			ApplyResumeFailed(rootSessionId);
 		}
@@ -173,7 +180,7 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 
 		try
 		{
-			await CommitUntilKept(() => AppendSuspended(rootSessionId, idle)).ConfigureAwait(false);
+			await CommitUntilKept(operation: @"tree suspended", rootSessionId, () => AppendSuspended(rootSessionId, idle)).ConfigureAwait(false);
 
 			ApplySuspended(rootSessionId, idle);
 		}
@@ -244,6 +251,14 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 															}
 														}).ConfigureAwait(false);
 
+		if (Logger.IsEnabled(Level.Info))
+		{
+			var known = _trees.Count;
+			var suspended = known - resumed.Count;
+
+			await Logger.Write(Level.Info, eventId: RestoredEventId, $@"Directory of state machines is restored. Trees: [{known:@trees}], ResumedAtStart: [{resumed.Count:@resumed}], LeftSuspended: [{suspended:@suspended}].").ConfigureAwait(false);
+		}
+
 		if (resumed.Count > 0)
 		{
 			Resume(resumed).Forget(TaskMonitor);
@@ -262,10 +277,11 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 			}
 			catch (Exception ex)
 			{
-				// The tree stays suspended: an event for one of its state machines tries again.
-				if (Logger.IsEnabled(Level.Error))
+				// The tree stays suspended: an event for one of its state machines tries again. A failed resume is reported
+				// where it failed (OnDemandStateMachineScopeManager); what is refused there is only noted here.
+				if (Logger.IsEnabled(Level.Debug))
 				{
-					await Logger.Write(Level.Error, ResumeFailedEventId, $@"Error on resuming state machine. SessionId: [{rootSessionId:@sessionId}].", ex).ConfigureAwait(false);
+					await Logger.Write(Level.Debug, ResumeFailedEventId, $@"Tree stays suspended: it is not resumed at start. RootSessionId: [{rootSessionId:@rootSessionId}].", ex).ConfigureAwait(false);
 				}
 			}
 		}
@@ -292,8 +308,10 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 	///     after <see cref="RetryDelay" />, until they are kept or the directory is disposed.
 	/// </summary>
 	/// <exception cref="OperationCanceledException">The directory was disposed before the records were kept.</exception>
-	private async ValueTask CommitUntilKept(Action write)
+	private async ValueTask CommitUntilKept(string operation, SessionId sessionId, Action write)
 	{
+		var attempts = 0;
+
 		while (true)
 		{
 			write();
@@ -302,13 +320,23 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 			{
 				await _log.Commit().ConfigureAwait(false);
 
+				if (attempts > 0 && Logger.IsEnabled(Level.Info))
+				{
+					await Logger.Write(Level.Info, eventId: WrittenAtLastEventId, $@"State of state machines is written down at last. Operation: [{operation:@operation}], SessionId: [{sessionId:@sessionId}], Attempts: [{attempts + 1:@attempts}].").ConfigureAwait(false);
+				}
+
 				return;
 			}
 			catch (Exception ex) when (!_disposed.IsCancellationRequested)
 			{
-				if (Logger.IsEnabled(Level.Warning))
+				attempts++;
+
+				if ((attempts == 1 || attempts % FailureRecordEveryAttempts == 0) && Logger.IsEnabled(Level.Warning))
 				{
-					await Logger.Write(Level.Warning, WriteFailedEventId, @"Error on writing down the state of state machines. Trying again.", ex).ConfigureAwait(false);
+					await Logger.Write(Level.Warning,
+									   WriteFailedEventId,
+									   $@"Error on writing down the state of state machines. Trying again. Operation: [{operation:@operation}], SessionId: [{sessionId:@sessionId}], Attempts: [{attempts:@attempts}].",
+									   ex).ConfigureAwait(false);
 				}
 			}
 

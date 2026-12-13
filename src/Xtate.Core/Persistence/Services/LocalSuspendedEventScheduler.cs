@@ -53,6 +53,19 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 
 	private const int RecordKey = 3;
 
+	private const int MachineUnknownEventId = 15103;
+
+	private const int RefusedEventId = 15104;
+
+	private const int SentNotRemovedEventId = 15105;
+
+	private const int LoadedEventId = 15106;
+
+	/// <summary>An event that is refused again and again is said at each try at Debug, and at Warning at this attempt and then once in this many.</summary>
+	private const int RefusedWarningEveryAttempts = 60;
+
+	private const int RefusedWarningFirstAttempt = 10;
+
 	/// <summary>How long the scheduler waits before it tries again to send an event whose state machine is not in memory yet.</summary>
 	private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(1);
 
@@ -273,6 +286,14 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 												  }
 											  }).ConfigureAwait(false);
 
+		if (Logger.IsEnabled(Level.Info))
+		{
+			var now = TimeProvider.GetUtcNow().UtcDateTime;
+			var overdue = _keptEvents.Values.Count(keptEvent => keptEvent.Event.FireOn <= now);
+
+			await Logger.Write(Level.Info, eventId: LoadedEventId, $@"Delayed events kept by the previous host are started again. Events: [{_keptEvents.Count:@events}], Overdue: [{overdue:@overdue}].").ConfigureAwait(false);
+		}
+
 		foreach (var pair in _keptEvents)
 		{
 			SendInTime(pair.Key, pair.Value).Forget(TaskMonitor);
@@ -297,6 +318,7 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 			}
 
 			var scopeManager = await ScopeManager().ConfigureAwait(false);
+			var attempts = 0;
 
 			while (true)
 			{
@@ -304,6 +326,14 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 
 				if (await StateMachineDirectory.FindRoot(keptEvent.SessionId).ConfigureAwait(false) is not { } rootSessionId)
 				{
+					// The event is dropped as if it had been sent.
+					if (Logger.IsEnabled(Level.Warning))
+					{
+						await Logger.Write(Level.Warning,
+										   eventId: MachineUnknownEventId,
+										   $@"Kept event is dropped: the directory does not know its state machine. SessionId: [{keptEvent.SessionId:@sessionId}], SendId: [{keptEvent.Event.SendId:@sendId}], EventName: [{keptEvent.Event.Name:@eventName}], DueTime: [{keptEvent.Event.FireOn:@dueTime}].").ConfigureAwait(false);
+					}
+
 					break;
 				}
 
@@ -313,8 +343,19 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 
 					break;
 				}
-				catch (EventRefusedException)
+				catch (EventRefusedException ex)
 				{
+					attempts++;
+
+					var level = attempts == RefusedWarningFirstAttempt || (attempts > RefusedWarningFirstAttempt && attempts % RefusedWarningEveryAttempts == 0) ? Level.Warning : Level.Debug;
+
+					if (Logger.IsEnabled(level))
+					{
+						await Logger.Write(level,
+										   eventId: RefusedEventId,
+										   $@"Kept event is refused by its state machine. It is tried again. SessionId: [{keptEvent.SessionId:@sessionId}], SendId: [{keptEvent.Event.SendId:@sendId}], Attempts: [{attempts:@attempts}], Reason: [{ex.Message:@reason}].").ConfigureAwait(false);
+					}
+
 					await Task.Delay(RetryDelay, TimeProvider, token).ConfigureAwait(false);
 				}
 			}
@@ -329,13 +370,30 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 			// The state machine does not have the event: the scheduler keeps it, and the host that starts next sends it.
 			if (Logger.IsEnabled(Level.Error))
 			{
-				await Logger.Write(Level.Error, SendFailedEventId, $@"Error on sending kept event. SendId: [{keptEvent.Event.SendId:@sendId}].", ex).ConfigureAwait(false);
+				await Logger.Write(Level.Error,
+								   SendFailedEventId,
+								   $@"Error on sending kept event. It is kept until the next start of a host. SessionId: [{keptEvent.SessionId:@sessionId}], SendId: [{keptEvent.Event.SendId:@sendId}], EventName: [{keptEvent.Event.Name:@eventName}], DueTime: [{keptEvent.Event.FireOn:@dueTime}].",
+								   ex).ConfigureAwait(false);
 			}
 
 			return;
 		}
 
-		await Remove(record, keptEvent).ConfigureAwait(false);
+		try
+		{
+			await Remove(record, keptEvent).ConfigureAwait(false);
+		}
+		catch (Exception ex)
+		{
+			// The event is with its machine, but its removal is not written: it is sent again after the next start.
+			if (Logger.IsEnabled(Level.Warning))
+			{
+				await Logger.Write(Level.Warning,
+								   SentNotRemovedEventId,
+								   $@"Kept event is sent but its removal is not written: it may be sent a second time after the next start. SessionId: [{keptEvent.SessionId:@sessionId}], SendId: [{keptEvent.Event.SendId:@sendId}].",
+								   ex).ConfigureAwait(false);
+			}
+		}
 	}
 
 	/// <summary>The kept event is with its state machine, or the machine ended: the scheduler keeps it no longer.</summary>

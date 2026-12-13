@@ -179,7 +179,7 @@ public class InProcEventSchedulerCoverageTest
 		return new TestInProcEventScheduler
 			   {
 				   EventRouters = routers,
-				   Logger = logger ?? Mock.Of<ILogger<InProcEventScheduler>>(),
+				   LoggerBase = logger ?? Mock.Of<ILogger<InProcEventScheduler>>(),
 				   TaskMonitor = monitor,
 				   DisposeToken = new DisposeToken(),
 				   TimeProvider = timeProvider

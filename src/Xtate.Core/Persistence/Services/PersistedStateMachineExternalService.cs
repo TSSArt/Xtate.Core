@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.Class;
+using Xtate.Logging;
 using Xtate.StateMachineHost.Services;
 
 namespace Xtate.Persistence.Services;
@@ -23,9 +24,13 @@ namespace Xtate.Persistence.Services;
 [InstantiatedByIoC]
 public class PersistedStateMachineExternalService : StateMachineExternalService, IResumableExternalService
 {
+	private const int DestroyIgnoredEventId = 15921;
+
 	private StateMachineClass? _stateMachineClass;
 
 	public required ISuspendSignal SuspendSignal { private get; [SetByIoC] init; }
+
+	public required ILogger<PersistedStateMachineExternalService> Logger { private get; [SetByIoC] init; }
 
 #region Interface IResumableExternalService
 
@@ -51,7 +56,23 @@ public class PersistedStateMachineExternalService : StateMachineExternalService,
 		}
 	}
 
-	public override ValueTask Destroy(Exception? reason = null) => SuspendSignal.IsSuspendRequested ? default : base.Destroy(reason);
+	public override async ValueTask Destroy(Exception? reason = null)
+	{
+		if (!SuspendSignal.IsSuspendRequested)
+		{
+			await base.Destroy(reason).ConfigureAwait(false);
+
+			return;
+		}
+
+		// The machine lives on and is resumed with its parent.
+		if (Logger.IsEnabled(Level.Info))
+		{
+			var reasonType = reason?.GetType().Name;
+
+			await Logger.Write(Level.Info, eventId: DestroyIgnoredEventId, $@"Destroy of the invoked state machine is ignored while a suspend is under way. SessionId: [{SessionId:@sessionId}], InvokeId: [{InvokeId:@invokeId}], Reason: [{reasonType:@reason}].").ConfigureAwait(false);
+		}
+	}
 
 	protected override ValueTask DisposeAsyncCore() => SuspendSignal.IsSuspendRequested ? default : base.DisposeAsyncCore();
 }

@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Xtate.Class;
@@ -23,6 +24,7 @@ using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
 using Xtate.Persistence.Services;
@@ -36,6 +38,12 @@ namespace Xtate.Core.Test.UnitTests.Persistence;
 [TestClass]
 public class PersistedStateMachineScopeManagerCoverageTest
 {
+	private const int NotKeptEventId = 15401;
+
+	private const int ResumeFailedEventId = 15402;
+
+	private const int CleanupFailedEventId = 15404;
+
 	[TestMethod]
 	public async Task CompletedStateMachineIsNotRestored()
 	{
@@ -188,10 +196,109 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		}
 	}
 
+	[TestMethod]
+	public async Task RegisteredMachineThatKeepsNoPermissionsIsLoggedAsAWarningWithItsSession()
+	{
+		await using var storage = new TestTransactionalStorage();
+		var sessionId = SessionId.FromString("not-kept-session");
+		var firstManager = await CreateManager(storage, new CapturingTaskMonitor(), new SnapshotCollection());
+		await firstManager.InitializeAsync();
+		var result = await firstManager.Start(new TestStateMachineClass { SessionId = sessionId }, SecurityContext.Standard);
+		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
+
+		await StorageProviders.GetValue(storage, static _ => throw new InvalidOperationException()).RemoveAllTransactionalStorage("sm-" + sessionId);
+
+		var recorder = new LogRecorder<PersistedStateMachineScopeManager>();
+		var snapshots = new SnapshotCollection();
+		var secondManager = await CreateManager(storage, new CapturingTaskMonitor(), snapshots, logger: recorder);
+		await secondManager.InitializeAsync();
+
+		var record = recorder.Records.Single(r => r.Level == Level.Warning);
+		Assert.AreEqual(expected: NotKeptEventId, record.EventId);
+		Assert.Contains("not-kept-session", record.Message);
+		Assert.IsEmpty(snapshots.Items, message: "A machine that keeps nothing is not resumed.");
+	}
+
+	[TestMethod]
+	public async Task MachineThatCannotBeResumedIsLoggedAsAnErrorWithItsSessionAndTheStartFails()
+	{
+		await using var storage = new TestTransactionalStorage();
+		var sessionId = SessionId.FromString("resume-fails-session");
+		var firstManager = await CreateManager(storage, new CapturingTaskMonitor(), new SnapshotCollection());
+		await firstManager.InitializeAsync();
+		var result = await firstManager.Start(new TestStateMachineClass { SessionId = sessionId }, SecurityContext.Standard);
+		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
+
+		var recorder = new LogRecorder<PersistedStateMachineScopeManager>();
+		var services = new ServiceCollection();
+		services.AddModule<PersistenceModule>();
+		services.AddImplementation<ThrowingController>().For<IStateMachineController>();
+		var secondManager = await CreateManager(storage, new CapturingTaskMonitor(), services, recorder);
+
+		await Assert.ThrowsExactlyAsync<DependencyInjectionException>(async () => await secondManager.InitializeAsync());
+
+		var record = recorder.Records.Single(r => r.Level == Level.Error);
+		Assert.AreEqual(expected: ResumeFailedEventId, record.EventId);
+		Assert.Contains("resume-fails-session", record.Message);
+		Assert.IsInstanceOfType<DependencyInjectionException>(record.Entity);
+	}
+
+	[TestMethod]
+	public async Task EndedMachineWhoseStorageCannotBeRemovedIsLoggedAsAnErrorWithTheStep()
+	{
+		await using var storage = new TestTransactionalStorage();
+		var sessionId = SessionId.FromString("cleanup-fails-session");
+		StorageProviders.Add(storage, new RemoveFailingProvider());
+		var recorder = new LogRecorder<PersistedStateMachineScopeManager>();
+		var manager = await CreateManager(storage, new CapturingTaskMonitor(), new SnapshotCollection(), ControllerBehavior.Completed, recorder);
+		await manager.InitializeAsync();
+
+		var result = await manager.Start(new TestStateMachineClass { SessionId = sessionId }, SecurityContext.Standard);
+
+		try
+		{
+			await result.GetResult();
+		}
+		catch (IOException)
+		{
+			// The failure is also in the result of the machine.
+		}
+
+		var record = recorder.Records.Single(r => r.Level == Level.Error);
+		Assert.AreEqual(expected: CleanupFailedEventId, record.EventId);
+		Assert.Contains("cleanup-fails-session", record.Message);
+		Assert.Contains("remove storage", record.Message);
+		Assert.IsInstanceOfType<IOException>(record.Entity);
+	}
+
+	[InstantiatedByIoC]
+	private sealed class ThrowingController : IStateMachineController
+	{
+		public ThrowingController() => throw new InvalidOperationException("The controller cannot be made.");
+
+		public ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token) => ValueTask.CompletedTask;
+
+		public ValueTask<DataModelValue> GetResult() => default;
+
+		public ValueTask Destroy(Exception? reason) => ValueTask.CompletedTask;
+	}
+
+	private sealed class RemoveFailingProvider : IStorageProvider
+	{
+		private readonly StateMachinePersistenceTest.TestStorage _inner = new();
+
+		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key) => _inner.GetTransactionalStorage(partition, key);
+
+		public ValueTask RemoveTransactionalStorage(string? partition, string key) => _inner.RemoveTransactionalStorage(partition, key);
+
+		public ValueTask RemoveAllTransactionalStorage(string? partition) => ValueTask.FromException(new IOException("The storage cannot be removed."));
+	}
+
 	private static async ValueTask<PersistedStateMachineScopeManager> CreateManager(ITransactionalStorage storage,
 																					ITaskMonitor taskMonitor,
 																					SnapshotCollection snapshots,
-																					ControllerBehavior? behavior = null)
+																					ControllerBehavior? behavior = null,
+																					ILogger<PersistedStateMachineScopeManager>? logger = null)
 	{
 		var services = new ServiceCollection();
 		services.AddModule<PersistenceModule>();
@@ -199,7 +306,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		services.AddConstant(behavior ?? ControllerBehavior.Suspended);
 		services.AddImplementation<CapturingController>().For<IStateMachineController>();
 
-		return await CreateManager(storage, taskMonitor, services);
+		return await CreateManager(storage, taskMonitor, services, logger);
 	}
 
 	private static async ValueTask<PersistedStateMachineScopeManager> CreateInvokedManager(ITransactionalStorage storage,
@@ -221,7 +328,8 @@ public class PersistedStateMachineScopeManagerCoverageTest
 
 	private static async ValueTask<PersistedStateMachineScopeManager> CreateManager(ITransactionalStorage storage,
 																					ITaskMonitor taskMonitor,
-																					ServiceCollection services)
+																					ServiceCollection services,
+																					ILogger<PersistedStateMachineScopeManager>? logger = null)
 	{
 		var serviceProvider = services.BuildProvider();
 		var storageManager = new StorageManager
@@ -236,6 +344,8 @@ public class PersistedStateMachineScopeManagerCoverageTest
 				   StorageManager = storageManager,
 				   KeptPermissions = new KeptPermissions { StorageManager = storageManager },
 				   PersistedTaskMonitor = taskMonitor,
+				   Logger = logger ?? Mock.Of<ILogger<PersistedStateMachineScopeManager>>(),
+				   LoggerPersistence = Mock.Of<ILogger<PersistedStateMachineScopeManagerBase>>(),
 				   HostSuspendControl = new SuspendSignal(),
 				   ServiceScopeFactory = await serviceProvider.GetRequiredService<IServiceScopeFactory>(),
 				   StateMachineCollection = Mock.Of<IStateMachineCollection>(),

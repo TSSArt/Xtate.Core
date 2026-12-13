@@ -29,6 +29,8 @@ namespace Xtate.Core.Test.UnitTests.Persistence;
 [TestClass]
 public class PersistedEventSchedulerCoverageTest
 {
+	private const int RemoveFailedEventId = 15802;
+
 	[TestMethod]
 	public async Task CompactionKeepsSurvivingEventsAndNextRecord()
 	{
@@ -159,6 +161,30 @@ public class PersistedEventSchedulerCoverageTest
 	}
 
 	[TestMethod]
+	public async Task DueEventThatCannotBeRemovedFromTheStorage_IsLoggedAsAnErrorWithItsSendIdAndNotSent()
+	{
+		await using var storage = new TestTransactionalStorage();
+		var type = new FullUri("urn:removal-fails");
+		var sendId = SendId.FromString("not-removed-send");
+		var router = CreateRouter(type);
+		var clock = new SchedulerClock();
+		var recorder = new LogRecorder<PersistedEventScheduler>();
+		await using var scheduler = CreateScheduler(storage, router.Object, new CapturingTaskMonitor(), clock, recorder);
+		await scheduler.InitializeAsync();
+		await scheduler.ScheduleEvent(CreateRouterEvent(delayMs: 60_000, type, sendId), CancellationToken.None);
+
+		storage.FailNextCheckpoint = true;
+		clock.Advance(TimeSpan.FromMinutes(1));
+		await recorder.WaitFor(RemoveFailedEventId);
+
+		var record = recorder.Records.Single();
+		Assert.AreEqual(Level.Error, record.Level);
+		Assert.Contains("not-removed-send", record.Message);
+		Assert.IsInstanceOfType<InvalidOperationException>(record.Entity);
+		router.Verify(static candidate => candidate.Dispatch(It.IsAny<IRouterEvent>(), It.IsAny<CancellationToken>()), Times.Never);
+	}
+
+	[TestMethod]
 	public async Task FailedScheduleCheckpointRollsBackAndRetryCanBeRestored()
 	{
 		await using var storage = new TestTransactionalStorage();
@@ -226,7 +252,8 @@ public class PersistedEventSchedulerCoverageTest
 	private static PersistedEventScheduler CreateScheduler(ITransactionalStorage storage,
 															IEventRouter router,
 															CapturingTaskMonitor monitor,
-															TimeProvider? clock = null)
+															TimeProvider? clock = null,
+															ILogger<PersistedEventScheduler>? logger = null)
 	{
 		var timeProvider = clock ?? new SchedulerClock();
 
@@ -234,7 +261,8 @@ public class PersistedEventSchedulerCoverageTest
 			   {
 				   Storage = storage,
 				   EventRouters = [router],
-				   Logger = Mock.Of<ILogger<Xtate.StateMachineHost.Services.InProcEventScheduler>>(),
+				   LoggerBase = Mock.Of<ILogger<Xtate.StateMachineHost.Services.InProcEventScheduler>>(),
+				   Logger = logger ?? Mock.Of<ILogger<PersistedEventScheduler>>(),
 				   TaskMonitor = monitor,
 				   DisposeToken = new DisposeToken(),
 				   TimeProvider = timeProvider

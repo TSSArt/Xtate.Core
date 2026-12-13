@@ -19,6 +19,7 @@ using System.Buffers;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.Interpreter.Services;
+using Xtate.Logging;
 using Xtate.Persistence.Extensions;
 using Xtate.Persistence.Internal;
 using Xtate.StateMachine.Validator;
@@ -27,6 +28,10 @@ namespace Xtate.Persistence.Services;
 
 public class PersistedInterpreterModelGetter
 {
+	private const int DefinitionReplacedEventId = 15301;
+
+	private const int CurrentVersion = 1;
+
 	public required IStateMachineSessionId StateMachineSessionId { private get; [SetByIoC] init; }
 
 	public required IStateMachineLocation? StateMachineLocation { private get; [SetByIoC] init; }
@@ -42,6 +47,8 @@ public class PersistedInterpreterModelGetter
 	public required IErrorProcessor ErrorProcessor { private get; [SetByIoC] init; }
 
 	public required ITransactionalStorage TransactionalStorage { private get; [SetByIoC] init; }
+
+	public required ILogger<PersistedInterpreterModelGetter> Logger { private get; [SetByIoC] init; }
 
 	[CalledByIoC]
 	public async ValueTask<IInterpreterModel> GetInterpreterModel()
@@ -80,15 +87,22 @@ public class PersistedInterpreterModelGetter
 
 		if (bucket.TryGet(Key.Version, out int version))
 		{
-			if (version == 1)
+			if (version == CurrentVersion)
 			{
 				return;
+			}
+
+			if (Logger.IsEnabled(Level.Warning))
+			{
+				var sessionId = StateMachineSessionId.SessionId;
+
+				await Logger.Write(Level.Warning, eventId: DefinitionReplacedEventId, $@"Stored state machine definition is of another version and is replaced. SessionId: [{sessionId:@sessionId}], StoredVersion: [{version:@storedVersion}], CurrentVersion: [{CurrentVersion:@currentVersion}].").ConfigureAwait(false);
 			}
 
 			bucket.RemoveSubtree(Bucket.RootKey);
 		}
 
-		bucket.Add(Key.Version, value: 1);
+		bucket.Add(Key.Version, value: CurrentVersion);
 
 		SaveToStorage((IStoreSupport)interpreterModel.Root, bucket);
 

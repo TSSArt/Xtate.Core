@@ -421,7 +421,12 @@ public class HostWithoutSharedServicesTest
 		await LetSuspend(container, clock, sessionId);
 
 		await clock.AdvanceUntil(labels.WaitFor(label: @"later", count: 1), TimeSpan.FromHours(2));
-		await LetSuspend(container, clock, sessionId);
+
+		// A step of the clock is longer than the idle time: the tree may have been suspended by the same step that sent the event.
+		if ((await container.GetRequiredService<StateMachineTreeCollection>()).Find(sessionId) is { } tree)
+		{
+			await clock.AdvanceUntil(tree.Ended, IdleTimeout);
+		}
 
 		// The event of the machine that ended is not sent, and nothing waits to send it again.
 		Assert.AreEqual(expected: 0, labels.Count(@"late"));

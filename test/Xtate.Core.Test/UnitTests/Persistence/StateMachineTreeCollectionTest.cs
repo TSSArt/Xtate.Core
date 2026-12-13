@@ -17,6 +17,7 @@
 
 using System.Threading;
 using Xtate.Interpreter;
+using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.Persistence.Services;
 using Xtate.StateMachine;
@@ -41,7 +42,7 @@ public class StateMachineTreeCollectionTest
 	public void Initialize() =>
 		_trees = new StateMachineTreeCollection
 				 {
-					 StateMachineTreeFactory = root => new ValueTask<StateMachineTree>(new StateMachineTree(root) { SuspendOnIdleTimeout = null, TimeProvider = TimeProvider.System, HostSuspendSignal = _host })
+					 StateMachineTreeFactory = root => new ValueTask<StateMachineTree>(new StateMachineTree(root) { SuspendOnIdleTimeout = null, TimeProvider = TimeProvider.System, Logger = Mock.Of<ILogger<StateMachineTree>>(), HostSuspendSignal = _host })
 				 };
 
 	[TestMethod]

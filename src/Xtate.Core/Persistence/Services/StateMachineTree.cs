@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using Xtate.Logging;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 
@@ -38,6 +39,12 @@ namespace Xtate.Persistence.Services;
 [InstantiatedByIoC]
 public class StateMachineTree(SessionId root)
 {
+	private const int MachineCannotAnswerEventId = 15701;
+
+	private const int HandOverFailedEventId = 15702;
+
+	private const int SuspendGivenUpEventId = 15703;
+
 	private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 	private readonly SuspendSignal _suspendSignal = new();
@@ -69,6 +76,8 @@ public class StateMachineTree(SessionId root)
 	}
 
 	public required TimeProvider TimeProvider { private get; [SetByIoC] init; }
+
+	public required ILogger<StateMachineTree> Logger { private get; [SetByIoC] init; }
 
 	/// <summary>The suspend signal of the host: the tree is suspended with the host, at once if the host is suspended already.</summary>
 	public required IHostSuspendSignal HostSuspendSignal
@@ -403,9 +412,14 @@ public class StateMachineTree(SessionId root)
 				return;
 			}
 		}
-		catch
+		catch (Exception ex)
 		{
 			// A machine could not answer: the tree works on. Nobody waits for this task, so nothing leaves it.
+			if (Logger.IsEnabled(Level.Error))
+			{
+				await Logger.Write(Level.Error, eventId: MachineCannotAnswerEventId, $@"A state machine could not tell whether it can be suspended: the tree stays in memory. RootSessionId: [{root:@rootSessionId}].", ex).ConfigureAwait(false);
+			}
+
 			return;
 		}
 
@@ -427,10 +441,19 @@ public class StateMachineTree(SessionId root)
 
 				return;
 			}
+
+			if (Logger.IsEnabled(Level.Debug))
+			{
+				await Logger.Write(Level.Debug, eventId: SuspendGivenUpEventId, $@"Suspend of the idle tree is given up: it got work meanwhile. RootSessionId: [{root:@rootSessionId}].").ConfigureAwait(false);
+			}
 		}
-		catch
+		catch (Exception ex)
 		{
 			// The delayed events were not taken over, or a machine could not answer: the tree works on.
+			if (Logger.IsEnabled(Level.Warning))
+			{
+				await Logger.Write(Level.Warning, eventId: HandOverFailedEventId, $@"Delayed events were not handed over (or not removed after it), or a state machine could not answer: the tree stays in memory. RootSessionId: [{root:@rootSessionId}].", ex).ConfigureAwait(false);
+			}
 		}
 
 		BackToWork(settled);

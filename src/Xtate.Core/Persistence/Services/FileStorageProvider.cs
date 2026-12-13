@@ -17,6 +17,7 @@
 
 using System.IO;
 using Xtate.IoBoundTask;
+using Xtate.Logging;
 
 namespace Xtate.Persistence.Services;
 
@@ -28,6 +29,10 @@ namespace Xtate.Persistence.Services;
 [InstantiatedByIoC]
 public class FileStorageProvider : IStorageProvider
 {
+	private const int StorageUnreadableEventId = 15201;
+
+	private const int StorageRemovedEventId = 15202;
+
 	public required IFileStorageOptions Options { private get; [SetByIoC] init; }
 
 	public required Func<Stream, ValueTask<ITransactionalStorage>> TransactionalStorageFactory { private get; [SetByIoC] init; }
@@ -35,6 +40,8 @@ public class FileStorageProvider : IStorageProvider
 	private string RootDirectory => Path.Combine(AppContext.BaseDirectory, Options.Directory);
 
 	public required IIoBoundTask IoBoundTask { private get; [SetByIoC] init; }
+
+	public required ILogger<FileStorageProvider> Logger { private get; [SetByIoC] init; }
 
 #region Interface IStorageProvider
 
@@ -48,8 +55,17 @@ public class FileStorageProvider : IStorageProvider
 		{
 			return await TransactionalStorageFactory(stream).ConfigureAwait(false);
 		}
-		catch
+		catch (Exception ex)
 		{
+			// A damaged file, or a torn last write: nobody else knows which file it is. A file that is locked fails before this.
+			if (ex is PersistenceException && Logger.IsEnabled(Level.Error))
+			{
+				await Logger.Write(Level.Error,
+								   eventId: StorageUnreadableEventId,
+								   $@"Storage cannot be read. Partition: [{partition:@partition}], Key: [{key:@key}], Path: [{stream.Name:@path}], Length: [{stream.Length:@length}].",
+								   ex).ConfigureAwait(false);
+			}
+
 			await stream.DisposeAsync().ConfigureAwait(false);
 
 			throw;
@@ -84,33 +100,57 @@ public class FileStorageProvider : IStorageProvider
 		}
 	}
 
-	public ValueTask RemoveAllTransactionalStorage(string? partition)
+	public async ValueTask RemoveAllTransactionalStorage(string? partition)
 	{
 		var directory = GetDirectory(partition);
 
-		return new ValueTask(IoBoundTask.Factory.StartNew(partition is null ? DeleteFiles : DeleteDirectory, directory));
+		Func<object?, int> delete = partition is null ? DeleteFiles : DeleteDirectory;
 
-		static void DeleteDirectory(object? state)
+		var count = await IoBoundTask.Factory.StartNew(delete, directory).ConfigureAwait(false);
+
+		// A machine that ends removes its partition: that is routine. Only the removal of all files is told at Info.
+		var level = partition is null && count > 0 ? Level.Info : Level.Debug;
+
+		if (Logger.IsEnabled(level))
 		{
-			var directory = (string)state!;
-
-			if (Directory.Exists(directory))
-			{
-				Directory.Delete(directory, recursive: true);
-			}
+			await Logger.Write(level, eventId: StorageRemovedEventId, $@"Persisted data is removed. Partition: [{partition:@partition}], Files: [{count:@files}].").ConfigureAwait(false);
 		}
 
-		static void DeleteFiles(object? state)
+		return;
+
+		static int DeleteDirectory(object? state)
 		{
 			var directory = (string)state!;
+
+			if (!Directory.Exists(directory))
+			{
+				return 0;
+			}
+
+			var count = Directory.GetFiles(directory).Length;
+
+			Directory.Delete(directory, recursive: true);
+
+			return count;
+		}
+
+		static int DeleteFiles(object? state)
+		{
+			var directory = (string)state!;
+
+			var count = 0;
 
 			if (Directory.Exists(directory))
 			{
 				foreach (var file in Directory.GetFiles(directory))
 				{
 					File.Delete(file);
+
+					count++;
 				}
 			}
+
+			return count;
 		}
 	}
 

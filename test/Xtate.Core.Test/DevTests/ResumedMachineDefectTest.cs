@@ -83,7 +83,6 @@ public class ResumedMachineDefectTest
 	[TestMethod]
 	[DoNotParallelize]
 	[Timeout(60000)]
-	[Ignore("StateMachineInterpreter.ExitStates keys the history by history.Id, an identifier node that has no IDocumentId, so KeyListPersistingController.OnChanged throws InvalidCastException and a persisted machine dies when it leaves a state that has a history")]
 	public async Task HistoryIsRestoredToTheStateItRecorded()
 	{
 		var labels = new Labels();
@@ -125,7 +124,6 @@ public class ResumedMachineDefectTest
 	[TestMethod]
 	[DoNotParallelize]
 	[Timeout(60000)]
-	[Ignore("StateMachineReader.RestoreFinalize reads the actions of a finalize under Key.Parameters, but PersistedFinalizeNode stores them under Key.Action: after a resume the finalize of an invoke is empty and does nothing")]
 	public async Task FinalizeOfAnInvokeRunsAfterTheResume()
 	{
 		var labels = new Labels();

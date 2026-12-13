@@ -322,7 +322,7 @@ public class StreamStorageTest
 		var proxyMemoryStream = new ProxyMemoryStream(_streamCaptureMock2.Object, _stream);
 		Assert.AreEqual(expected: 28, proxyMemoryStream.Length);
 		await using var streamStorage2 = await _streamStorageFactory(proxyMemoryStream);
-		Assert.AreEqual(expected: 9, proxyMemoryStream.Length);
+		Assert.AreEqual(expected: 28, proxyMemoryStream.Length);
 		var bucket2 = new Bucket(streamStorage2);
 		Assert.AreEqual(expected: "v1", bucket2.GetString("k"));
 	}
@@ -349,7 +349,7 @@ public class StreamStorageTest
 		var proxyMemoryStream = new ProxyMemoryStream(_streamCaptureMock2.Object, _stream);
 		Assert.AreEqual(expected: 28, proxyMemoryStream.Length);
 		await using var streamStorage2 = await _streamStorageFactory(proxyMemoryStream);
-		Assert.AreEqual(expected: 9, proxyMemoryStream.Length);
+		Assert.AreEqual(expected: 28, proxyMemoryStream.Length);
 		var bucket2 = new Bucket(streamStorage2);
 		Assert.AreEqual(expected: "v1", bucket2.GetString("k"));
 	}

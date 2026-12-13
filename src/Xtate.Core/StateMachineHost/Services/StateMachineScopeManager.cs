@@ -111,6 +111,9 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 	/// <summary>Whether a state machine of the session is in memory, or is being started.</summary>
 	protected bool IsInMemory(SessionId sessionId) => _scopes?.ContainsKey(sessionId) == true;
 
+	/// <summary>The number of state machines that are in memory or are being started.</summary>
+	protected int CountInMemory => _scopes?.Count ?? 0;
+
 	protected virtual async ValueTask<StateMachineResult> Run(StateMachineClass stateMachineClass, SecurityContext securityContext)
 	{
 		Infra.Requires(stateMachineClass);

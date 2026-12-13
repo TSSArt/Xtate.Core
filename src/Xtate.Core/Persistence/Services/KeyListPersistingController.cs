@@ -107,7 +107,7 @@ internal sealed class KeyListPersistingController<T> : IDisposable where T : cla
 		{
 			record = _records.Count;
 			_records.Add(documentId, record);
-			_bucket.Nested(record).Add(Id, record);
+			_bucket.Nested(record).Add(Id, documentId);
 		}
 
 		_bucket.Nested(record).Add(IdList, span);

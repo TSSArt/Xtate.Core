@@ -18,6 +18,7 @@
 using System.Buffers;
 using System.IO;
 using Xtate.IoC;
+using Xtate.Logging;
 using Xtate.Persistence.Internal;
 
 namespace Xtate.Persistence.Services;
@@ -29,6 +30,8 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 	private const int SkipBlockMark = 2;
 
 	private const byte FinalMark = 4;
+
+	private const int StorageCutEventId = 15211;
 
 	private const int FinalMarkLength = 1;
 
@@ -65,6 +68,8 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 	public required Func<bool, InMemoryStorage> InMemoryStorageFactory { private get; [SetByIoC] init; }
 
 	public required Func<ReadOnlyMemory<byte>, InMemoryStorage> InMemoryStorageBaselineFactory { private get; [SetByIoC] init; }
+
+	public required ILogger<StreamStorage> Logger { private get; [SetByIoC] init; }
 
 #region Interface IAsyncDisposable
 
@@ -269,7 +274,7 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 				}
 
 				total += size;
-				streamTotal += levelLength + sizeLength + size;
+				streamTotal = (int)_stream.Position; // The offset in the file: the bytes jumped over by a skip block count.
 				memoryOffset += size;
 
 				if (level >> 1 <= rollbackLevel)
@@ -285,6 +290,16 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 				{
 					_stream.SetLength(streamEnd);
 					await _stream.FlushAsync(token).ConfigureAwait(false);
+
+					// What follows the last committed transaction is gone: a level that was rolled back, or the rest of an interrupted compaction.
+					if (Logger.IsEnabled(Level.Warning))
+					{
+						var storageName = (_stream as FileStream)?.Name;
+
+						await Logger.Write(Level.Warning,
+										   eventId: StorageCutEventId,
+										   $@"Storage is cut after the last committed transaction. Storage: [{storageName:@storage}], BytesBefore: [{streamLength:@bytesBefore}], BytesAfter: [{streamEnd:@bytesAfter}], RollbackLevel: [{rollbackLevel:@rollbackLevel}].").ConfigureAwait(false);
+					}
 				}
 
 				return InMemoryStorageBaselineFactory(buf.AsMemory(start: 0, end));

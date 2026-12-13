@@ -363,7 +363,7 @@ public class StateMachineReader
 			? new FinalizeEntity
 			  {
 				  Ancestor = new EntityData(bucket),
-				  Action = bucket.RestoreList(Key.Parameters, RestoreExecutableEntity)
+				  Action = bucket.RestoreList(Key.Action, RestoreExecutableEntity)
 			  }
 			: null;
 

@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.DataTypes;
+using Xtate.Logging;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
 
@@ -24,6 +25,12 @@ namespace Xtate.Persistence.Services;
 [InstantiatedByIoC]
 public class PersistedExternalServiceController : ExternalServiceController
 {
+	private const int NotResumableEventId = 15911;
+
+	private const int SuspendedEventId = 15912;
+
+	public required ILogger<PersistedExternalServiceController> Logger { private get; [SetByIoC] init; }
+
 	public required ISuspendSignal SuspendSignal { private get; [SetByIoC] init; }
 
 	public required IExternalService ResumableExternalService { private get; [SetByIoC] init; }
@@ -36,6 +43,14 @@ public class PersistedExternalServiceController : ExternalServiceController
 		{
 			if (ResumableExternalService is not IResumableExternalService resumableExternalService)
 			{
+				// The invoke ends with an error event, and the text of it does not say that the resume is the cause.
+				if (Logger.IsEnabled(Level.Warning))
+				{
+					var serviceType = ResumableExternalService.GetType().Name;
+
+					await Logger.Write(Level.Warning, eventId: NotResumableEventId, $@"The service of the invoke cannot be resumed: the invoke ends with an error. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], ServiceType: [{serviceType:@serviceType}].").ConfigureAwait(false);
+				}
+
 				throw new InvalidOperationException(Resources.Exception_TheExternalServiceDoesNotSupportRestoringItsExecutionState);
 			}
 
@@ -54,9 +69,20 @@ public class PersistedExternalServiceController : ExternalServiceController
 
 		if (exception is OperationCanceledException && SuspendSignal.IsSuspendRequested)
 		{
-			return ValueTask.FromException(new ExternalServiceSuspendedException(Resources.Exception_ExternalServiceHasBeenSuspended, exception) { Owner = this });
+			return Suspend(exception);
 		}
 
 		return base.HandleExecutionException(exception);
+	}
+
+	/// <summary>The cancellation of the invoke is a suspend: the invoke is kept and runs again after the resume.</summary>
+	private async ValueTask Suspend(Exception cancellation)
+	{
+		if (Logger.IsEnabled(Level.Debug))
+		{
+			await Logger.Write(Level.Debug, eventId: SuspendedEventId, $@"The invoke is cancelled by the suspend and is suspended. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}].").ConfigureAwait(false);
+		}
+
+		throw new ExternalServiceSuspendedException(Resources.Exception_ExternalServiceHasBeenSuspended, cancellation) { Owner = this };
 	}
 }

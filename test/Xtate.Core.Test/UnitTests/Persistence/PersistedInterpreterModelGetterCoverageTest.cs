@@ -21,6 +21,7 @@ using System.Reflection;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.Interpreter.Model;
+using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.Persistence.Extensions;
 using Xtate.Persistence.Internal;
@@ -46,7 +47,7 @@ public class PersistedInterpreterModelGetterCoverageTest
 						 StateMachineSessionId = Mock.Of<IStateMachineSessionId>(value => value.SessionId == SessionId.FromString("session")),
 						 StateMachineLocation = null, StateMachineArguments = null, StateMachineHostData = null, TransactionalStorage = storage,
 						 StateMachineInheritedInvokeData = Mock.Of<IStateMachineInheritedInvokeData>(value => value.InheritedInvokeData == "inherited"),
-						 InterpreterModelBuilder = null!, ErrorProcessor = null!
+						 InterpreterModelBuilder = null!, ErrorProcessor = null!, Logger = Mock.Of<ILogger<PersistedInterpreterModelGetter>>()
 					 };
 		var save = typeof(PersistedInterpreterModelGetter).GetMethod(name: "SaveInterpreterModel", BindingFlags.Instance | BindingFlags.NonPublic)!;
 		await (ValueTask)save.Invoke(getter, [model])!;

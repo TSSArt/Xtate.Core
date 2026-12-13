@@ -41,6 +41,10 @@ namespace Xtate.Core.Test.UnitTests.Persistence;
 [TestClass]
 public class PersistedExternalServiceScopeManagerCoverageTest
 {
+	private const int StartFailedEventId = 15901;
+
+	private const int EndNotWrittenEventId = 15902;
+
 	[TestMethod]
 	public async Task PersistenceModuleReplacesExternalServiceLifecycleServicesAndRegistersResumeClass()
 	{
@@ -90,6 +94,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var service = new PersistedStateMachineExternalService
 					  {
 						  StateMachineScopeManager = () => new ValueTask<IStateMachineScopeManager>(scopeManager.Object),
+						  Logger = Mock.Of<ILogger<PersistedStateMachineExternalService>>(),
 						  StateMachineLocation = Mock.Of<IStateMachineLocation>(),
 						  StateMachineCollection = stateMachineCollection.Object,
 						  ParentStateMachineSessionId = Mock.Of<IStateMachineSessionId>(value => value.SessionId == SessionId.FromString("parent")),
@@ -137,6 +142,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var service = new PersistedStateMachineExternalService
 					  {
 						  StateMachineScopeManager = () => new ValueTask<IStateMachineScopeManager>(scopeManager.Object),
+						  Logger = Mock.Of<ILogger<PersistedStateMachineExternalService>>(),
 						  StateMachineLocation = Mock.Of<IStateMachineLocation>(),
 						  StateMachineCollection = stateMachineCollection.Object,
 						  ParentStateMachineSessionId = Mock.Of<IStateMachineSessionId>(value => value.SessionId == SessionId.FromString("parent")),
@@ -460,7 +466,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 							 ExternalService = externalService.Object,
 							 DataConverter = new DataConverter(caseSensitivity: null),
 							 ExternalCommunication = externalCommunication.Object,
-							 Logger = Mock.Of<ILogger<ExternalServiceController>>(),
+							 LoggerBase = Mock.Of<ILogger<ExternalServiceController>>(),
+							 Logger = Mock.Of<ILogger<PersistedExternalServiceController>>(),
 							 ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(),
 							 SuspendSignal = suspendSignal,
 							 ResumeExternalService = null,
@@ -513,15 +520,67 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		Exception expected = suspended ? new ExternalServiceSuspendedException { Owner = new object() } : new InvalidOperationException("registration failed");
 		collection.Setup(value => value.Register(invoke.InvokeId)).Throws(expected);
 		await using var manager = await CreateScopeManager(storage, collection.Object, Mock.Of<IExternalService>(), new CapturingTaskMonitor());
-		var result = await manager.Start(CreateExternalServiceClass(invoke, collection.Object), CancellationToken.None);
-		var actual = await Assert.ThrowsAsync<Exception>(async () => await result.WaitForCompletion());
-		Assert.AreSame(expected, actual);
+
+		if (suspended)
+		{
+			// A suspend is not a failure: the invoke stays kept, and its result tells it.
+			var result = await manager.Start(CreateExternalServiceClass(invoke, collection.Object), CancellationToken.None);
+			Assert.AreSame(expected, await Assert.ThrowsAsync<Exception>(async () => await result.WaitForCompletion()));
+		}
+		else
+		{
+			// A start that fails is thrown to the machine, as without persistence, which raises an error event.
+			var actual = await Assert.ThrowsAsync<Exception>(async () => await manager.Start(CreateExternalServiceClass(invoke, collection.Object), CancellationToken.None));
+			Assert.AreSame(expected, actual);
+		}
+
 		var resumed = new List<InvokeData>();
 		var monitor = new CapturingTaskMonitor();
 		await using var restarted = await CreateScopeManager(storage, CreateCollection(), Mock.Of<IExternalService>(), monitor, resumed.Add);
 		await restarted.InitializeAsync();
 		await Task.WhenAll(monitor.ForgottenTasks);
 		Assert.HasCount(suspended ? 1 : 0, resumed);
+	}
+
+	[TestMethod]
+	public async Task ResumedInvokeThatFailsToStart_IsLoggedAsAnErrorWithItsInvokeIdAndTypeOnly()
+	{
+		await using var storage = new TestTransactionalStorage();
+		var invoke = CreateInvokeData("resumed-start-failure");
+		await (await PersistSuspendedInvoke(storage, invoke)).DisposeAsync();
+
+		var collection = new Mock<IExternalServiceCollection>();
+		var failure = new InvalidOperationException("registration failed");
+		collection.Setup(value => value.Register(invoke.InvokeId)).Throws(failure);
+		var recorder = new LogRecorder<PersistedExternalServiceScopeManager>();
+		await using var restarted = await CreateScopeManager(storage, collection.Object, Mock.Of<IExternalService>(), new CapturingTaskMonitor(), logger: recorder);
+
+		await restarted.InitializeAsync();
+
+		var record = recorder.Records.Single(r => r.Level is Level.Warning or Level.Error);
+		Assert.AreEqual(Level.Error, record.Level);
+		Assert.AreEqual(StartFailedEventId, record.EventId);
+		Assert.Contains("resumed-start-failure", record.Message);
+		Assert.AreSame(failure, record.Entity);
+	}
+
+	[TestMethod]
+	public async Task InvokeWhoseEndIsNotWritten_IsLoggedAsAnErrorWithItsInvokeId()
+	{
+		await using var storage = new TestTransactionalStorage { FailCheckPointNumber = 2 };
+		var invoke = CreateInvokeData("end-not-written");
+		var collection = CreateCollection();
+		var recorder = new LogRecorder<PersistedExternalServiceScopeManager>();
+		await using var manager = await CreateScopeManager(storage, collection, Mock.Of<IExternalService>(), new CapturingTaskMonitor(), logger: recorder);
+
+		var result = await manager.Start(CreateExternalServiceClass(invoke, collection), CancellationToken.None);
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await result.WaitForCompletion());
+
+		var record = recorder.Records.Single(r => r.Level is Level.Warning or Level.Error);
+		Assert.AreEqual(Level.Error, record.Level);
+		Assert.AreEqual(EndNotWrittenEventId, record.EventId);
+		Assert.Contains("end-not-written", record.Message);
+		Assert.IsInstanceOfType<InvalidOperationException>(record.Entity);
 	}
 
 	[TestMethod]
@@ -614,7 +673,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 			ExternalService = externalService,
 			DataConverter = new DataConverter(caseSensitivity: null),
 			ExternalCommunication = externalCommunication,
-			Logger = Mock.Of<ILogger<ExternalServiceController>>(),
+			LoggerBase = Mock.Of<ILogger<ExternalServiceController>>(),
+			Logger = Mock.Of<ILogger<PersistedExternalServiceController>>(),
 			ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(value => value.InvokeId == invokeId),
 			SuspendSignal = Mock.Of<ISuspendSignal>(),
 			ResumeExternalService = resume ? Mock.Of<IResumeExternalService>() : null,
@@ -649,7 +709,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 																							ITaskMonitor taskMonitor,
 																							Action<InvokeData>? onStart = null,
 																							ISuspendSignal? suspendSignal = null,
-																							IExternalCommunication? externalCommunication = null)
+																							IExternalCommunication? externalCommunication = null,
+																							ILogger<PersistedExternalServiceScopeManager>? logger = null)
 	{
 		var communication = externalCommunication ?? Mock.Of<IExternalCommunication>(value => value.TrySend(It.IsAny<IOutgoingEvent>()) == new ValueTask<SendStatus>(SendStatus.Sent));
 		var services = new ServiceCollection();
@@ -658,12 +719,14 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		services.AddConstant(communication);
 		services.AddConstant(suspendSignal ?? Mock.Of<ISuspendSignal>());
 		services.AddConstant(Mock.Of<ILogger<ExternalServiceController>>());
+		services.AddConstant(Mock.Of<ILogger<PersistedExternalServiceController>>());
 		services.AddSharedImplementation<PersistedExternalServiceController>(SharedWithin.Scope).For<IExternalServiceController>();
 		var provider = services.BuildProvider();
 
 		var scopeManager = new PersistedExternalServiceScopeManager
 						   {
 							   Storage = storage,
+							   Logger = logger ?? Mock.Of<ILogger<PersistedExternalServiceScopeManager>>(),
 							   ResumeExternalServiceClassFactory = invokeData =>
 																   {
 																	   onStart?.Invoke(invokeData);

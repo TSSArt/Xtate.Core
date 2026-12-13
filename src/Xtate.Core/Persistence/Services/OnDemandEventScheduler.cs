@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.Interpreter;
+using Xtate.Logging;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 
@@ -29,6 +30,8 @@ namespace Xtate.Persistence.Services;
 [InstantiatedByIoC]
 public class OnDemandEventScheduler : PersistedEventScheduler, ISuspendReadiness
 {
+	private const int HandedOverEventId = 15811;
+
 	/// <summary>Held by the hand-over, by an event whose time has come while it is decided who sends it, and by a cancel.</summary>
 	private readonly SemaphoreSlim _handOverLock = new(initialCount: 1, maxCount: 1);
 
@@ -39,6 +42,9 @@ public class OnDemandEventScheduler : PersistedEventScheduler, ISuspendReadiness
 	private ImmutableHashSet<PersistedScheduledEvent> _waiting = ImmutableHashSet<PersistedScheduledEvent>.Empty;
 
 	public required ISuspendedEventScheduler SuspendedEventScheduler { private get; [SetByIoC] init; }
+
+	/// <summary>Not <c>Logger</c>: that is the property of the base class PersistedEventScheduler.</summary>
+	public required ILogger<OnDemandEventScheduler> LoggerOnDemand { private get; [SetByIoC] init; }
 
 	public required IStateMachineSessionId StateMachineSessionId { private get; [SetByIoC] init; }
 
@@ -81,6 +87,8 @@ public class OnDemandEventScheduler : PersistedEventScheduler, ISuspendReadiness
 	/// </summary>
 	public virtual async ValueTask HandOver()
 	{
+		var handedOver = 0;
+
 		await _handOverLock.WaitAsync().ConfigureAwait(false);
 
 		try
@@ -95,6 +103,8 @@ public class OnDemandEventScheduler : PersistedEventScheduler, ISuspendReadiness
 			await SuspendedEventScheduler.TakeOver(StateMachineSessionId.SessionId, scheduledEvents).ConfigureAwait(false);
 
 			ImmutableInterlocked.Update(ref _waiting, static (waiting, handedOver) => waiting.Except(handedOver), scheduledEvents);
+
+			handedOver = scheduledEvents.Length;
 
 			try
 			{
@@ -112,6 +122,11 @@ public class OnDemandEventScheduler : PersistedEventScheduler, ISuspendReadiness
 		finally
 		{
 			_handOverLock.Release();
+		}
+
+		if (LoggerOnDemand.IsEnabled(Level.Debug))
+		{
+			await LoggerOnDemand.Write(Level.Debug, eventId: HandedOverEventId, $@"Delayed events are handed over. SessionId: [{StateMachineSessionId.SessionId:@sessionId}], Events: [{handedOver:@events}].").ConfigureAwait(false);
 		}
 	}
 

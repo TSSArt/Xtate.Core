@@ -15,8 +15,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Diagnostics;
 using Xtate.Class;
 using Xtate.IoC;
+using Xtate.Logging;
 using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
@@ -41,6 +43,24 @@ namespace Xtate.Persistence.Services;
 [InstantiatedByIoC]
 public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManagerBase, IOnDemandStateMachineScopeManager
 {
+	private const int TreeResumedEventId = 15601;
+
+	private const int ResumeFailedEventId = 15602;
+
+	private const int NothingKeptEventId = 15603;
+
+	private const int PermissionsRestoredEventId = 15604;
+
+	private const int TreeSuspendedEventId = 15605;
+
+	private const int HandOverFailedEventId = 15606;
+
+	private const int LeaveEndedFailedEventId = 15607;
+
+	private const int LeaveEndedEventId = 15608;
+
+	private const int ResumeLostRaceEventId = 15609;
+
 	private readonly ConcurrentDictionary<SessionId, Lazy<Task>> _resumes = new();
 
 	public required StorageManager StorageManager { private get; [SetByIoC] init; }
@@ -52,6 +72,8 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	public required IStateMachineDirectory StateMachineDirectory { private get; [SetByIoC] init; }
 
 	public required ISuspendedEventScheduler SuspendedEventScheduler { private get; [SetByIoC] init; }
+
+	public required ILogger<OnDemandStateMachineScopeManager> Logger { private get; [SetByIoC] init; }
 
 #region Interface IOnDemandStateMachineScopeManager
 
@@ -114,19 +136,52 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 			throw new EventRefusedException(Resources.Exception_PreviousStayIsNotOver);
 		}
 
+		var started = Stopwatch.GetTimestamp();
+
 		try
 		{
 			// It runs with the permissions it keeps (Run).
 			await Run(new ResumedStateMachine(rootSessionId), SecurityContext.NoAccess).ConfigureAwait(false);
+
+			if (Logger.IsEnabled(Level.Info))
+			{
+				var duration = ElapsedSince(started);
+
+				await Logger.Write(Level.Info, eventId: TreeResumedEventId, $@"State machine is brought back to memory. RootSessionId: [{rootSessionId:@rootSessionId}], Duration: [{duration:@duration}].").ConfigureAwait(false);
+			}
 		}
-		catch
+		catch (Exception ex)
 		{
 			// A session is started once: this start failed when one that did not come through here was first, and
 			// that one resumes the machine.
 			if (!IsInMemory(rootSessionId))
 			{
+				await LogResumeFailed(rootSessionId, ex).ConfigureAwait(false);
+
 				throw;
 			}
+
+			if (Logger.IsEnabled(Level.Debug))
+			{
+				await Logger.Write(Level.Debug, eventId: ResumeLostRaceEventId, $@"Another start of the state machine was first. RootSessionId: [{rootSessionId:@rootSessionId}].").ConfigureAwait(false);
+			}
+		}
+	}
+
+	/// <summary>The one record of a resume that failed, whatever the step: not let in, nothing kept, the storage, or the start.</summary>
+	private async ValueTask LogResumeFailed(SessionId rootSessionId, Exception exception)
+	{
+		// Nothing kept is told by its own record (RestorePermissions).
+		if (exception is PersistenceException && exception.Message == Resources.Exception_StateMachineIsNotKept)
+		{
+			return;
+		}
+
+		var level = exception is StateMachineInAnotherHostException ? Level.Warning : Level.Error;
+
+		if (Logger.IsEnabled(level))
+		{
+			await Logger.Write(level, eventId: ResumeFailedEventId, $@"Error on resuming state machine. RootSessionId: [{rootSessionId:@rootSessionId}].", exception).ConfigureAwait(false);
 		}
 	}
 
@@ -201,10 +256,20 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	{
 		if (await InThisHost(KeptPermissions.Restore(sessionId)).ConfigureAwait(false) is { } securityContext)
 		{
+			if (Logger.IsEnabled(Level.Debug))
+			{
+				await Logger.Write(Level.Debug, eventId: PermissionsRestoredEventId, $@"State machine is resumed with the permissions it keeps. SessionId: [{sessionId:@sessionId}], Permissions: [{securityContext.Permissions:@permissions}].").ConfigureAwait(false);
+			}
+
 			return securityContext;
 		}
 
 		await StateMachineDirectory.MachineEnded(sessionId).ConfigureAwait(false);
+
+		if (Logger.IsEnabled(Level.Warning))
+		{
+			await Logger.Write(Level.Warning, eventId: NothingKeptEventId, $@"State machine is not resumed and is removed from the directory: nothing is kept for it. SessionId: [{sessionId:@sessionId}].").ConfigureAwait(false);
+		}
 
 		throw new PersistenceException(Resources.Exception_StateMachineIsNotKept);
 	}
@@ -269,10 +334,22 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	}
 
 	/// <summary>A tree that ended with machines suspended is suspended; one whose machines all ended left nothing to tell.</summary>
-	private ValueTask TreeEnded(StateMachineTree endedTree) =>
-		endedTree.SuspendedSessions is { Count: > 0 } suspendedSessions
-			? StateMachineDirectory.TreeSuspended(endedTree.Root, suspendedSessions, endedTree.ClosedForIdleness)
-			: default;
+	private async ValueTask TreeEnded(StateMachineTree endedTree)
+	{
+		if (endedTree.SuspendedSessions is not { Count: > 0 } suspendedSessions)
+		{
+			return;
+		}
+
+		if (Logger.IsEnabled(Level.Info))
+		{
+			var reason = endedTree.ClosedForIdleness ? @"idle" : @"host";
+
+			await Logger.Write(Level.Info, eventId: TreeSuspendedEventId, $@"State machines left the memory suspended. RootSessionId: [{endedTree.Root:@rootSessionId}], Sessions: [{suspendedSessions.Count:@sessions}], Reason: [{reason:@reason}].").ConfigureAwait(false);
+		}
+
+		await StateMachineDirectory.TreeSuspended(endedTree.Root, suspendedSessions, endedTree.ClosedForIdleness).ConfigureAwait(false);
+	}
 
 	/// <summary>The machine stays suspended: its delayed events are given away, and its storage is kept.</summary>
 	private async ValueTask LeaveSuspended(StateMachineClass stateMachineClass, Exception? exception)
@@ -287,6 +364,16 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 				{
 					await tree.HandOverDelayedEvents(sessionId).ConfigureAwait(false);
 				}
+			}
+			catch (Exception ex)
+			{
+				// The exception goes into the result of the machine, often unread: its delayed events are not sent until something wakes it.
+				if (Logger.IsEnabled(Level.Error))
+				{
+					await Logger.Write(Level.Error, eventId: HandOverFailedEventId, $@"Error on handing over delayed events of suspended state machine: they may be sent late, not at all, or twice after a resume. SessionId: [{sessionId:@sessionId}].", ex).ConfigureAwait(false);
+				}
+
+				throw;
 			}
 			finally
 			{
@@ -323,6 +410,21 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 					await SuspendedEventScheduler.MachineEnded(sessionId).ConfigureAwait(false);
 				}
 			}
+
+			if (Logger.IsEnabled(Level.Debug))
+			{
+				await Logger.Write(Level.Debug, eventId: LeaveEndedEventId, $@"State machine ended and its storage is removed. SessionId: [{sessionId:@sessionId}].").ConfigureAwait(false);
+			}
+		}
+		catch (Exception ex)
+		{
+			// The exception goes into the result of the machine, often unread: the data may stay, and the session may stay taken.
+			if (Logger.IsEnabled(Level.Error))
+			{
+				await Logger.Write(Level.Error, eventId: LeaveEndedFailedEventId, $@"Error on removing data of ended state machine. SessionId: [{sessionId:@sessionId}].", ex).ConfigureAwait(false);
+			}
+
+			throw;
 		}
 		finally
 		{
