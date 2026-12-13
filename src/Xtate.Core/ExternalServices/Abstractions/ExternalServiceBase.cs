@@ -26,7 +26,11 @@ using Xtate.TaskMonitor;
 
 namespace Xtate.ExternalServices;
 
-public abstract class ExternalServiceBase : IExternalService, IEventDispatcher
+/// <summary>
+///     A service takes no events of the state machine unless it implements <see cref="IEventDispatcher" />: whoever sends them
+///     can then tell that an event is dropped.
+/// </summary>
+public abstract class ExternalServiceBase : IExternalService
 {
 	private readonly CancellationToken? _destroyToken;
 
@@ -88,12 +92,6 @@ public abstract class ExternalServiceBase : IExternalService, IEventDispatcher
 	protected DataModelValue Parameters { get; private init; }
 
 	protected CancellationToken DestroyToken => _destroyToken!.Value;
-
-#region Interface IEventDispatcher
-
-	ValueTask IEventDispatcher.Dispatch(IIncomingEvent incomingEvent, CancellationToken token) => Dispatch(incomingEvent, token);
-
-#endregion
 
 #region Interface IExternalService
 
@@ -157,6 +155,4 @@ public abstract class ExternalServiceBase : IExternalService, IEventDispatcher
 
 		return DataModelValue.Null;
 	}
-
-	protected virtual ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token) => ValueTask.CompletedTask;
 }

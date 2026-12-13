@@ -33,7 +33,6 @@ namespace Xtate.Core.Test.UnitTests.ExternalServices;
 public class SmtpClientServiceStallTest
 {
 	[TestMethod]
-	[Ignore("SmtpClientService.Execute: SendMailAsync gets no DestroyToken, so the connection to a server that does not answer stays open after the invoke is destroyed")]
 	public async Task DestroyedInvoke_ClosesTheConnectionToAServerThatDoesNotAnswer()
 	{
 		using var destroy = new CancellationTokenSource();
@@ -96,7 +95,7 @@ public class SmtpClientServiceStallTest
 						 };
 
 		return new SmtpClientService
-			   {
+			   { ExternalServiceInvokeId = Moq.Mock.Of<Xtate.StateMachineHost.IExternalServiceInvokeId>(), Logger = Moq.Mock.Of<Xtate.Logging.ILogger<SmtpClientService>>(),
 				   SecurityContext = SecurityContext.Standard,
 				   ExternalServiceSourceBase = new ExternalServiceSource(),
 				   ExternalServiceParametersBase = new ExternalServiceParameters(parameters),

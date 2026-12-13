@@ -48,9 +48,20 @@ public class DelayedTries
 		}
 	}
 
+	/// <summary>How long <see cref="Delay" /> would wait now.</summary>
+	public TimeSpan NextDelay
+	{
+		get
+		{
+			var delay = _currentTimeout - _stopwatch.Elapsed;
+
+			return delay > TimeSpan.Zero ? delay : TimeSpan.Zero;
+		}
+	}
+
 	public async ValueTask Delay(CancellationToken token)
 	{
-		var delay = _currentTimeout - _stopwatch.Elapsed;
+		var delay = NextDelay;
 
 		if (delay > TimeSpan.Zero)
 		{

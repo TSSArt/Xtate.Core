@@ -21,6 +21,9 @@ namespace Xtate.Interpreter;
 
 public interface IEventReader
 {
+	/// <summary>The number of events that wait to be read.</summary>
+	int Count { get; }
+
 	bool TryReadEvent([MaybeNullWhen(false)] out IIncomingEvent incomingEvent);
 
 	ValueTask<bool> WaitToEvent();

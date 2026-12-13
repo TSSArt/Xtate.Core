@@ -71,6 +71,9 @@ public class StateMachineRuntimeError(ScopeObject scopeObject)
 	public StateMachineDestroyedException DestroySignalError(Exception? innerException) =>
 		new(Resources.Exception_StateMachineHasBeenDestroyed, innerException) { Reason = DestroyReason.DestroySignal, Owner = _owner };
 
+	public StateMachineDestroyedException UnhandledError(Exception innerException) =>
+		new(Resources.Exception_StateMachineHasBeenDestroyed, innerException) { Reason = DestroyReason.UnhandledError, Owner = _owner };
+
 	[UsedImplicitly]
 	private class Owner;
 }

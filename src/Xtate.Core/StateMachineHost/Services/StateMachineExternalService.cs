@@ -23,6 +23,7 @@ using Xtate.DataTypes;
 using Xtate.ExternalServices;
 using Xtate.Interpreter;
 using Xtate.IoC.Tools;
+using Xtate.Logging;
 using Xtate.Scxml;
 using Xtate.Security;
 using Xtate.StateMachine;
@@ -31,7 +32,7 @@ using Xtate.TaskMonitor;
 namespace Xtate.StateMachineHost.Services;
 
 [InstantiatedByIoC]
-public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAsyncDisposable
+public class StateMachineExternalService : ExternalServiceBase, IEventDispatcher, IDisposable, IAsyncDisposable
 {
 	[InstantiatedByIoC]
 	public class Provider() : ExternalServiceProviderBase<StateMachineExternalService>(Const.ScxmlServiceTypeId, Const.ScxmlServiceAliasTypeId);
@@ -44,7 +45,11 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 	[InstantiatedByIoC]
 	public class RestrictedProvider() : ExternalServiceProviderBase<StateMachineExternalService>(Const.ScxmlRestrictedServiceTypeId, Const.ScxmlRestrictedServiceAliasTypeId);
 
+	private const int DispatchDroppedEventId = 14401;
+
 	private bool _disposed;
+
+	public required ILogger<StateMachineExternalService> LoggerBase { private get; [SetByIoC] init; }
 
 	public InvokeId InvokeId { get; private init; } = null!;
 
@@ -112,6 +117,26 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 
 #endregion
 
+#region Interface IEventDispatcher
+
+	public async ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token)
+	{
+		if (!_disposed)
+		{
+			using var combinedToken = CancellationTokenSource.CreateLinkedTokenSource(token, DestroyToken);
+
+			await StateMachineCollection.Dispatch(SessionId, incomingEvent, combinedToken.Token).ConfigureAwait(false);
+		}
+		else
+		{
+			await LoggerBase.Write(Level.Debug,
+								   DispatchDroppedEventId,
+								   $@"The invoked state machine is gone, the event is dropped. InvokeId: [{InvokeId:@invokeId}], SessionId: [{SessionId:@sessionId}], EventName: [{incomingEvent.Name:@eventName}]").ConfigureAwait(false);
+		}
+	}
+
+#endregion
+
 	/// <summary>
 	///     The security context of the invoked state machine: the one of the invoking machine, narrowed to
 	///     <see cref="SecurityContext.Restricted" /> when the invoke asks for it by its type (
@@ -120,16 +145,6 @@ public class StateMachineExternalService : ExternalServiceBase, IDisposable, IAs
 	/// </summary>
 	protected virtual SecurityContext GetInvokedSecurityContext() =>
 		Type == Const.ScxmlRestrictedServiceTypeId || Type == Const.ScxmlRestrictedServiceAliasTypeId ? SecurityContext.Restrict(SecurityContext.Restricted) : SecurityContext;
-
-	protected override async ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token)
-	{
-		if (!_disposed)
-		{
-			using var combinedToken = CancellationTokenSource.CreateLinkedTokenSource(token, DestroyToken);
-
-			await StateMachineCollection.Dispatch(SessionId, incomingEvent, combinedToken.Token).ConfigureAwait(false);
-		}
-	}
 
 	protected virtual StateMachineClass GetInvokedStateMachineClass()
 	{

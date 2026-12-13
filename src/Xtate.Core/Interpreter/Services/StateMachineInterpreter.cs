@@ -68,6 +68,8 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 	private const int NoTransitionEventId = 11017;
 
+	private const int UnreadEventsEventId = 11018;
+
 	private static int _loggerFailureReported;
 
 	private readonly CancellationTokenSource _destroySource = new();
@@ -111,16 +113,18 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 		return StateMachineContext.DoneData;
 	}
 
-	public virtual void TriggerDestroySignal(Exception? reason = null)
+	public virtual void TriggerDestroySignal(Exception? reason = null) => Destroy(StateMachineRuntimeError.DestroySignalError(reason));
+
+#endregion
+
+	private void Destroy(StateMachineDestroyedException exception)
 	{
-		_stateMachineDestroyedException = StateMachineRuntimeError.DestroySignalError(reason);
+		_stateMachineDestroyedException = exception;
 
 		StopWaitingExternalEvents();
 
 		_destroySource.Cancel();
 	}
-
-#endregion
 
 	protected void StopWaitingExternalEvents() => EventReader.Complete();
 
@@ -220,6 +224,13 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 		StateMachineContext.DestroyToken = CancellationToken.None;
 
 		await ExitInterpreter().ConfigureAwait(false);
+
+		// The names are not known without reading the events, and the queue may be a persisted one.
+		if (EventReader.Count is > 0 and var count)
+		{
+			await Logger.Write(Level.Debug, UnreadEventsEventId, $@"External events left in the queue are dropped. Count: [{count:@count}]").ConfigureAwait(false);
+		}
+
 		await NotifyInterpreterState(StateMachineInterpreterState.Completed).ConfigureAwait(false);
 	}
 
@@ -398,7 +409,7 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 		switch (unhandledErrorBehaviour)
 		{
 			case Interpreter.UnhandledErrorBehaviour.DestroyStateMachine:
-				TriggerDestroySignal(GetUnhandledErrorException());
+				Destroy(StateMachineRuntimeError.UnhandledError(GetUnhandledErrorException()));
 
 				break;
 

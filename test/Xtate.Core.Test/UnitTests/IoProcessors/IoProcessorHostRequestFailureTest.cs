@@ -34,12 +34,11 @@ namespace Xtate.Core.Test.UnitTests.IoProcessors;
 public class IoProcessorHostRequestFailureTest
 {
 	[TestMethod]
-	[Ignore("NamedPipeController.ReceiveAndProcessEvent: a message that fails to be processed is answered and then rethrown, so one bad message of a client leaves the loop of the pipe host until the retry of the base class")]
 	public async Task NamedPipeHost_MessageFailsToProcess_KeepsServingOtherMessages()
 	{
 		var name = "host-" + Guid.NewGuid().ToString("N");
 		var pipeOptions = new NamedPipeIoProcessorOptions { Name = name, Timeout = TimeSpan.FromSeconds(10) };
-		var controller = new NamedPipeController(Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(value => value.Value == pipeOptions));
+		var controller = new NamedPipeController(Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(value => value.Value == pipeOptions)) { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<NamedPipeController>>() };
 		var dispatcher = new Mock<IExternalEventDispatcher<NamedPipeIoProcessorHost>>();
 		dispatcher.SetupSequence(static value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()))
 				  .Throws(new InvalidOperationException("the machine refuses the event"))
@@ -47,8 +46,8 @@ public class IoProcessorHostRequestFailureTest
 		var logger = new Mock<ILogger<ResilientIoProcessorHostBase>>();
 		var monitor = new CapturingTaskMonitor();
 		var host = new NamedPipeIoProcessorHost
-				   {
-					   NamedPipeController = controller, ExternalEventDispatcher = dispatcher.Object,
+				   { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<NamedPipeIoProcessorHost>>(),
+					   Options = Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(value => value.Value == pipeOptions), NamedPipeController = controller, ExternalEventDispatcher = dispatcher.Object,
 					   DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor, LoggerBase = logger.Object
 				   };
 		IIoProcessorHost processorHost = host;

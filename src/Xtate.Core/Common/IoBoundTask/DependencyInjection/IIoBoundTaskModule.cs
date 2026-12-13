@@ -17,11 +17,12 @@
 
 using Xtate.IoBoundTask.Services;
 using Xtate.IoC;
+using Xtate.Logging.DependencyInjection;
 
 namespace Xtate.IoBoundTask.DependencyInjection;
 
 [InstantiatedByIoC]
-public class IoBoundTaskModule : Module
+public class IoBoundTaskModule : Module<LoggingModule>
 {
 	protected override void AddServices()
 	{

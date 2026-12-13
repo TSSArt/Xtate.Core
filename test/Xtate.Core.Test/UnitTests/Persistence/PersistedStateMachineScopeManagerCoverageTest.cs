@@ -339,7 +339,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 							 };
 
 		return new TestPersistedStateMachineScopeManager
-			   {
+			   { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<Xtate.StateMachineHost.Services.StateMachineScopeManager>>(),
 				   Storage = storage,
 				   StorageManager = storageManager,
 				   KeptPermissions = new KeptPermissions { StorageManager = storageManager },

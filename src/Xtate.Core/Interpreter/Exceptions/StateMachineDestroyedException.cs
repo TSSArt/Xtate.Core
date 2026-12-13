@@ -23,7 +23,10 @@ public enum DestroyReason
 
 	QueueClosed = 2,
 
-	LiveLock = 3
+	LiveLock = 3,
+
+	/// <summary>No transition took an error event, and the state machine is set to be destroyed by that.</summary>
+	UnhandledError = 4
 }
 
 public class StateMachineDestroyedException : OwnedXtateException
@@ -35,4 +38,7 @@ public class StateMachineDestroyedException : OwnedXtateException
 	public StateMachineDestroyedException(string? message, Exception? innerException) : base(message, innerException) { }
 
 	public required DestroyReason Reason { get; init; }
+
+	/// <summary>Whether somebody asked for the destroy; otherwise the state machine caused it itself, which is a failure.</summary>
+	public bool IsRequested => Reason == DestroyReason.DestroySignal;
 }

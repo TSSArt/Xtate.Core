@@ -19,6 +19,7 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using Xtate.IoC.Tools;
+using Xtate.Logging;
 using Xtate.ResourceLoaders;
 using Xtate.ResourceLoaders.Web.Services;
 using Xtate.Security;
@@ -31,11 +32,10 @@ public class WebResourceLoaderStatusTest
 	[TestMethod]
 	[DataRow(HttpStatusCode.NotFound)]
 	[DataRow(HttpStatusCode.InternalServerError)]
-	[Ignore("WebResourceLoader.Request: the status of the answer is not looked at, so the body of a 404 or 500 is returned as the document instead of a failure")]
 	public async Task Request_AnswerIsNotASuccess_Fails(HttpStatusCode status)
 	{
 		var loader = new WebResourceLoader
-					 {
+					 { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<WebResourceLoader>>(), TaskMonitor = Moq.Mock.Of<Xtate.TaskMonitor.ITaskMonitor>(),
 						 SecurityContext = SecurityContext.FullAccess,
 						 DisposeToken = new DisposeToken(CancellationToken.None),
 						 HttpClientFactory = () => new HttpClient(new StatusHandler(status), disposeHandler: true),
@@ -55,6 +55,33 @@ public class WebResourceLoaderStatusTest
 				await resource.DisposeAsync();
 			}
 		}
+	}
+
+	[TestMethod]
+	public async Task Request_AnswerIsNotASuccess_IsAWarningWithoutUserInfoAndQuery()
+	{
+		var log = new RecordingLog();
+		var monitor = new RecordingTaskMonitor();
+		var loader = new WebResourceLoader
+					 {
+						 Logger = log.CreateLogger<WebResourceLoader>(),
+						 TaskMonitor = monitor,
+						 SecurityContext = SecurityContext.FullAccess,
+						 DisposeToken = new DisposeToken(CancellationToken.None),
+						 HttpClientFactory = () => new HttpClient(new StatusHandler(HttpStatusCode.NotFound), disposeHandler: true),
+						 ResourceFactory = static (stream, contentType) => new Resource(stream, contentType)
+					 };
+
+		await Assert.ThrowsAsync<HttpRequestException>(async () => await loader.Request(new Uri("https://user:SECRET-VALUE@example.test/machine.scxml?token=SECRET-VALUE"), headers: null));
+
+		await monitor.WhenAll();
+
+		var entry = log.Single(16101);
+
+		Assert.AreEqual(Level.Warning, entry.Level);
+		Assert.Contains("Uri: [https://example.test/machine.scxml]", entry.Message!);
+		Assert.Contains("StatusCode: [404]", entry.Message!);
+		Assert.DoesNotContain("SECRET-VALUE", entry.Message!);
 	}
 
 	private sealed class StatusHandler(HttpStatusCode status) : HttpMessageHandler

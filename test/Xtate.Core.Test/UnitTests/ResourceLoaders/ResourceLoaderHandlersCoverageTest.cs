@@ -104,7 +104,7 @@ public class ResourceLoaderHandlersCoverageTest
 	{
 		var handler = new CapturingHttpMessageHandler();
 		var loader = new WebResourceLoader
-					 {
+					 { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<WebResourceLoader>>(), TaskMonitor = Moq.Mock.Of<Xtate.TaskMonitor.ITaskMonitor>(),
 						 SecurityContext = SecurityContext.FullAccess,
 						 DisposeToken = new DisposeToken(CancellationToken.None),
 						 HttpClientFactory = () => new HttpClient(handler, disposeHandler: false),
@@ -128,7 +128,7 @@ public class ResourceLoaderHandlersCoverageTest
 	{
 		var handler = new CapturingHttpMessageHandler(includeContentType: false);
 		var loader = new WebResourceLoader
-					 {
+					 { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<WebResourceLoader>>(), TaskMonitor = Moq.Mock.Of<Xtate.TaskMonitor.ITaskMonitor>(),
 						 SecurityContext = SecurityContext.FullAccess,
 						 DisposeToken = default,
 						 HttpClientFactory = () => new HttpClient(handler, disposeHandler: false),
@@ -145,7 +145,7 @@ public class ResourceLoaderHandlersCoverageTest
 	public async Task WebResourceLoaderProviderMatchesOnlyAbsoluteHttpUris()
 	{
 		var loader = new WebResourceLoader
-					 {
+					 { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<WebResourceLoader>>(), TaskMonitor = Moq.Mock.Of<Xtate.TaskMonitor.ITaskMonitor>(),
 						 SecurityContext = SecurityContext.FullAccess,
 						 DisposeToken = default,
 						 HttpClientFactory = [ExcludeFromCodeCoverage]() => new HttpClient(),
@@ -171,7 +171,7 @@ public class ResourceLoaderHandlersCoverageTest
 		var matchingProvider = new Mock<IResourceLoaderProvider>();
 		matchingProvider.Setup(p => p.TryGetResourceLoader(expectedUri)).ReturnsAsync(loader.Object);
 		var service = new ResourceLoaderService
-					  {
+					  { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<ResourceLoaderService>>(), TaskMonitor = Moq.Mock.Of<Xtate.TaskMonitor.ITaskMonitor>(),
 						  SecurityContext = SecurityContext.FullAccess,
 						  StateMachineLocation = Mock.Of<IStateMachineLocation>(l => l.Location == new Uri("https://example.test/machines/root.scxml")),
 						  ResourceLoaderProviders = ToAsyncEnumerable(skippedProvider.Object, matchingProvider.Object)
@@ -192,7 +192,7 @@ public class ResourceLoaderHandlersCoverageTest
 
 		ResourceLoaderService Service(IResourceLoader loader) =>
 			new()
-			{
+			{ Logger = Moq.Mock.Of<Xtate.Logging.ILogger<ResourceLoaderService>>(), TaskMonitor = Moq.Mock.Of<Xtate.TaskMonitor.ITaskMonitor>(),
 				SecurityContext = SecurityContext.Restricted,
 				StateMachineLocation = null,
 				ResourceLoaderProviders = ToAsyncEnumerable(Mock.Of<IResourceLoaderProvider>(p => p.TryGetResourceLoader(uri) == new ValueTask<IResourceLoader?>(loader)))
@@ -270,7 +270,7 @@ public class ResourceLoaderHandlersCoverageTest
 	public async Task WebLoaderRefusesWithoutThePermissionBeforeItSendsARequest()
 	{
 		var loader = new WebResourceLoader
-					 {
+					 { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<WebResourceLoader>>(), TaskMonitor = Moq.Mock.Of<Xtate.TaskMonitor.ITaskMonitor>(),
 						 SecurityContext = SecurityContext.Restricted,
 						 DisposeToken = default,
 						 ResourceFactory = null!,

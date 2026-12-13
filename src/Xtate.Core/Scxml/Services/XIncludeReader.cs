@@ -28,6 +28,9 @@ namespace Xtate.Scxml.Services;
 
 public class XIncludeReader : DelegatedXmlReader
 {
+	/// <summary>The namespace of the include elements.</summary>
+	internal const string XInclude1Ns = @"http://www.w3.org/2001/XInclude";
+
 	private static readonly Type ResourceType = typeof(Resource);
 
 	private readonly Func<XmlReader, XmlBaseReader> _xmlBaseReaderFactory;
@@ -508,7 +511,7 @@ public class XIncludeReader : DelegatedXmlReader
 
 		public string Parse => field ??= nameTable.Add(@"parse");
 
-		public string XInclude1Ns => field ??= nameTable.Add(@"http://www.w3.org/2001/XInclude");
+		public string XInclude1Ns => field ??= nameTable.Add(XIncludeReader.XInclude1Ns);
 
 		public string XInclude2Ns => field ??= nameTable.Add(@"http://www.w3.org/2003/XInclude");
 	}

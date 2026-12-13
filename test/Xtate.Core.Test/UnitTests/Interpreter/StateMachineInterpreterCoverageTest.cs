@@ -388,6 +388,8 @@ public class StateMachineInterpreterCoverageTest
 
 	#region Interface IEventReader
 
+		public int Count => _events.Count;
+
 		public bool TryReadEvent([MaybeNullWhen(false)] out IIncomingEvent incomingEvent)
 		{
 			ReadCount++;

@@ -149,15 +149,48 @@ public class ExternalServiceExecutionCoverageTest
 		service.Setup(static s => s.GetResult()).ReturnsAsync(new DataModelValue("result"));
 		var communication = new Mock<IExternalCommunication>();
 		communication.Setup(static c => c.TrySend(It.IsAny<IOutgoingEvent>())).ReturnsAsync(SendStatus.Scheduled);
-		var logger = new Mock<ILogger<ExternalServiceController>>();
-		var controller = CreateController(InvokeId.FromString("invoke"), service.Object, communication.Object, logger.Object);
+		var log = new RecordingLog();
+		var controller = CreateController(InvokeId.FromString("invoke"), service.Object, communication.Object, log.CreateLogger<ExternalServiceController>());
 
 		await controller.InitializeAsync();
 		await controller.WaitForCompletion();
 
 		communication.Verify(static c => c.TrySend(It.IsAny<IOutgoingEvent>()), Times.Exactly(2));
-		logger.Verify(static l => l.Write(Level.Error, eventId: 14101, "Service Execution error.", It.IsAny<Exception>()), Times.Once);
-		logger.Verify(static l => l.Write(Level.Error, eventId: 14102, "Error on sending error to Parent.", It.IsAny<Exception>()), Times.Once);
+
+		var failed = log.Single(14101);
+		var notDelivered = log.Single(14102);
+
+		Assert.AreEqual(Level.Warning, failed.Level);
+		Assert.Contains("InvokeId: [invoke]", failed.Message!);
+		Assert.Contains("ExceptionType:", failed.Message!);
+		Assert.AreEqual(Level.Error, notDelivered.Level);
+	}
+
+	[TestMethod]
+	public async Task ControllerRecordsTheFailureOfTheServiceWithoutItsMessageAndCancellationAsDebug()
+	{
+		var failing = new Mock<IExternalService>();
+		failing.Setup(static s => s.GetResult()).Returns(new ValueTask<DataModelValue>(Task.FromException<DataModelValue>(new InvalidOperationException("SECRET-VALUE"))));
+		var cancelled = new Mock<IExternalService>();
+		cancelled.Setup(static s => s.GetResult()).Returns(new ValueTask<DataModelValue>(Task.FromException<DataModelValue>(new OperationCanceledException())));
+		var failingLog = new RecordingLog();
+		var cancelledLog = new RecordingLog();
+
+		foreach (var (service, log) in new[] { (failing.Object, failingLog), (cancelled.Object, cancelledLog) })
+		{
+			var controller = CreateController(InvokeId.FromString("invoke"), service, CreateCommunication([], SendStatus.Sent).Object, log.CreateLogger<ExternalServiceController>());
+
+			await controller.InitializeAsync();
+			await controller.WaitForCompletion();
+		}
+
+		var failed = failingLog.Single(14101);
+
+		Assert.AreEqual(Level.Warning, failed.Level);
+		Assert.AreEqual(expected: "InvalidOperationException", failed.ExceptionType);
+		Assert.Contains("ExceptionType: [InvalidOperationException]", failed.Message!);
+		Assert.DoesNotContain("SECRET-VALUE", failed.Message!);
+		Assert.AreEqual(Level.Debug, cancelledLog.Single(14101).Level);
 	}
 
 	[TestMethod]
@@ -210,7 +243,7 @@ public class ExternalServiceExecutionCoverageTest
 		var scopeManager = new Mock<IStateMachineScopeManager>();
 		scopeManager.Setup(static m => m.DestroyAll()).Returns(() => Record(calls, value: "destroy-all"));
 		var concreteHost = new TestStateMachineHost
-						   {
+						   { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<Xtate.StateMachineHost.Services.StateMachineHost>>(),
 							   IoProcessorHosts = ToAsyncEnumerable(first.Object, second.Object),
 							   StateMachineScopeManager = scopeManager.Object
 						   };

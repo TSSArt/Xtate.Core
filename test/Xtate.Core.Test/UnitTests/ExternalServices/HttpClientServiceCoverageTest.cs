@@ -22,6 +22,7 @@ using System.Threading;
 using Xtate.DataTypes;
 using Xtate.ExternalServices.HttpClient.Services;
 using Xtate.IoC.Tools;
+using Xtate.Logging;
 using Xtate.Security;
 using Xtate.StateMachineHost;
 using Xtate.TaskMonitor;
@@ -31,6 +32,18 @@ namespace Xtate.Core.Test.UnitTests.ExternalServices;
 [TestClass]
 public class HttpClientServiceCoverageTest
 {
+	private const int RequestEventId = 17001;
+
+	private const int RequestFailedEventId = 17002;
+
+	private const int ContentNotReadEventId = 17003;
+
+	private const int DefaultContentEventId = 17004;
+
+	private const int HeadersSkippedEventId = 17005;
+
+	private const string Secret = "SECRET-VALUE";
+
 	[TestMethod]
 	public async Task ServiceBuildsRequestUsesMimeHandlersAndReturnsStructuredResponse()
 	{
@@ -127,17 +140,84 @@ public class HttpClientServiceCoverageTest
 		await Assert.ThrowsExactlyAsync<StateMachineSecurityException>([ExcludeFromCodeCoverage] async () => await ((IExternalService)service).GetResult());
 	}
 
+	[TestMethod]
+	public async Task RequestIsRecordedWithoutQueryUserInfoHeadersAndContent()
+	{
+		var log = new RecordingLog();
+		var parameters = new DataModelList { ["method"] = "post", ["headers"] = new DataModelList { ["Authorization"] = Secret } };
+		using var httpClient = new HttpClient(new RecordingMessageHandler(static _ => new HttpResponseMessage(HttpStatusCode.Accepted) { Content = new StringContent(Secret) }));
+		var service = CreateService(httpClient, [], parameters, content: Secret, log: log, source: new Uri($"https://user:{Secret}@example.test/service?token={Secret}"));
+
+		await ((IExternalService)service).GetResult();
+
+		var request = log.Single(RequestEventId);
+
+		Assert.AreEqual(Level.Debug, request.Level);
+		Assert.Contains("Method: [post]", request.Message!);
+		Assert.Contains("Target: [https://example.test/service]", request.Message!);
+		Assert.Contains("StatusCode: [202]", request.Message!);
+
+		// The answer is text that no handler reads: it reaches the machine empty, and the record says so.
+		Assert.AreEqual(Level.Warning, log.Single(ContentNotReadEventId).Level);
+		Assert.AreEqual(Level.Debug, log.Single(DefaultContentEventId).Level);
+
+		foreach (var entry in log.Entries)
+		{
+			Assert.DoesNotContain(Secret, entry.Message!, $"Record {entry.EventId} holds data that must not be logged.");
+		}
+	}
+
+	[TestMethod]
+	public async Task FailedRequestIsAWarningWithTheExceptionAndTheTargetWithoutQuery()
+	{
+		var log = new RecordingLog();
+		using var httpClient = new HttpClient(new RecordingMessageHandler(_ => throw new HttpRequestException("transport failed")));
+		var service = CreateService(httpClient, [], new DataModelList(), DataModelValue.Undefined, log: log, source: new Uri($"https://example.test/service?token={Secret}"));
+
+		await ((IExternalService)service).GetResult();
+
+		var entry = log.Single(RequestFailedEventId);
+
+		Assert.AreEqual(Level.Warning, entry.Level);
+		Assert.AreEqual(expected: "HttpRequestException", entry.ExceptionType);
+		Assert.Contains("Target: [https://example.test/service]", entry.Message!);
+		Assert.DoesNotContain(Secret, entry.Message!);
+	}
+
+	[TestMethod]
+	public async Task HeadersWithoutNameOrValueAreRecordedByNameOnly()
+	{
+		var log = new RecordingLog();
+		var headers = new DataModelList
+					  {
+						  new DataModelList { ["name"] = "X-Without-Value", ["value"] = DataModelValue.Null },
+						  new DataModelList { ["name"] = "Authorization", ["value"] = Secret }
+					  };
+		using var httpClient = new HttpClient(new RecordingMessageHandler(static _ => new HttpResponseMessage(HttpStatusCode.NoContent)));
+		var service = CreateService(httpClient, [], new DataModelList { ["headers"] = headers }, DataModelValue.Undefined, log: log);
+
+		await ((IExternalService)service).GetResult();
+
+		var entry = log.Single(HeadersSkippedEventId);
+
+		Assert.AreEqual(Level.Debug, entry.Level);
+		Assert.Contains("X-Without-Value", entry.Message!);
+		Assert.DoesNotContain(Secret, entry.Message!);
+	}
+
 	private static HttpClientService CreateService(HttpClient httpClient,
 												   IList<HttpClientMimeTypeHandler> mimeTypeHandlers,
 												   DataModelValue parameters,
 												   DataModelValue content,
-												   SecurityContext? securityContext = null) =>
+												   SecurityContext? securityContext = null,
+												   RecordingLog? log = null,
+												   Uri? source = null) =>
 		new()
-		{
+		{ ExternalServiceInvokeId = Moq.Mock.Of<Xtate.StateMachineHost.IExternalServiceInvokeId>(), Logger = log?.CreateLogger<HttpClientService>() ?? Moq.Mock.Of<Xtate.Logging.ILogger<HttpClientService>>(),
 			SecurityContext = securityContext ?? SecurityContext.Standard,
 			HttpClient = httpClient,
 			MimeTypeHandlers = mimeTypeHandlers,
-			ExternalServiceSourceBase = Mock.Of<IExternalServiceSource>(source => source.Source == new Uri("https://example.test/service") && source.Content == content),
+			ExternalServiceSourceBase = Mock.Of<IExternalServiceSource>(value => value.Source == (source ?? new Uri("https://example.test/service")) && value.Content == content),
 			ExternalServiceParametersBase = Mock.Of<IExternalServiceParameters>(source => source.Parameters == parameters),
 			DisposeTokenBase = new DisposeToken(CancellationToken.None),
 			TaskMonitorBase = new ImmediateTaskMonitor()

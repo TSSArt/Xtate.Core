@@ -15,18 +15,31 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Diagnostics;
 using System.Net;
 using System.Net.Mail;
 using System.Text;
+using Xtate.Logging.Extensions;
 using Xtate.DataTypes;
+using Xtate.Logging;
 using Xtate.Security;
+using Xtate.StateMachineHost;
 
 namespace Xtate.ExternalServices.SmtpClient.Services;
 
 [InstantiatedByIoC]
 public class SmtpClientService : ExternalServiceBase
 {
+	private const int CredentialsWithoutTlsEventId = 17101;
+
+	private const int SentEventId = 17102;
+
 	public class Provider() : ExternalServiceProviderBase<SmtpClientService>(type: @"http://xtate.net/scxml/service/#SMTPClient", alias: @"smtp");
+
+	public required ILogger<SmtpClientService> Logger { private get; [SetByIoC] init; }
+
+	/// <summary>The invoke of the service: the session of the logger is the one of the machine that invokes.</summary>
+	public required IExternalServiceInvokeId ExternalServiceInvokeId { private get; [SetByIoC] init; }
 
 	/// <summary>The security context of the state machine that invokes the service.</summary>
 	public required SecurityContext SecurityContext { private get; [SetByIoC] init; }
@@ -39,11 +52,13 @@ public class SmtpClientService : ExternalServiceBase
 		var host = parameters["server"].AsString();
 		var port = parameters["port"].AsNumberOrDefault();
 		using var client = new System.Net.Mail.SmtpClient(host, port is { } portValue ? (int)portValue : 25);
+		var hasCredentials = false;
 
 		if (parameters["userName"].AsStringOrDefault() is { Length: > 0 } userName)
 		{
 			var password = parameters["password"].AsStringOrDefault();
 			client.Credentials = new NetworkCredential(userName, password);
+			hasCredentials = true;
 		}
 
 		if (parameters["deliveryFormat"].AsStringOrDefault() is { Length: > 0 } deliveryFormatString)
@@ -52,6 +67,14 @@ public class SmtpClientService : ExternalServiceBase
 		}
 
 		client.EnableSsl = parameters["enableSsl"].AsBooleanOrDefault() ?? false;
+
+		if (hasCredentials && !client.EnableSsl)
+		{
+			// Never the user name or the password.
+			await Logger.Write(Level.Warning,
+							   CredentialsWithoutTlsEventId,
+							   $@"SMTP credentials are sent without TLS: set enableSsl. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Server: [{client.Host:@server}], Port: [{client.Port:@port}]").ConfigureAwait(false);
+		}
 
 		if (parameters["timeout"].AsStringOrDefault() is { Length: > 0 } timeoutString)
 		{
@@ -69,7 +92,23 @@ public class SmtpClientService : ExternalServiceBase
 		message.Subject = parameters["subject"].AsStringOrDefault() ?? string.Empty;
 		message.SubjectEncoding = Encoding.UTF8;
 
-		await client.SendMailAsync(message).ConfigureAwait(false);
+		var stopwatch = Stopwatch.StartNew();
+
+		// SendMailAsync takes no token on every target: the cancel of the invoke stops the send, which ends with a cancelled task.
+		DestroyToken.ThrowIfCancellationRequested();
+
+		// Registered after the start of the send: SendAsyncCancel does nothing before it, and a cancel in between would be lost.
+		var send = client.SendMailAsync(message);
+
+		using (DestroyToken.Register(static state => ((System.Net.Mail.SmtpClient)state!).SendAsyncCancel(), client))
+		{
+			await send.ConfigureAwait(false);
+		}
+
+		// Not the addresses, the subject, the body or the credentials.
+		await LogSafely.Write(() => Logger.Write(Level.Info,
+						   SentEventId,
+						   $@"Mail is sent. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Server: [{client.Host:@server}], Port: [{client.Port:@port}], Tls: [{client.EnableSsl:@tls}], Html: [{message.IsBodyHtml:@html}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")).ConfigureAwait(false);
 
 		return default;
 	}

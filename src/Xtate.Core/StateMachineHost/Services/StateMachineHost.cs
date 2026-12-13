@@ -15,11 +15,31 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Diagnostics;
+using System.Runtime.ExceptionServices;
+using Xtate.Logging;
+using Xtate.Logging.Extensions;
+
 namespace Xtate.StateMachineHost.Services;
 
 public class StateMachineHost : IStateMachineHost
 {
+	private const int StartFailedEventId = 14701;
+
+	private const int HostStartedEventId = 14702;
+
+	private const int StartedEventId = 14703;
+
+	private const int StoppingEventId = 14704;
+
+	private const int StopFailedEventId = 14705;
+
+	private const int StoppedEventId = 14706;
+
 	private readonly Stack<IIoProcessorHost> _ioProcessorHosts = new();
+
+	/// <summary>Its records are written safely: a log that fails must not keep a host from starting, or from stopping what runs.</summary>
+	public required ILogger<StateMachineHost> LoggerBase { private get; [SetByIoC] init; }
 
 	public required IAsyncEnumerable<IIoProcessorHost> IoProcessorHosts { private get; [SetByIoC] init; }
 
@@ -35,21 +55,87 @@ public class StateMachineHost : IStateMachineHost
 
 	protected virtual async ValueTask Start()
 	{
-		await foreach (var ioProcessorHost in IoProcessorHosts.ConfigureAwait(false))
+		try
 		{
-			_ioProcessorHosts.Push(ioProcessorHost);
+			await foreach (var ioProcessorHost in IoProcessorHosts.ConfigureAwait(false))
+			{
+				_ioProcessorHosts.Push(ioProcessorHost);
 
-			await ioProcessorHost.Start().ConfigureAwait(false);
+				try
+				{
+					await ioProcessorHost.Start().ConfigureAwait(false);
+				}
+				catch (Exception ex)
+				{
+					await LogSafely.Write(() => LoggerBase.Write(Level.Error, StartFailedEventId, $@"I/O processor host failed to start. Host: [{ioProcessorHost.GetType().Name:@host}]", ex)).ConfigureAwait(false);
+
+					throw;
+				}
+
+				await LogSafely.Write(() => LoggerBase.Write(Level.Info, HostStartedEventId, $@"I/O processor host started. Host: [{ioProcessorHost.GetType().Name:@host}]")).ConfigureAwait(false);
+			}
 		}
+		catch
+		{
+			// The hosts that run are not left behind when the host does not start: nobody else knows them.
+			await StopIoProcessorHosts(failures: null).ConfigureAwait(false);
+
+			throw;
+		}
+
+		await LogSafely.Write(() => LoggerBase.Write(Level.Info, StartedEventId, $@"State machine host started. IoProcessorHosts: [{_ioProcessorHosts.Count:@count}]")).ConfigureAwait(false);
 	}
 
 	protected virtual async ValueTask Stop()
 	{
-		while (_ioProcessorHosts.Count > 0)
+		var stopwatch = Stopwatch.StartNew();
+
+		await LogSafely.Write(() => LoggerBase.Write(Level.Info, StoppingEventId, $@"State machine host is stopping. IoProcessorHosts: [{_ioProcessorHosts.Count:@count}]")).ConfigureAwait(false);
+
+		var failures = new List<Exception>();
+
+		await StopIoProcessorHosts(failures).ConfigureAwait(false);
+
+		// The state machines are destroyed whatever happened to the I/O processors: nothing else would end them.
+		try
 		{
-			await _ioProcessorHosts.Pop().Stop().ConfigureAwait(false);
+			await StateMachineScopeManager.DestroyAll().ConfigureAwait(false);
+		}
+		catch (Exception ex)
+		{
+			failures.Add(ex);
 		}
 
-		await StateMachineScopeManager.DestroyAll().ConfigureAwait(false);
+		await LogSafely.Write(() => LoggerBase.Write(Level.Info, StoppedEventId, $@"State machine host stopped. Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}], Failures: [{failures.Count:@failures}]")).ConfigureAwait(false);
+
+		switch (failures.Count)
+		{
+			case 1: ExceptionDispatchInfo.Capture(failures[0]).Throw(); break;
+
+			case > 1: throw new AggregateException(failures);
+		}
+	}
+
+	/// <summary>
+	///     Stops every I/O processor host that was started, the last started first, also when one fails. A failure is
+	///     recorded with the type of its host, and added to <paramref name="failures" /> when the caller wants it.
+	/// </summary>
+	private async ValueTask StopIoProcessorHosts(List<Exception>? failures)
+	{
+		while (_ioProcessorHosts.Count > 0)
+		{
+			var ioProcessorHost = _ioProcessorHosts.Pop();
+
+			try
+			{
+				await ioProcessorHost.Stop().ConfigureAwait(false);
+			}
+			catch (Exception ex)
+			{
+				await LogSafely.Write(() => LoggerBase.Write(Level.Error, StopFailedEventId, $@"I/O processor host failed to stop. Host: [{ioProcessorHost.GetType().Name:@host}]", ex)).ConfigureAwait(false);
+
+				failures?.Add(ex);
+			}
+		}
 	}
 }

@@ -21,6 +21,8 @@ using Xtate.DataModel.Services;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC.Tools;
+using Xtate.Logging;
+using Xtate.Logging.Extensions;
 using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Validator;
@@ -32,6 +34,8 @@ namespace Xtate.Actions.System;
 public class StartAction : AsyncAction
 {
 	public class Provider() : ActionProvider<StartAction>(ns: "http://xtate.net/scxml/system", name: "start");
+
+	private const int StartEventId = 18001;
 
 	private readonly ObjectValue? _hostDataValue;
 
@@ -114,6 +118,8 @@ public class StartAction : AsyncAction
 
 	public required DisposeToken DisposeToken { private get; [SetByIoC] init; }
 
+	public required Deferred<ILogger<StartAction>> Logger { private get; [SetByIoC] init; }
+
 	public required Deferred<ITaskMonitor> TaskMonitor { private get; [SetByIoC] init; }
 
 	public required IStateMachineLocation StateMachineLocation { private get; [SetByIoC] init; }
@@ -173,6 +179,15 @@ public class StartAction : AsyncAction
 		var location = await GetLocation().ConfigureAwait(false);
 		var securityContext = SecurityContext.CreateForStartedStateMachine(_requested);
 		var hostData = await GetHostData().ConfigureAwait(false);
+
+		// What the starter does not have itself is removed from the request without a word to the started machine, which fails later.
+		var removed = _requested.Permissions & ~securityContext.Permissions;
+
+		var logger = await Logger().ConfigureAwait(false);
+
+		await logger.Write(removed != SecurityPermissions.None ? Level.Warning : Level.Info,
+						   StartEventId,
+						   $@"State machine asks to start another one. StartedSessionId: [{sessionId:@startedSessionId}], Location: [{location.ToLogString():@location}], Requested: [{_requested.Permissions:@requested}], Granted: [{securityContext.Permissions:@granted}], Removed: [{removed:@removed}], HostDataReplaced: [{_hostDataValue is not null:@hostDataReplaced}]").ConfigureAwait(false);
 
 		var locationStateMachine = new LocationStateMachine(StateMachineLocation.Location, location) { SessionId = sessionId, HostData = hostData };
 

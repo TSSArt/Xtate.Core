@@ -17,12 +17,14 @@
 
 using Xtate.ExternalServices.HttpClient.Services;
 using Xtate.IoC;
+using Xtate.Logging.DependencyInjection;
 using Xtate.StateMachineHost;
+using Xtate.TaskMonitor.DependencyInjection;
 
 namespace Xtate.ExternalServices.HttpClient.DependencyInjection;
 
 [InstantiatedByIoC]
-public class HttpClientModule : Module
+public class HttpClientModule : Module<LoggingModule, TaskMonitorModule>
 {
 	protected override void AddServices()
 	{

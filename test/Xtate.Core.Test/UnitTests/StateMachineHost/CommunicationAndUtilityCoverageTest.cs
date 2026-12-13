@@ -211,7 +211,7 @@ public class CommunicationAndUtilityCoverageTest
 										 DisposeTokenBase = new DisposeToken(disposingToken.Token),
 										 TaskMonitorBase = new PassThroughTaskMonitor()
 									 };
-		await ((IEventDispatcher)defaultDispatchService).Dispatch(new IncomingEvent(), CancellationToken.None);
+		Assert.IsNotInstanceOfType<IEventDispatcher>(defaultDispatchService, message: "A service that does not say so takes no events.");
 		Assert.AreEqual(DataModelValueType.Null, (await ((IExternalService)defaultDispatchService).GetResult()).Type);
 	}
 
@@ -385,7 +385,7 @@ public class CommunicationAndUtilityCoverageTest
 	#endregion
 	}
 
-	private sealed class TestExternalService : ExternalServiceBase
+	private sealed class TestExternalService : ExternalServiceBase, IEventDispatcher
 	{
 		public int ExecuteCount { get; private set; }
 
@@ -398,7 +398,7 @@ public class CommunicationAndUtilityCoverageTest
 			return new ValueTask<DataModelValue>(new DataModelValue($"{Source}:{RawContent}:{Content.AsString()}:{Parameters.AsString()}"));
 		}
 
-		protected override ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token)
+		public ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token)
 		{
 			LastDispatchedEventName = incomingEvent.Name.ToString();
 

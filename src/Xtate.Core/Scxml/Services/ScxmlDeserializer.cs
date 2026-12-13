@@ -16,13 +16,22 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Xml;
+using Xtate.Logging;
+using Xtate.Logging.Extensions;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Validator;
+using Xtate.TaskMonitor;
 
 namespace Xtate.Scxml.Services;
 
 public class ScxmlDeserializer : IScxmlDeserializer
 {
+	private const int XIncludeNotAllowedEventId = 16501;
+
+	public required ILogger<ScxmlDeserializer> Logger { private get; [SetByIoC] init; }
+
+	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
+
 	public required Func<XmlReader, ValueTask<ScxmlDirector>> ScxmlDirectorFactory { private get; [SetByIoC] init; }
 
 	public required Func<XmlReader, ValueTask<XIncludeReader>> XIncludeReaderFactory { private get; [SetByIoC] init; }
@@ -35,7 +44,10 @@ public class ScxmlDeserializer : IScxmlDeserializer
 
 	public async ValueTask<IStateMachine> Deserialize(XmlReader xmlReader)
 	{
-		if (XIncludeOptions?.XIncludeAllowed == true)
+		var baseUri = xmlReader.BaseURI;
+		var allowed = XIncludeOptions?.XIncludeAllowed == true;
+
+		if (allowed)
 		{
 			xmlReader = await XIncludeReaderFactory(xmlReader).ConfigureAwait(false);
 		}
@@ -43,6 +55,17 @@ public class ScxmlDeserializer : IScxmlDeserializer
 		var scxmlDirector = await ScxmlDirectorFactory(xmlReader).ConfigureAwait(false);
 
 		var stateMachine = await scxmlDirector.ConstructStateMachine().ConfigureAwait(false);
+
+		// A reader puts every namespace it meets into its name table, and without XIncludeReader nobody else asks for this one.
+		if (!allowed && xmlReader.NameTable.Get(XIncludeReader.XInclude1Ns) is not null)
+		{
+			var location = Uri.TryCreate(baseUri, UriKind.Absolute, out var uri) ? uri.ToLogString() : null;
+
+			// Not awaited: the state machine itself is made here, and the enrichers of the interpreter wait for that state machine.
+			Logger.Write(Level.Debug,
+						 XIncludeNotAllowedEventId,
+						 $@"The document declares the XInclude namespace, but XInclude is not allowed: its include elements are not processed. Location: [{location:@location}]").Forget(TaskMonitor);
+		}
 
 		StateMachineValidator.Validate(stateMachine);
 

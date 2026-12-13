@@ -32,6 +32,8 @@ namespace Xtate.Core.Test.UnitTests.StateMachineHost;
 [TestClass]
 public class ExternalServiceScopeManagerCoverageTest
 {
+	private const int EndedEventId = 14503;
+
 	[TestMethod]
 	public async Task DuplicateInvokeIdIsRejectedWithoutCancellingTheOriginalService()
 	{
@@ -51,6 +53,25 @@ public class ExternalServiceScopeManagerCoverageTest
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 		await monitor.ForgottenTasks.Single().WaitAsync(timeout.Token);
 		collection.Verify(value => value.Unregister(id), Times.Once);
+	}
+
+	[TestMethod]
+	public async Task EndOfTheInvokeIsRecordedOnceWithItsIdAndItsType()
+	{
+		var controller = new Mock<IExternalServiceController>();
+		controller.Setup(static value => value.WaitForCompletion()).Returns(default(ValueTask));
+		var log = new RecordingLog();
+		var monitor = new CapturingTaskMonitor();
+		await using var manager = await CreateManager(controller.Object, Mock.Of<IExternalServiceCollection>(), monitor, logger: log.CreateLogger<ExternalServiceScopeManager>());
+
+		await manager.Start(CreateExternalServiceClass(CreateInvokeData(InvokeId.FromString("ended-invoke"))), CancellationToken.None);
+		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+		await monitor.ForgottenTasks.Single().WaitAsync(timeout.Token);
+
+		var entry = log.Single(EndedEventId);
+
+		Assert.AreEqual(Xtate.Logging.Level.Debug, entry.Level);
+		Assert.StartsWith("Invoke ended. InvokeId: [ended-invoke], ServiceType: [", entry.Message!);
 	}
 
 	[TestMethod]
@@ -128,7 +149,7 @@ public class ExternalServiceScopeManagerCoverageTest
 		var services = new ServiceCollection();
 		var provider = services.BuildProvider();
 		var manager = new ExternalServiceScopeManager
-					  {
+					  { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<ExternalServiceScopeManager>>(),
 						  ServiceScopeFactory = await provider.GetRequiredService<IServiceScopeFactory>(),
 						  ExternalServiceCollection = collection.Object,
 						  TaskMonitor = new CapturingTaskMonitor()
@@ -166,7 +187,8 @@ public class ExternalServiceScopeManagerCoverageTest
 	private static async ValueTask<TestExternalServiceScopeManager> CreateManager(IExternalServiceController controller,
 																				  IExternalServiceCollection collection,
 																				  ITaskMonitor taskMonitor,
-																				  IExternalService? service = null)
+																				  IExternalService? service = null,
+																				  Xtate.Logging.ILogger<ExternalServiceScopeManager>? logger = null)
 	{
 		var services = new ServiceCollection();
 		services.AddConstant(controller);
@@ -174,7 +196,7 @@ public class ExternalServiceScopeManagerCoverageTest
 		var provider = services.BuildProvider();
 
 		return new TestExternalServiceScopeManager
-			   {
+			   { LoggerBase = logger ?? Moq.Mock.Of<Xtate.Logging.ILogger<ExternalServiceScopeManager>>(),
 				   ServiceScopeFactory = await provider.GetRequiredService<IServiceScopeFactory>(),
 				   ExternalServiceCollection = collection,
 				   TaskMonitor = taskMonitor

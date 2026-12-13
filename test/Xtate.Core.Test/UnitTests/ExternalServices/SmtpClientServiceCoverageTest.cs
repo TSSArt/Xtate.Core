@@ -27,6 +27,7 @@ using System.Threading;
 using Xtate.DataTypes;
 using Xtate.ExternalServices.SmtpClient.Services;
 using Xtate.IoC.Tools;
+using Xtate.Logging;
 using Xtate.Security;
 using Xtate.StateMachineHost;
 using Xtate.TaskMonitor;
@@ -38,6 +39,10 @@ namespace Xtate.Core.Test.UnitTests.ExternalServices;
 [TestClass]
 public class SmtpClientServiceCoverageTest
 {
+	private const int CredentialsWithoutTlsEventId = 17101;
+
+	private const int SentEventId = 17102;
+
 	[TestMethod]
 	public async Task SendsHtmlMessageWithCredentialsInternationalFormatAndConfiguredOptions()
 	{
@@ -138,12 +143,47 @@ public class SmtpClientServiceCoverageTest
 		await Assert.ThrowsExactlyAsync<StateMachineSecurityException>([ExcludeFromCodeCoverage] async () => await ((IExternalService)service).GetResult());
 	}
 
-	private static SmtpClientService CreateService(DataModelValue parameters, SecurityContext? securityContext = null)
+	[TestMethod]
+	public async Task MailIsRecordedWithTheServerAndWithoutAddressesSubjectBodyOrCredentials()
+	{
+		await using var server = new SmtpLoopbackServer();
+		var log = new RecordingLog();
+		var parameters = new DataModelList(caseInsensitive: true)
+						 {
+							 ["server"] = "127.0.0.1",
+							 ["port"] = server.Port,
+							 ["userName"] = "secret-user",
+							 ["password"] = "secret-password",
+							 ["from"] = "secret-sender@example.test",
+							 ["to"] = "secret-recipient@example.test",
+							 ["body"] = "secret body",
+							 ["subject"] = "secret subject"
+						 };
+
+		await ((IExternalService)CreateService(parameters, log: log)).GetResult();
+
+		// Credentials go out without TLS: the machine is told to set enableSsl.
+		var warning = log.Single(CredentialsWithoutTlsEventId);
+		var sent = log.Single(SentEventId);
+
+		Assert.AreEqual(Level.Warning, warning.Level);
+		Assert.Contains("Server: [127.0.0.1]", warning.Message!);
+		Assert.AreEqual(Level.Info, sent.Level);
+		Assert.Contains($"Port: [{server.Port}]", sent.Message!);
+		Assert.Contains("Tls: [False]", sent.Message!);
+
+		foreach (var entry in log.Entries)
+		{
+			Assert.DoesNotContain("secret", entry.Message!, StringComparison.OrdinalIgnoreCase, $"Record {entry.EventId} holds data that must not be logged.");
+		}
+	}
+
+	private static SmtpClientService CreateService(DataModelValue parameters, SecurityContext? securityContext = null, RecordingLog? log = null)
 	{
 		var monitor = new PassThroughTaskMonitor();
 
 		return new SmtpClientService
-			   {
+			   { ExternalServiceInvokeId = Moq.Mock.Of<Xtate.StateMachineHost.IExternalServiceInvokeId>(), Logger = log?.CreateLogger<SmtpClientService>() ?? Moq.Mock.Of<Xtate.Logging.ILogger<SmtpClientService>>(),
 				   SecurityContext = securityContext ?? SecurityContext.Standard,
 				   ExternalServiceSourceBase = new ExternalServiceSource(),
 				   ExternalServiceParametersBase = new ExternalServiceParameters(parameters),

@@ -150,6 +150,10 @@ public class DestroyWithReasonTest
 		Assert.IsInstanceOfType<StateMachineUnhandledErrorException>(destroyed.InnerException);
 		var child = await Assert.ThrowsExactlyAsync<StateMachineDestroyedException>(async () => await invoked.Results.Single().GetResult());
 		Assert.AreSame(destroyed.InnerException, child.InnerException);
+
+		// The parent failed by itself; the child was told to end, which is no failure of it.
+		Assert.IsFalse(destroyed.IsRequested);
+		Assert.IsTrue(child.IsRequested);
 	}
 
 	private static Container CreateContainer(InvokedResults invoked, Labels labels) =>

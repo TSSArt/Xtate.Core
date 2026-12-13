@@ -16,13 +16,14 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.IoC;
+using Xtate.IoC.DependencyInjection;
 using Xtate.IoC.Options.DependencyInjection;
 using Xtate.Logging.Services;
 
 namespace Xtate.Logging.DependencyInjection;
 
 [InstantiatedByIoC]
-public class LoggingModule : Module<OptionsModule>
+public class LoggingModule : Module<OptionsModule, IoCModule>
 {
 	protected override void AddServices()
 	{

@@ -92,7 +92,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var taskMonitor = new CapturingTaskMonitor();
 		var invokeId = InvokeId.FromString(invokeId: "child", uniqueInvokeId: "unique-child");
 		var service = new PersistedStateMachineExternalService
-					  {
+					  { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<StateMachineExternalService>>(),
 						  StateMachineScopeManager = () => new ValueTask<IStateMachineScopeManager>(scopeManager.Object),
 						  Logger = Mock.Of<ILogger<PersistedStateMachineExternalService>>(),
 						  StateMachineLocation = Mock.Of<IStateMachineLocation>(),
@@ -140,7 +140,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var taskMonitor = new CapturingTaskMonitor();
 		var invokeId = InvokeId.FromString(invokeId: "failing-child", uniqueInvokeId: "unique-failing-child");
 		var service = new PersistedStateMachineExternalService
-					  {
+					  { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<StateMachineExternalService>>(),
 						  StateMachineScopeManager = () => new ValueTask<IStateMachineScopeManager>(scopeManager.Object),
 						  Logger = Mock.Of<ILogger<PersistedStateMachineExternalService>>(),
 						  StateMachineLocation = Mock.Of<IStateMachineLocation>(),
@@ -724,7 +724,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var provider = services.BuildProvider();
 
 		var scopeManager = new PersistedExternalServiceScopeManager
-						   {
+						   { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<ExternalServiceScopeManager>>(),
 							   Storage = storage,
 							   Logger = logger ?? Mock.Of<ILogger<PersistedExternalServiceScopeManager>>(),
 							   ResumeExternalServiceClassFactory = invokeData =>

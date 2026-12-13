@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using Xtate.Logging.Extensions;
 using Xtate.IoProcessors.NamedPipe.Internal;
 using Xtate.Logging;
 
@@ -24,9 +25,26 @@ public abstract class ResilientIoProcessorHostBase : IoProcessorHostBase
 {
 	private const int BackgroundProcessFailedEventId = 13001;
 
+	private const int StoppedEventId = 13002;
+
 	public required ILogger<ResilientIoProcessorHostBase> LoggerBase { private get; [SetByIoC] init; }
 
+	/// <summary>Where the host listens (an address or a name), for the records about the host; <see langword="null" /> when it has none.</summary>
+	protected virtual string? Address => null;
+
 	protected abstract Task ProtectedBackgroundProcess();
+
+	protected override async ValueTask Stop()
+	{
+		var running = !Token.IsCancellationRequested;
+
+		await base.Stop().ConfigureAwait(false);
+
+		if (running)
+		{
+			await LoggerBase.Write(Level.Info, StoppedEventId, $@"I/O processor host stopped. Host: [{GetType().Name:@host}], Address: [{Address:@address}]").ConfigureAwait(false);
+		}
+	}
 
 	protected sealed override async Task BackgroundProcess()
 	{
@@ -36,8 +54,12 @@ public abstract class ResilientIoProcessorHostBase : IoProcessorHostBase
 							   MaxDelay = TimeSpan.FromSeconds(60)
 						   };
 
+		var attempt = 0;
+
 		while (!Token.IsCancellationRequested)
 		{
+			attempt++;
+
 			try
 			{
 				await ProtectedBackgroundProcess().ConfigureAwait(false);
@@ -50,7 +72,10 @@ public abstract class ResilientIoProcessorHostBase : IoProcessorHostBase
 			}
 			catch (Exception ex)
 			{
-				await LoggerBase.Write(Level.Error, BackgroundProcessFailedEventId, Resources.Message_AnErrorOccurredInTheBackgroundProcess, ex).ConfigureAwait(false);
+				await LogSafely.Write(() => LoggerBase.Write(Level.Error,
+									   BackgroundProcessFailedEventId,
+									   $@"An error occurred in the background process, it is tried again. Host: [{GetType().Name:@host}], Address: [{Address:@address}], Attempt: [{attempt:@attempt}], DelayMs: [{delayedTries.NextDelay.TotalMilliseconds:@delayMs|F0}]",
+									   ex)).ConfigureAwait(false);
 			}
 
 			try

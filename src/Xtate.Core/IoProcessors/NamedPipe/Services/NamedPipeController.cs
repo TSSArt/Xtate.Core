@@ -16,10 +16,13 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Buffers;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO.Pipes;
+using Xtate.Logging.Extensions;
 using Xtate.DataModel;
 using Xtate.IoC.Options;
+using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.Persistence.Services;
 using Xtate.StateMachine;
@@ -29,6 +32,12 @@ namespace Xtate.IoProcessors.NamedPipe.Services;
 [InstantiatedByIoC]
 public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 {
+	private const int EventSentEventId = 13301;
+
+	private const int ReceiveFailedEventId = 13302;
+
+	private const int ErrorAnswerNotSentEventId = 13303;
+
 	private const string PipePrefix = "Xtate_";
 
 	private const string SessionIdPrefix = "#_session_";
@@ -40,6 +49,8 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 	private static readonly IdnMapping IdnMapping = new();
 
 	private readonly NamedPipeIoProcessorOptions _options = options.Value;
+
+	public required ILogger<NamedPipeController> Logger { private get; [SetByIoC] init; }
 
 	public bool IsNamedPipeIoProcessorEnabled => _options.Name is not null;
 
@@ -115,7 +126,9 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 									 IIncomingEvent incomingEvent,
 									 CancellationToken token)
 	{
-		var pipeStream = new NamedPipeClientStream(host ?? @".", GetPipeName(name ?? _options.Name!), PipeDirection.InOut, DefaultPipeOptions);
+		var stopwatch = Stopwatch.StartNew();
+		var pipeName = GetPipeName(name ?? _options.Name!);
+		var pipeStream = new NamedPipeClientStream(host ?? @".", pipeName, PipeDirection.InOut, DefaultPipeOptions);
 
 		await using (pipeStream.ConfigureAwait(false))
 		{
@@ -147,6 +160,11 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 				default:
 					throw Infra.Unmatched(responseMessage.ErrorType);
 			}
+
+			// A failure goes to the sender, which logs it; this record adds where the event went.
+			await LogSafely.Write(() => Logger.Write(Level.Debug,
+							   EventSentEventId,
+							   $@"Event is delivered over a pipe. Host: [{host ?? @".":@host}], PipeName: [{pipeName:@pipeName}], TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent.Name:@eventName}], SendId: [{incomingEvent.SendId:@sendId}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")).ConfigureAwait(false);
 		}
 	}
 
@@ -168,11 +186,23 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 
 				await SendMessage(new NamedPipeResponseMessage(eventMessage.Timestamp), pipeStream, token).ConfigureAwait(false);
 			}
-			catch (Exception ex)
+			catch (Exception ex) when (!token.IsCancellationRequested)
 			{
-				await SendMessage(new NamedPipeResponseMessage(eventMessage?.Timestamp, ex), pipeStream, token).ConfigureAwait(false);
+				// One bad message does not end the loop of the host: the client gets the error, this is the record of it, and the next client is served.
+				await LogSafely.Write(() => Logger.Write(Level.Error,
+								   ReceiveFailedEventId,
+								   $@"Event received over a pipe failed. PipeName: [{GetPipeName(_options.Name!):@pipeName}], TargetServiceId: [{eventMessage?.TargetServiceId:@targetServiceId}], EventName: [{eventMessage?.Name:@eventName}]",
+								   ex)).ConfigureAwait(false);
 
-				throw;
+				try
+				{
+					await SendMessage(new NamedPipeResponseMessage(eventMessage?.Timestamp, ex), pipeStream, token).ConfigureAwait(false);
+				}
+				catch (Exception sendException) when (!token.IsCancellationRequested)
+				{
+					// The client is gone: the reason of the failure is the record above, not this one.
+					await LogSafely.Write(() => Logger.Write(Level.Debug, ErrorAnswerNotSentEventId, $@"The error answer is not sent over the pipe. PipeName: [{GetPipeName(_options.Name!):@pipeName}]", sendException)).ConfigureAwait(false);
+				}
 			}
 		}
 	}

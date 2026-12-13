@@ -193,7 +193,7 @@ public class StateMachineExternalServiceCoverageTest
 		invokeId ??= InvokeId.FromString(invokeId: "child", uniqueInvokeId: "unique-child");
 
 		return new StateMachineExternalService
-			   {
+			   { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<StateMachineExternalService>>(),
 				   StateMachineScopeManager = () => new ValueTask<IStateMachineScopeManager>(scopeManager),
 				   StateMachineLocation = Mock.Of<IStateMachineLocation>(l => l.Location == new Uri("https://example.test/parent.scxml")),
 				   StateMachineCollection = collection,

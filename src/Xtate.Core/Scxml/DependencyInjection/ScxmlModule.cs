@@ -22,11 +22,12 @@ using Xtate.ResourceLoaders.DependencyInjection;
 using Xtate.Scxml.Services;
 using Xtate.StateMachine.Builder.DependencyInjection;
 using Xtate.StateMachine.Validator.DependencyInjection;
+using Xtate.TaskMonitor.DependencyInjection;
 
 namespace Xtate.Scxml.DependencyInjection;
 
 [InstantiatedByIoC]
-public class ScxmlModule : Module<StateMachineBuilderModule, ResourceLoadersModule, ValidatorModule, NameTableModule>
+public class ScxmlModule : Module<StateMachineBuilderModule, ResourceLoadersModule, ValidatorModule, NameTableModule, TaskMonitorModule>
 {
 	protected override void AddServices()
 	{

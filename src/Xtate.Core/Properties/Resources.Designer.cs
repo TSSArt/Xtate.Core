@@ -2993,38 +2993,11 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to An error occurred in the background process..
-        /// </summary>
-        internal static string Message_AnErrorOccurredInTheBackgroundProcess {
-            get {
-                return ResourceManager.GetString("Message_AnErrorOccurredInTheBackgroundProcess", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to An error occurred while triggering the destroy signal..
         /// </summary>
         internal static string Message_AnErrorOccurredWhileTriggeringTheDestroySignal {
             get {
                 return ResourceManager.GetString("Message_AnErrorOccurredWhileTriggeringTheDestroySignal", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Error on sending error to Parent..
-        /// </summary>
-        internal static string Message_ErrorOnSendingErrorToParent {
-            get {
-                return ResourceManager.GetString("Message_ErrorOnSendingErrorToParent", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Service Execution error..
-        /// </summary>
-        internal static string Message_ServiceExecutionError {
-            get {
-                return ResourceManager.GetString("Message_ServiceExecutionError", resourceCulture);
             }
         }
         

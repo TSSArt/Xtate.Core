@@ -113,7 +113,7 @@ public class SecurityContextCoverageTest
 	[TestMethod]
 	public async Task GuardedIoBoundTaskRunsWorkWhenTheContextAllowsIt()
 	{
-		var ioBoundTask = new GuardedIoBoundTask { SecurityContext = SecurityContext.Restricted };
+		var ioBoundTask = new GuardedIoBoundTask { SchedulerLogger = Moq.Mock.Of<Xtate.Logging.ILogger<Xtate.IoBoundTask.Services.IoBoundTaskScheduler>>(), SecurityContext = SecurityContext.Restricted };
 
 		Assert.AreSame(ioBoundTask.Factory, ioBoundTask.Factory);
 		Assert.AreEqual(expected: 2, ioBoundTask.Factory.Scheduler!.MaximumConcurrencyLevel);
@@ -125,7 +125,7 @@ public class SecurityContextCoverageTest
 	{
 		const TaskCreationOptions expected = TaskCreationOptions.DenyChildAttach | TaskCreationOptions.HideScheduler | TaskCreationOptions.RunContinuationsAsynchronously;
 
-		TaskFactory[] factories = [new GuardedIoBoundTask { SecurityContext = SecurityContext.Standard }.Factory, new DefaultIoBoundTask().Factory];
+		TaskFactory[] factories = [new GuardedIoBoundTask { SchedulerLogger = Moq.Mock.Of<Xtate.Logging.ILogger<Xtate.IoBoundTask.Services.IoBoundTaskScheduler>>(), SecurityContext = SecurityContext.Standard }.Factory, new DefaultIoBoundTask() { SchedulerLogger = Moq.Mock.Of<Xtate.Logging.ILogger<Xtate.IoBoundTask.Services.IoBoundTaskScheduler>>() }.Factory];
 
 		foreach (var factory in factories)
 		{
@@ -138,7 +138,7 @@ public class SecurityContextCoverageTest
 	[TestMethod]
 	public void GuardedIoBoundTaskRefusesWithoutThePermission()
 	{
-		var ioBoundTask = new GuardedIoBoundTask { SecurityContext = SecurityContext.NoAccess };
+		var ioBoundTask = new GuardedIoBoundTask { SchedulerLogger = Moq.Mock.Of<Xtate.Logging.ILogger<Xtate.IoBoundTask.Services.IoBoundTaskScheduler>>(), SecurityContext = SecurityContext.NoAccess };
 
 		Assert.ThrowsExactly<StateMachineSecurityException>([ExcludeFromCodeCoverage]() => _ = ioBoundTask.Factory);
 	}
@@ -146,7 +146,7 @@ public class SecurityContextCoverageTest
 	[TestMethod]
 	public async Task ModuleGivesTheHostFullAccessAndEachScopeItsOwnContextAndThreads()
 	{
-		await using var container = Container.Create<SecurityModule>();
+		await using var container = Container.Create<SecurityModule>(static services => services.AddConstant<Xtate.Logging.Provider.ILogProvider>(new RecordingLog()));
 
 		Assert.AreSame(SecurityContext.FullAccess, await container.GetRequiredService<SecurityContext>());
 

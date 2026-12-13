@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using Xtate.IoC.Options;
+using Xtate.Logging;
 using Xtate.StateMachineHost;
 
 namespace Xtate.IoProcessors.NamedPipe.Services;
@@ -22,6 +24,16 @@ namespace Xtate.IoProcessors.NamedPipe.Services;
 [InstantiatedByIoC]
 public class NamedPipeIoProcessorHost : ResilientIoProcessorHostBase
 {
+	private const int DisabledEventId = 13401;
+
+	private const int ListeningEventId = 13402;
+
+	public required ILogger<NamedPipeIoProcessorHost> Logger { private get; [SetByIoC] init; }
+
+	protected override string? Address => Options.Value.Name;
+
+	public required IOptions<NamedPipeIoProcessorOptions> Options { private get; [SetByIoC] init; }
+
 	public required NamedPipeController NamedPipeController { private get; [SetByIoC] init; }
 
 	public required IExternalEventDispatcher<NamedPipeIoProcessorHost> ExternalEventDispatcher { private get; [SetByIoC] init; }
@@ -30,8 +42,16 @@ public class NamedPipeIoProcessorHost : ResilientIoProcessorHostBase
 	{
 		if (!NamedPipeController.IsNamedPipeIoProcessorEnabled)
 		{
+			await Logger.Write(Level.Info, DisabledEventId, @"Named pipe host is off: Name is not set, no event is received over a pipe.").ConfigureAwait(false);
+
 			return;
 		}
+
+		var options = Options.Value;
+
+		await Logger.Write(Level.Info,
+						   ListeningEventId,
+						   $@"Named pipe host listens. Name: [{options.Name:@name}], MaxMessageSize: [{options.MaxMessageSize:@maxMessageSize}] (0 is no limit), Timeout: [{options.Timeout:@timeout}]").ConfigureAwait(false);
 
 		while (!Token.IsCancellationRequested)
 		{

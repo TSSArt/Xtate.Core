@@ -16,14 +16,23 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Diagnostics;
+using Xtate.Logging;
 
 namespace Xtate.IoBoundTask.Services;
 
 public class IoBoundTaskScheduler : TaskScheduler
 {
+	private const int SchedulerFailedEventId = 10101;
+
+	private const int WorkerStartFailedEventId = 10102;
+
+	private const int WorkerStartFailureReportSeconds = 10;
+
 	private const int NoWaitTimeout = 0;
 
 	private const int IndefiniteTimeout = -1;
+
+	private static readonly TimeSpan WriteTimeout = TimeSpan.FromSeconds(5);
 
 	private static readonly ConcurrentQueue<IoBoundTaskScheduler> SchedulerQueue = new();
 
@@ -32,17 +41,27 @@ public class IoBoundTaskScheduler : TaskScheduler
 	[ThreadStatic]
 	private static IoBoundTaskScheduler? _executingScheduler;
 
+	private static long _lastWorkerStartFailureReport;
+
 	private readonly ConcurrentQueue<Task> _taskQueue = new();
+
+	private readonly ILogger<IoBoundTaskScheduler>? _logger;
 
 	private int _availableWorkerSlots;
 
 	static IoBoundTaskScheduler() => ThreadPool.RegisterWaitForSingleObject(WaitingSemaphore, StartNewWorker, state: null, IndefiniteTimeout, executeOnlyOnce: false);
 
-	public IoBoundTaskScheduler(int maximumConcurrencyLevel = 256)
+	/// <param name="maximumConcurrencyLevel">How many workers run the queued tasks of this scheduler at once.</param>
+	/// <param name="logger">
+	///     Where the failures of the scheduler go. The scheduler is not made by the container, and its workers are threads of
+	///     nobody, so the one who makes it gives the logger. Without one only <see cref="Trace" /> gets the failures.
+	/// </param>
+	public IoBoundTaskScheduler(int maximumConcurrencyLevel = 256, ILogger<IoBoundTaskScheduler>? logger = null)
 	{
 		Infra.RequiresPositive(maximumConcurrencyLevel);
 
 		MaximumConcurrencyLevel = _availableWorkerSlots = maximumConcurrencyLevel;
+		_logger = logger;
 	}
 
 	public static TimeSpan KeepAliveThreadTimeout
@@ -67,10 +86,29 @@ public class IoBoundTaskScheduler : TaskScheduler
 		{
 			new Thread(WorkerThread) { IsBackground = true }.Start();
 		}
-		catch
+		catch (Exception ex)
 		{
+			// The attempt is repeated at once, so a worker that cannot start would write one record after another: at most one in a while.
+			if (SchedulerQueue.TryPeek(out var scheduler) && scheduler._logger is { } logger && ShouldReportWorkerStartFailure())
+			{
+				Wait(() => logger.Write(Level.Error, WorkerStartFailedEventId, $@"IoBoundTaskScheduler cannot start a worker thread, blocking work waits. Waiting: [{scheduler._taskQueue.Count:@queueLength}]", ex));
+			}
+
 			WaitingSemaphore.Release();
 		}
+	}
+
+	private static bool ShouldReportWorkerStartFailure()
+	{
+		var now = Stopwatch.GetTimestamp();
+		var last = Interlocked.Read(ref _lastWorkerStartFailureReport);
+
+		if (last != 0 && now - last < Stopwatch.Frequency * WorkerStartFailureReportSeconds)
+		{
+			return false;
+		}
+
+		return Interlocked.CompareExchange(ref _lastWorkerStartFailureReport, now, last) == last;
 	}
 
 	private static void WorkerThread()
@@ -93,7 +131,37 @@ public class IoBoundTaskScheduler : TaskScheduler
 		}
 	}
 
-	private static void PublishSchedulerException(Exception ex) => Trace.TraceError(Resources.Exception_IoBoundTaskSchedulerInfrastructureFailure, ex);
+	private void PublishSchedulerException(Exception ex)
+	{
+		Trace.TraceError(Resources.Exception_IoBoundTaskSchedulerInfrastructureFailure, ex);
+
+		// The failure is rethrown on a thread of nobody, which ends the process: this is the last place to write it.
+		if (_logger is { } logger)
+		{
+			Wait(() => logger.Write(Level.Error, SchedulerFailedEventId, $@"IoBoundTaskScheduler infrastructure failure. MaximumConcurrencyLevel: [{MaximumConcurrencyLevel:@maximumConcurrencyLevel}]", ex));
+		}
+	}
+
+	/// <summary>
+	///     Waits for a record written from a thread that has nobody to await it: the process may end right after. A failing
+	///     log writer must neither hide the failure of the scheduler nor stop a worker.
+	/// </summary>
+	private static void Wait(Func<ValueTask> write)
+	{
+		try
+		{
+			var task = write();
+
+			if (!task.IsCompleted)
+			{
+				task.AsTask().Wait(WriteTimeout);
+			}
+		}
+		catch
+		{
+			// Nothing else can be done from here.
+		}
+	}
 
 	private void WorkerRunQueuedTasks()
 	{

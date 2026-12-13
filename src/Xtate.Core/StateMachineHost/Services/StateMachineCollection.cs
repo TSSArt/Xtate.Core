@@ -17,13 +17,18 @@
 
 using Xtate.DataModel;
 using Xtate.Interpreter;
+using Xtate.Logging;
 using Xtate.StateMachine;
 
 namespace Xtate.StateMachineHost.Services;
 
 public class StateMachineCollection : IStateMachineCollection
 {
+	private const int DestroyOfAbsentEventId = 14601;
+
 	private readonly ExtDictionary<SessionId, IStateMachineController> _controllers = [];
+
+	public required ILogger<StateMachineCollection> LoggerBase { private get; [SetByIoC] init; }
 
 	public required IDeadLetterQueue<IStateMachineCollection> DeadLetterQueue { private get; [SetByIoC] init; }
 
@@ -44,6 +49,10 @@ public class StateMachineCollection : IStateMachineCollection
 		if (found)
 		{
 			await controller.Destroy(reason).ConfigureAwait(false);
+		}
+		else
+		{
+			await LoggerBase.Write(Level.Debug, DestroyOfAbsentEventId, $@"No state machine runs to destroy. SessionId: [{sessionId:@sessionId}]").ConfigureAwait(false);
 		}
 	}
 

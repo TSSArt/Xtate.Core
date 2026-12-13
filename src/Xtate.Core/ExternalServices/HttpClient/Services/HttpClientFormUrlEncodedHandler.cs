@@ -21,7 +21,10 @@ using System.Net.Mime;
 using System.Text;
 using Xtate.DataTypes;
 using Xtate.IoProcessors.Http.Internal;
+using Xtate.Logging;
+using Xtate.Logging.Extensions;
 using Xtate.ResourceLoaders.Extensions;
+using Xtate.TaskMonitor;
 
 namespace Xtate.ExternalServices.HttpClient.Services;
 
@@ -30,7 +33,13 @@ public class HttpClientFormUrlEncodedHandler : HttpClientMimeTypeHandler
 {
 	private const string MediaTypeApplicationFormUrlEncoded = "application/x-www-form-urlencoded";
 
+	private const int FieldsSkippedEventId = 17006;
+
 	private static readonly MediaTypeWithQualityHeaderValue AcceptMediaType = new(MediaTypeApplicationFormUrlEncoded, quality: 0.5);
+
+	public required ILogger<HttpClientFormUrlEncodedHandler> Logger { private get; [SetByIoC] init; }
+
+	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
 
 	public override void PrepareRequest(HttpRequestMessage request,
 										ContentType? contentType,
@@ -63,9 +72,28 @@ public class HttpClientFormUrlEncodedHandler : HttpClientMimeTypeHandler
 			? from pair in list.KeyValues select (Name: pair.Key, Value: pair.Value.AsStringOrDefault())
 			: from item in list let pair = item.AsListOrEmpty() select (Name: pair["name"].AsStringOrDefault(), Value: pair["value"].AsStringOrDefault());
 
-		var forms = from pair in pairs
-					where !string.IsNullOrEmpty(pair.Name) && pair.Value is not null
-					select new KeyValuePair<string?, string?>(pair.Name, pair.Value);
+		var forms = new List<KeyValuePair<string?, string?>>();
+		var skippedNames = new List<string?>();
+
+		foreach (var pair in pairs)
+		{
+			if (!string.IsNullOrEmpty(pair.Name) && pair.Value is not null)
+			{
+				forms.Add(new KeyValuePair<string?, string?>(pair.Name, pair.Value));
+			}
+			else
+			{
+				skippedNames.Add(pair.Name);
+			}
+		}
+
+		if (skippedNames.Count > 0)
+		{
+			// Names only, never the values.
+			Logger.Write(Level.Debug,
+						 FieldsSkippedEventId,
+						 $@"Form fields without a name or a string value are left out. Count: [{skippedNames.Count:@count}], Names: [{string.Join(separator: @", ", skippedNames):@names}]").Forget(TaskMonitor);
+		}
 
 		return new FormUrlEncodedContent(forms);
 	}

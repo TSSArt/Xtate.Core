@@ -49,7 +49,6 @@ public class MonitoredMachineEndTest
 								   """;
 
 	[TestMethod]
-	[Ignore("StateMachineRuntimeController.ExecuteAsync: rethrows the StateMachineDestroyedException of a requested destroy to the TaskMonitor, which writes an Error record 'task failed' for an ordinary destroy.")]
 	public async Task RequestedDestroyIsNotLoggedAsAnError()
 	{
 		var fixture = new Fixture();
@@ -67,7 +66,6 @@ public class MonitoredMachineEndTest
 	}
 
 	[TestMethod]
-	[Ignore("StateMachineRuntimeController.ExecuteAsync: rethrows the StateMachineSuspendedException of an ordinary suspend of a persisted machine to the TaskMonitor, which writes an Error record 'task failed'.")]
 	public async Task OrdinarySuspendIsNotLoggedAsAnError()
 	{
 		var fixture = new Fixture();

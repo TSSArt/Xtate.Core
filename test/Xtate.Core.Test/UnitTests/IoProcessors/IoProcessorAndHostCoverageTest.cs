@@ -66,11 +66,13 @@ public class IoProcessorAndHostCoverageTest
 	[TestMethod]
 	public async Task NamedPipeHostDispatchesReceivedEventAndStopsItsPendingReceive()
 	{
-		var controller = CreateNamedPipeController("host-" + Guid.NewGuid().ToString("N"));
+		var name = "host-" + Guid.NewGuid().ToString("N");
+		var controller = CreateNamedPipeController(name);
 		var dispatcher = new Mock<IExternalEventDispatcher<NamedPipeIoProcessorHost>>();
 		var monitor = new CapturingTaskMonitor();
 		var host = new NamedPipeIoProcessorHost
-				   {
+				   { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<NamedPipeIoProcessorHost>>(),
+					   Options = Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(value => value.Value == new NamedPipeIoProcessorOptions { Name = name }),
 					   NamedPipeController = controller, ExternalEventDispatcher = dispatcher.Object,
 					   DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor,
 					   LoggerBase = Mock.Of<ILogger<ResilientIoProcessorHostBase>>()
@@ -99,18 +101,17 @@ public class IoProcessorAndHostCoverageTest
 	public async Task ResilientHostStopsDuringRetryDelayWithoutStartingAnotherAttempt()
 	{
 		var monitor = new CapturingTaskMonitor();
-		var logger = new Mock<ILogger<ResilientIoProcessorHostBase>>();
+		var log = new RecordingLog();
 		var host = new TestResilientHost(int.MaxValue)
 				   {
-					   DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor, LoggerBase = logger.Object
+					   DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor, LoggerBase = log.CreateLogger<ResilientIoProcessorHostBase>()
 				   };
-		logger.Setup(value => value.Write(Level.Error, 13001, It.IsAny<string>(), It.IsAny<Exception>()))
-			  .Returns(() => ((IIoProcessorHost)host).Stop());
+		log.OnWrite = entry => entry.EventId == 13001 ? ((IIoProcessorHost)host).Stop() : default;
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 		await ((IIoProcessorHost)host).Start();
 		await monitor.LastTask!.WaitAsync(timeout.Token);
 		Assert.AreEqual(expected: 1, host.AttemptCount);
-		logger.Verify(value => value.Write(Level.Error, 13001, It.IsAny<string>(), It.IsAny<Exception>()), Times.Once);
+		Assert.AreEqual(expected: 1, log.Entries.Count(static entry => entry.EventId == 13001));
 	}
 
 	[TestMethod]
@@ -123,8 +124,8 @@ public class IoProcessorAndHostCoverageTest
 		var monitor = new CapturingTaskMonitor();
 		using var client = new HttpClient(new HttpClientHandler { UseProxy = false });
 		using var host = new LoopbackHttpHost(optionSource)
-						 {
-							 HttpController = new HttpController(optionSource) { ExternalEventDispatcher = dispatcher.Object, HttpClientFactory = () => new HttpClient() },
+						 { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<HttpIoProcessorHost>>(),
+							 HttpController = new HttpController(optionSource) { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<HttpController>>(), ExternalEventDispatcher = dispatcher.Object, HttpClientFactory = () => new HttpClient() },
 							 DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor,
 							 LoggerBase = Mock.Of<ILogger<ResilientIoProcessorHostBase>>()
 						 };
@@ -160,9 +161,9 @@ public class IoProcessorAndHostCoverageTest
 		var monitor = new CapturingTaskMonitor();
 		using var client = new TcpClient();
 		using var host = new LoopbackHttpHost(Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options))
-						 {
+						 { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<HttpIoProcessorHost>>(),
 							 HttpController = new HttpController(Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options))
-											  {
+											  { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<HttpController>>(),
 												  ExternalEventDispatcher = Mock.Of<IExternalEventDispatcher<HttpIoProcessor>>(), HttpClientFactory = () => new HttpClient()
 											  },
 							 DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor,
@@ -204,7 +205,7 @@ public class IoProcessorAndHostCoverageTest
 
 		var options = new HttpIoProcessorOptions { Binding = address };
 		var host = new StartableHttpHost(Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options))
-				   {
+				   { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<HttpIoProcessorHost>>(),
 					   HttpController = CreateHttpController(new CapturingHttpMessageHandler()),
 					   DisposeTokenBase = new DisposeToken(CancellationToken.None),
 					   TaskMonitorBase = new CapturingTaskMonitor(),
@@ -252,12 +253,12 @@ public class IoProcessorAndHostCoverageTest
 	{
 		using var disposeToken = new DisposingToken();
 		var monitor = new CapturingTaskMonitor();
-		var logger = new Mock<ILogger<ResilientIoProcessorHostBase>>();
+		var log = new RecordingLog();
 		var host = new TestResilientHost(failuresBeforeSuccess: 1)
 				   {
 					   DisposeTokenBase = new DisposeToken(disposeToken.Token),
 					   TaskMonitorBase = monitor,
-					   LoggerBase = logger.Object
+					   LoggerBase = log.CreateLogger<ResilientIoProcessorHostBase>()
 				   };
 
 		await ((IIoProcessorHost)host).Start();
@@ -266,7 +267,12 @@ public class IoProcessorAndHostCoverageTest
 		await monitor.LastTask!.WaitAsync(cts.Token);
 
 		Assert.AreEqual(expected: 2, host.AttemptCount);
-		logger.Verify(static l => l.Write(Level.Error, eventId: 13001, It.IsAny<string>(), It.IsAny<Exception>()), Times.Once);
+		var failure = log.Single(13001);
+
+		Assert.AreEqual(Level.Error, failure.Level);
+		Assert.AreEqual(expected: "InvalidOperationException", failure.ExceptionType);
+		Assert.Contains("Attempt: [1]", failure.Message!);
+		Assert.Contains("Host: [TestResilientHost]", failure.Message!);
 		await ((IIoProcessorHost)host).Stop();
 	}
 
@@ -492,7 +498,8 @@ public class IoProcessorAndHostCoverageTest
 	[TestMethod]
 	public async Task NamedPipeControllerRoundTripsEventsAndReturnsConsumerFailures()
 	{
-		var controller = CreateNamedPipeController(name: "machine" + Guid.NewGuid().ToString("N"));
+		var log = new RecordingLog();
+		var controller = CreateNamedPipeController(name: "machine" + Guid.NewGuid().ToString("N"), logger: log.CreateLogger<NamedPipeController>());
 		var targetId = SessionId.FromString("target");
 		var incomingEvent = new IncomingEvent { Name = (EventName)"event", Data = new DataModelValue("payload") };
 		NamedPipeEventMessage? received = null;
@@ -511,10 +518,17 @@ public class IoProcessorAndHostCoverageTest
 		Assert.AreEqual(expected: "event", received.Name.ToString());
 		Assert.AreEqual(expected: "payload", received.Data.AsString());
 
+		// The failure of the consumer goes to the client and into the log; the loop of the host goes on with the next client.
 		var failedServer = controller.ReceiveAndProcessEvent(static _ => ValueTask.FromException(new InvalidOperationException("consumer failure")), CancellationToken.None).AsTask();
 		await Assert.ThrowsExactlyAsync<ProcessorException>([ExcludeFromCodeCoverage] async () =>
 																await controller.SendEvent(host: null, name: null, targetId, incomingEvent, CancellationToken.None));
-		await Assert.ThrowsExactlyAsync<InvalidOperationException>([ExcludeFromCodeCoverage] async () => await failedServer);
+		await failedServer;
+
+		var failure = log.Single(13302);
+
+		Assert.AreEqual(Level.Error, failure.Level);
+		Assert.AreEqual(expected: "InvalidOperationException", failure.ExceptionType);
+		Assert.DoesNotContain("payload", failure.Message!);
 	}
 
 	[TestMethod]
@@ -589,7 +603,7 @@ public class IoProcessorAndHostCoverageTest
 	{
 		var options = new HttpIoProcessorOptions { Binding = binding };
 		var host = new TestHttpIoProcessorHost(Mock.Of<IOptions<HttpIoProcessorOptions>>(o => o.Value == options))
-				   {
+				   { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<HttpIoProcessorHost>>(),
 					   HttpController = CreateHttpController(new CapturingHttpMessageHandler()),
 					   DisposeTokenBase = new DisposeToken(CancellationToken.None),
 					   TaskMonitorBase = new CapturingTaskMonitor(),
@@ -607,8 +621,8 @@ public class IoProcessorAndHostCoverageTest
 	[TestMethod]
 	public async Task NamedPipeIoProcessorHostReturnsForDisabledAndAlreadyCancelledEnabledControllers()
 	{
-		var disabled = CreateNamedPipeHost(CreateNamedPipeController(name: null));
-		var enabled = CreateNamedPipeHost(CreateNamedPipeController(name: "machine"));
+		var disabled = CreateNamedPipeHost(name: null);
+		var enabled = CreateNamedPipeHost(name: "machine");
 
 		await disabled.RunProtected();
 		await enabled.RunProtected();
@@ -627,7 +641,7 @@ public class IoProcessorAndHostCoverageTest
 					  };
 
 		return new HttpController(Mock.Of<IOptions<HttpIoProcessorOptions>>(o => o.Value == options))
-			   {
+			   { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<HttpController>>(),
 				   ExternalEventDispatcher = Mock.Of<IExternalEventDispatcher<HttpIoProcessor>>(),
 				   HttpClientFactory = () => new HttpClient(handler, disposeHandler: false)
 			   };
@@ -646,7 +660,7 @@ public class IoProcessorAndHostCoverageTest
 			SessionIdBase = Mock.Of<IStateMachineSessionId>(s => s.SessionId == sessionId)
 		};
 
-	private static NamedPipeController CreateNamedPipeController(string? name, string host = ".")
+	private static NamedPipeController CreateNamedPipeController(string? name, string host = ".", ILogger<NamedPipeController>? logger = null)
 	{
 		var options = new NamedPipeIoProcessorOptions { Name = name, Timeout = TimeSpan.FromSeconds(10) };
 
@@ -655,16 +669,17 @@ public class IoProcessorAndHostCoverageTest
 			options.Host = host;
 		}
 
-		return new NamedPipeController(Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(o => o.Value == options));
+		return new NamedPipeController(Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(o => o.Value == options)) { Logger = logger ?? Moq.Mock.Of<Xtate.Logging.ILogger<NamedPipeController>>() };
 	}
 
-	private static TestNamedPipeIoProcessorHost CreateNamedPipeHost(NamedPipeController controller)
+	private static TestNamedPipeIoProcessorHost CreateNamedPipeHost(string? name)
 	{
 		var externalDispatcher = new Mock<IExternalEventDispatcher<NamedPipeIoProcessorHost>>();
 
 		return new TestNamedPipeIoProcessorHost(externalDispatcher)
-			   {
-				   NamedPipeController = controller,
+			   { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<NamedPipeIoProcessorHost>>(),
+				   Options = Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(o => o.Value == new NamedPipeIoProcessorOptions { Name = name }),
+				   NamedPipeController = CreateNamedPipeController(name),
 				   ExternalEventDispatcher = externalDispatcher.Object,
 				   DisposeTokenBase = new DisposeToken(CancellationToken.None),
 				   TaskMonitorBase = new CapturingTaskMonitor(),

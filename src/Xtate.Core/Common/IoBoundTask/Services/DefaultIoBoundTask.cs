@@ -15,14 +15,19 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using Xtate.Logging;
+
 namespace Xtate.IoBoundTask.Services;
 
 [InstantiatedByIoC]
 public class DefaultIoBoundTask : IIoBoundTask
 {
+	/// <summary>Passed to the scheduler, which is not made by the container and writes its failures with it.</summary>
+	public required ILogger<IoBoundTaskScheduler> SchedulerLogger { private get; [SetByIoC] init; }
+
 #region Interface IIoBoundTask
 
-	public TaskFactory Factory => field ??= IoBoundTaskFactory.Create(new IoBoundTaskScheduler());
+	public TaskFactory Factory => field ??= IoBoundTaskFactory.Create(new IoBoundTaskScheduler(logger: SchedulerLogger));
 
 #endregion
 }

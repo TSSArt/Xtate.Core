@@ -29,7 +29,7 @@ public class EventQueue : IEventReader, IEventDispatcher, IDisposable
 	protected EventQueue(Channel<IIncomingEvent> channel) => _channel = channel;
 
 	/// <summary>Whether no event waits to be read.</summary>
-	protected bool IsEmpty => _channel.Reader.Count == 0;
+	protected bool IsEmpty => Count == 0;
 
 #region Interface IDisposable
 
@@ -48,6 +48,8 @@ public class EventQueue : IEventReader, IEventDispatcher, IDisposable
 #endregion
 
 #region Interface IEventReader
+
+	public int Count => _channel.Reader.Count;
 
 	public virtual bool TryReadEvent([MaybeNullWhen(false)] out IIncomingEvent incomingEvent) => _channel.Reader.TryRead(out incomingEvent);
 

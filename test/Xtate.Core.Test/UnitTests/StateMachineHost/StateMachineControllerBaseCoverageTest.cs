@@ -107,7 +107,9 @@ public class StateMachineControllerBaseCoverageTest
 
 		await ((IAsyncInitialization)controller).InitializeAsync();
 		await controller.Destroy(reason: null);
-		await Assert.ThrowsExactlyAsync<StateMachineDestroyedException>([ExcludeFromCodeCoverage] async () => await monitor.Tasks.Single());
+
+		// A requested destroy is the end of the machine, not a failure: the run ends normally and the task monitor writes nothing.
+		await monitor.Tasks.Single();
 
 		interpreter.Verify(static i => i.TriggerDestroySignal(null), Times.Once);
 	}

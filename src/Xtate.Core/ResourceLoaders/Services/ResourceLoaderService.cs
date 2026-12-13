@@ -16,14 +16,24 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Collections.Specialized;
+using System.Diagnostics;
 using Xtate.Interpreter;
+using Xtate.Logging;
+using Xtate.Logging.Extensions;
 using Xtate.Security;
+using Xtate.TaskMonitor;
 
 namespace Xtate.ResourceLoaders.Services;
 
 [InstantiatedByIoC]
 public class ResourceLoaderService : IResourceLoader
 {
+	private const int RequestEventId = 16001;
+
+	public required ILogger<ResourceLoaderService> Logger { private get; [SetByIoC] init; }
+
+	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
+
 	public required IAsyncEnumerable<IResourceLoaderProvider> ResourceLoaderProviders { private get; [SetByIoC] init; }
 
 	public required IStateMachineLocation? StateMachineLocation { private get; [SetByIoC] init; }
@@ -49,11 +59,20 @@ public class ResourceLoaderService : IResourceLoader
 					SecurityContext.Demand(SecurityPermissions.LoadExternalResources);
 				}
 
-				return await resourceLoader.Request(uri, headers).ConfigureAwait(false);
+				var stopwatch = Stopwatch.StartNew();
+				var resource = await resourceLoader.Request(uri, headers).ConfigureAwait(false);
+
+				// A failure goes to the caller, which logs it. Not the request headers.
+				// The record is not awaited: the state machine itself is loaded here, and the enrichers of the interpreter wait for that state machine.
+				Logger.Write(Level.Debug,
+							 RequestEventId,
+							 $@"Resource is loaded. Uri: [{uri.ToLogString():@uri}], Loader: [{resourceLoader.GetType().Name:@loader}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]").Forget(TaskMonitor);
+
+				return resource;
 			}
 		}
 
-		throw new ProcessorException(Res.Format(Resources.Exception_CannotFindResourceLoaderToLoadExternalResource, uri));
+		throw new ProcessorException(Res.Format(Resources.Exception_CannotFindResourceLoaderToLoadExternalResource, uri.ToLogString()));
 	}
 
 #endregion

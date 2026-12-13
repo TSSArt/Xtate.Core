@@ -20,7 +20,8 @@ namespace Xtate.Logging.Extensions;
 /// <summary>
 ///     For a record that must never change what the caller decides or books: a logger that throws at the call, or
 ///     returns a faulted task, is dropped. Use it where a failing log would turn a denial into an approval or lose a
-///     booking (money and proofs); everywhere else write the record plainly.
+///     booking (money and proofs), keep something running or somebody waiting, or report what is done already as failed;
+///     everywhere else write the record plainly.
 /// </summary>
 public static class LogSafely
 {

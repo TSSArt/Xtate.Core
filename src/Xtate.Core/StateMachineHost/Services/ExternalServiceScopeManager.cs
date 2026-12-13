@@ -15,7 +15,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Diagnostics;
 using Xtate.IoC;
+using Xtate.Logging;
+using Xtate.Logging.Extensions;
 using Xtate.StateMachine;
 using Xtate.TaskMonitor;
 
@@ -24,11 +27,19 @@ namespace Xtate.StateMachineHost.Services;
 [InstantiatedByIoC]
 public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDisposable, IAsyncDisposable
 {
+	private const int CleanupFailedEventId = 14501;
+
+	private const int CleanupAfterFailedStartEventId = 14502;
+
+	private const int EndedEventId = 14503;
+
 	/// <summary>
 	///     The scope of each running invoke. Whoever removes a scope from here, the cancel, the end of that invoke or the
 	///     disposal, also unregisters the invoke: an invoke started again with the same id keeps its own registration.
 	/// </summary>
 	private ExtDictionary<InvokeId, IServiceScope>? _scopes = [];
+
+	public required ILogger<ExternalServiceScopeManager> LoggerBase { private get; [SetByIoC] init; }
 
 	public required IServiceScopeFactory ServiceScopeFactory { private get; [SetByIoC] init; }
 
@@ -91,26 +102,35 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 	{
 		var serviceScope = CreateServiceScope(externalServiceClass, state);
 
-		IExternalServiceController? controller = null;
-		var resultTcs = new TaskCompletionSource();
+		IExternalServiceController controller;
 
 		try
 		{
 			controller = await Start(serviceScope.ServiceProvider, externalServiceClass.InvokeId).WaitAsync(TaskMonitor, token).ConfigureAwait(false);
-
-			return new ExternalServiceResult(resultTcs.Task);
 		}
-		finally
+		catch (Exception ex)
 		{
-			if (controller is not null)
-			{
-				WaitAndCleanup(externalServiceClass.InvokeId, serviceScope, controller, resultTcs).Forget(TaskMonitor);
-			}
-			else
+			try
 			{
 				await Cleanup(externalServiceClass.InvokeId, serviceScope).ConfigureAwait(false);
 			}
+			catch (Exception cleanupException)
+			{
+				// The starter gets the failure of the start, which is the cause; the failure of the cleanup is recorded here.
+				await LogSafely.Write(() => LoggerBase.Write(Level.Error,
+						CleanupAfterFailedStartEventId,
+						$@"Cleanup after the failed start of the invoke failed. InvokeId: [{externalServiceClass.InvokeId:@invokeId}], StartFailure: [{ex.GetType().Name:@startFailure}]",
+						cleanupException)).ConfigureAwait(false);
+			}
+
+			throw;
 		}
+
+		var resultTcs = new TaskCompletionSource();
+
+		WaitAndCleanup(externalServiceClass, serviceScope, controller, resultTcs).Forget(TaskMonitor);
+
+		return new ExternalServiceResult(resultTcs.Task);
 	}
 
 	private async ValueTask<IExternalServiceController> Start(IServiceProvider serviceProvider, InvokeId invokeId)
@@ -159,11 +179,13 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 		}
 	}
 
-	private async ValueTask WaitAndCleanup(InvokeId invokeId,
+	private async ValueTask WaitAndCleanup(ExternalServiceClass externalServiceClass,
 										   IServiceScope serviceScope,
 										   IExternalServiceController externalServiceController,
 										   TaskCompletionSource resultTcs)
 	{
+		var stopwatch = Stopwatch.StartNew();
+		var invokeId = externalServiceClass.InvokeId;
 		Exception? exception = null;
 		Exception? cleanupException = null;
 
@@ -176,6 +198,12 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 			exception = ex;
 		}
 
+		// Written here and not by the controller: that one lives in the scope of the invoke, where each invoke would build the enrichers of
+		// its own logger. The failure of the service is a record of the controller; a suspended invoke ends here with its exception.
+		await LogSafely.Write(() => LoggerBase.Write(Level.Debug,
+				EndedEventId,
+				$@"Invoke ended. InvokeId: [{invokeId:@invokeId}], ServiceType: [{((IExternalServiceType)externalServiceClass).Type.ToLogString():@serviceType}], Exception: [{exception?.GetType().Name:@exceptionType}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")).ConfigureAwait(false);
+
 		try
 		{
 			await Cleanup(invokeId, serviceScope).ConfigureAwait(false);
@@ -183,6 +211,12 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 		catch (Exception ex)
 		{
 			cleanupException = ex;
+
+			// Nobody reads the result of the invoke: ExternalServiceManager.Start drops it.
+			await LogSafely.Write(() => LoggerBase.Write(ex is OperationCanceledException ? Level.Debug : Level.Error,
+					CleanupFailedEventId,
+					$@"Cleanup of the invoke failed. InvokeId: [{invokeId:@invokeId}], ServiceType: [{((IExternalServiceType)externalServiceClass).Type.ToLogString():@serviceType}]",
+					ex)).ConfigureAwait(false);
 		}
 
 		switch (exception, cleanupException)

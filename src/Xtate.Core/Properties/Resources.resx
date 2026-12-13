@@ -1017,9 +1017,6 @@ Exception: {3}</value>
   <data name="Exception_InvalidTimestampActualExpected" xml:space="preserve">
     <value>Invalid timestamp. Actual is {0}. Expected is {1}.</value>
   </data>
-  <data name="Message_AnErrorOccurredInTheBackgroundProcess" xml:space="preserve">
-    <value>An error occurred in the background process.</value>
-  </data>
   <data name="Exception_TheStreamIsCurrentlyBeingReadFromOrWrittenTo" xml:space="preserve">
     <value>The stream '{0}' is currently being read from or written to.</value>
   </data>
@@ -1082,12 +1079,6 @@ Exception: {3}</value>
   </data>
   <data name="Exception_PersistenceLevelShouldNotBeNone" xml:space="preserve">
     <value>PersistenceLevel should not be None.</value>
-  </data>
-  <data name="Message_ServiceExecutionError" xml:space="preserve">
-    <value>Service Execution error.</value>
-  </data>
-  <data name="Message_ErrorOnSendingErrorToParent" xml:space="preserve">
-    <value>Error on sending error to Parent.</value>
   </data>
   <data name="Message_AnErrorOccurredWhileTriggeringTheDestroySignal" xml:space="preserve">
     <value>An error occurred while triggering the destroy signal.</value>

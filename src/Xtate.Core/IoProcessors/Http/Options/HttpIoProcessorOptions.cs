@@ -24,6 +24,8 @@ namespace Xtate.IoProcessors.Http;
 [InstantiatedByIoC]
 public class HttpIoProcessorOptions
 {
+	private const string DefaultPublicBaseUrl = @"http://notexist.invalid/";
+
 	/// <summary>
 	///     Where the server listens: <c>scheme://host:port/path/</c>, the port and the path optional. The scheme is <c>http</c>
 	///     or <c>https</c>; the host is <c>+</c> or <c>*</c> for every address of the machine, <c>localhost</c>, an IP address
@@ -56,7 +58,7 @@ public class HttpIoProcessorOptions
 
 			field = value;
 		}
-	} = @"http://notexist.invalid/";
+	} = DefaultPublicBaseUrl;
 
 	/// <summary>
 	///     Accepts a received event whatever scheme, host and port its request has; the path still must match
@@ -64,6 +66,9 @@ public class HttpIoProcessorOptions
 	///     whole address must match, and a web page that points its own host name at this server cannot send events.
 	/// </summary>
 	public bool AcceptAnyHost { get; set; }
+
+	/// <summary>Whether no request can match: <see cref="PublicBaseUrl" /> still names no host, and the host of a request is checked.</summary>
+	public bool RefusesEveryRequest => !AcceptAnyHost && PublicBaseUrl == DefaultPublicBaseUrl;
 
 	/// <summary>The largest body of a received or sent event, in bytes; 0 is no limit.</summary>
 	public long MaxMessageSize

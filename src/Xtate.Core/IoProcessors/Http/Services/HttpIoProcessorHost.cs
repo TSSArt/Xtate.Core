@@ -16,15 +16,26 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Net;
+using Xtate.Logging.Extensions;
 using Xtate.IoC.Options;
+using Xtate.Logging;
 
 namespace Xtate.IoProcessors.Http.Services;
 
 [InstantiatedByIoC]
 public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 {
+	private const int OptionsEventId = 13201;
+
+	private const int ListeningEventId = 13202;
+
+	private const int BadRequestEventId = 13204;
+
+	private readonly HttpIoProcessorOptions _options;
+
 	public HttpIoProcessorHost(IOptions<HttpIoProcessorOptions> options)
 	{
+		_options = options.Value;
 		Listener = new HttpListener();
 
 		if (options.Value.Binding is { } binding)
@@ -37,6 +48,10 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 	protected HttpListener Listener { get; }
 
 	public required HttpController HttpController { private get; [SetByIoC] init; }
+
+	public required ILogger<HttpIoProcessorHost> Logger { private get; [SetByIoC] init; }
+
+	protected override string? Address => _options.Binding;
 
 #region Interface IDisposable
 
@@ -59,6 +74,14 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 		}
 	}
 
+	protected override async ValueTask Start()
+	{
+		// Once at the start of the host: the options take effect silently, and a restart of the listener does not repeat them.
+		await LogSafely.Write(() => Logger.WriteHttpOptions(OptionsEventId, _options, listens: Listener.Prefixes.Count > 0)).ConfigureAwait(false);
+
+		await base.Start().ConfigureAwait(false);
+	}
+
 	protected override async Task ProtectedBackgroundProcess()
 	{
 		if (Listener == null)
@@ -67,6 +90,17 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 		}
 
 		StartListener();
+
+		var prefixes = string.Join(separator: @", ", Listener.Prefixes);
+
+		if (prefixes.Length > 0)
+		{
+			await Logger.Write(Level.Info, ListeningEventId, $@"HTTP listener listens. Prefixes: [{prefixes:@prefixes}]").ConfigureAwait(false);
+		}
+		else
+		{
+			await Logger.Write(Level.Info, ListeningEventId, @"HTTP listener has no Binding: no event is received, the application only sends.").ConfigureAwait(false);
+		}
 
 		try
 		{
@@ -95,6 +129,8 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 			{
 				response.StatusCode = (int)HttpStatusCode.BadRequest;
 
+				await LogSafely.Write(() => Logger.Write(Level.Info, BadRequestEventId, $@"HTTP request without an address is refused. Method: [{request.HttpMethod:@method}], RemoteAddress: [{request.RemoteEndPoint?.Address:@remoteAddress}]")).ConfigureAwait(false);
+
 				return;
 			}
 
@@ -105,6 +141,9 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 								   Headers = request.Headers,
 								   Body = request.HasEntityBody ? request.InputStream : null
 							   };
+
+			// The answer when the event is not known to be taken: the default of the listener is 200.
+			response.StatusCode = (int)HttpStatusCode.InternalServerError;
 
 			var eventResponse = await HttpController.ReceiveEvent(eventRequest, Token).ConfigureAwait(false);
 

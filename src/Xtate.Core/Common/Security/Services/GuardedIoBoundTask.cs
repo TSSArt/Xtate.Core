@@ -17,6 +17,7 @@
 
 using Xtate.IoBoundTask;
 using Xtate.IoBoundTask.Services;
+using Xtate.Logging;
 
 namespace Xtate.Security.Services;
 
@@ -32,6 +33,9 @@ public class GuardedIoBoundTask : IIoBoundTask
 
 	public required SecurityContext SecurityContext { private get; [SetByIoC] init; }
 
+	/// <summary>Passed to the scheduler, which is not made by the container and writes its failures with it.</summary>
+	public required ILogger<IoBoundTaskScheduler> SchedulerLogger { private get; [SetByIoC] init; }
+
 #region Interface IIoBoundTask
 
 	/// <exception cref="StateMachineSecurityException">
@@ -44,7 +48,7 @@ public class GuardedIoBoundTask : IIoBoundTask
 		{
 			SecurityContext.Demand(SecurityPermissions.RunIoBoundTasks);
 
-			return field ??= IoBoundTaskFactory.Create(new IoBoundTaskScheduler(MaximumConcurrencyLevel));
+			return field ??= IoBoundTaskFactory.Create(new IoBoundTaskScheduler(MaximumConcurrencyLevel, SchedulerLogger));
 		}
 	}
 

@@ -106,12 +106,16 @@ The log records of this project use the event ids 10000–19999. An id belongs t
 
 | Ids | Component |
 | --- | --- |
-| 10000–10999 | Common (`TaskMonitor`) |
+| 10000–10999 | Common (`TaskMonitor`, `IoBoundTaskScheduler`) |
 | 11000–11999 | Interpreter; 11301 is every `<log>` of a state machine |
 | 12000–12999 | Data model |
 | 13000–13999 | IO processors |
 | 14000–14999 | State machine host |
 | 15000–15999 | Persistence: 15000 `LocalStateMachineDirectory`, 15100 `LocalSuspendedEventScheduler`, 15200 storage (`FileStorageProvider` 15201, `StreamStorage` 15211), 15300 `PersistedInterpreterModelGetter`, 15400 `PersistedStateMachineScopeManager`, 15500 `PersistedStateMachineScopeManagerBase`, 15600 `OnDemandStateMachineScopeManager`, 15700 `StateMachineTree`, 15800 event schedulers (`PersistedEventScheduler` 15801, `OnDemandEventScheduler` 15811), 15900 invokes (`PersistedExternalServiceScopeManager` 15901, `PersistedExternalServiceController` 15911, `PersistedStateMachineExternalService` 15921) |
+| 16000–16999 | Resource loaders; from 16500 the SCXML reader |
+| 17000–17999 | External services |
+| 18000–18999 | Actions |
+| 19000–19999 | Security |
 
 ## Contributing
 

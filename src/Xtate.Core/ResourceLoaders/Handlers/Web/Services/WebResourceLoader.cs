@@ -16,19 +16,29 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Collections.Specialized;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Net.Mime;
 using Xtate.IoC.Tools;
+using Xtate.Logging;
+using Xtate.Logging.Extensions;
 using Xtate.Security;
+using Xtate.TaskMonitor;
 
 namespace Xtate.ResourceLoaders.Web.Services;
 
 [InstantiatedByIoC]
 public class WebResourceLoader : IResourceLoader
 {
+	private const int StatusNotSuccessEventId = 16101;
+
 	[InstantiatedByIoC]
 	public class Provider() : ResourceLoaderProviderBase<WebResourceLoader>(uri => uri is { IsAbsoluteUri: true, Scheme: @"http" or @"https" });
+
+	public required ILogger<WebResourceLoader> Logger { private get; [SetByIoC] init; }
+
+	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
 
 	public required DisposeToken DisposeToken { private get; [SetByIoC] init; }
 
@@ -51,8 +61,27 @@ public class WebResourceLoader : IResourceLoader
 		using var request = CreateRequestMessage(uri, headers);
 		using var httpClient = HttpClientFactory();
 
+		var stopwatch = Stopwatch.StartNew();
 		var response = await httpClient.SendAsync(request, DisposeToken).ConfigureAwait(false);
 		var contentType = response.Content.Headers.ContentType?.MediaType is { Length: > 0 } value ? new ContentType(value) : null;
+
+		if (!response.IsSuccessStatusCode)
+		{
+			// The page of a 404 or 500 is not the document: the machine would fail later with a parse error, or run a wrong text.
+			// The record is not awaited: the state machine itself may be loaded here, and the enrichers of the interpreter wait for that state machine.
+			Logger.Write(Level.Warning,
+						 StatusNotSuccessEventId,
+						 $@"Web resource is not loaded, the answer is not a success. Uri: [{uri.ToLogString():@uri}], StatusCode: [{(int)response.StatusCode:@statusCode}], ContentType: [{contentType?.MediaType:@contentType}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]").Forget(TaskMonitor);
+
+			try
+			{
+				response.EnsureSuccessStatusCode();
+			}
+			finally
+			{
+				response.Dispose();
+			}
+		}
 
 #if NET5_0_OR_GREATER
 		var stream = await response.Content.ReadAsStreamAsync(DisposeToken).ConfigureAwait(false);

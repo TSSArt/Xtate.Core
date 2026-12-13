@@ -21,11 +21,12 @@ using Xtate.ResourceLoaders.Resx.DependencyInjection;
 using Xtate.ResourceLoaders.Services;
 using Xtate.ResourceLoaders.Web.DependencyInjection;
 using Xtate.Security.DependencyInjection;
+using Xtate.TaskMonitor.DependencyInjection;
 
 namespace Xtate.ResourceLoaders.DependencyInjection;
 
 [InstantiatedByIoC]
-public class ResourceLoadersModule : Module<FileResourceLoaderModule, ResxResourceLoaderModule, WebResourceLoaderModule, SecurityModule>
+public class ResourceLoadersModule : Module<TaskMonitorModule, FileResourceLoaderModule, ResxResourceLoaderModule, WebResourceLoaderModule, SecurityModule>
 {
 	protected override void AddServices()
 	{

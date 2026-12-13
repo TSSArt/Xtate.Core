@@ -112,7 +112,7 @@ public class ScopeManagerCompletionTest
 			var collection = new Mock<IExternalServiceCollection>();
 			collection.Setup(value => value.Unregister(invokeId)).Callback(Unregister);
 			var manager = new ExternalServiceScopeManager
-						  {
+						  { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<ExternalServiceScopeManager>>(),
 							  ServiceScopeFactory = scopeFactory.Object,
 							  ExternalServiceCollection = collection.Object,
 							  TaskMonitor = monitor
@@ -131,7 +131,7 @@ public class ScopeManagerCompletionTest
 			var collection = new Mock<IStateMachineCollection>();
 			collection.Setup(value => value.Unregister(sessionId)).Callback(Unregister);
 			var manager = new StateMachineScopeManager
-						  {
+						  { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<StateMachineScopeManager>>(),
 							  ServiceScopeFactory = scopeFactory.Object,
 							  StateMachineCollection = collection.Object,
 							  TaskMonitor = monitor
@@ -300,7 +300,7 @@ public class ScopeManagerCompletionTest
 		services.AddConstant(controller.Object);
 		var provider = services.BuildProvider();
 		using var manager = new StateMachineScopeManager
-							{
+							{ LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<StateMachineScopeManager>>(),
 								ServiceScopeFactory = await provider.GetRequiredService<IServiceScopeFactory>(),
 								StateMachineCollection = collection.Object,
 								TaskMonitor = new TaskMonitor.Services.TaskMonitor { Logger = null! }

@@ -34,7 +34,7 @@ public class HttpMimeTypeHandlerCoverageTest
 	[TestMethod]
 	public async Task FormResponsePreservesBareFieldNamesWithEmptyValues()
 	{
-		var handler = new HttpClientFormUrlEncodedHandler();
+		var handler = CreateFormHandler(new RecordingLog());
 		using var response = CreateHttpResponse(contentType: "application/x-www-form-urlencoded", content: "orphan&named=value");
 		var parsed = await handler.TryParseResponseAsync(response, EmptyParameters, CancellationToken.None);
 		Assert.IsTrue(parsed.HasValue);
@@ -44,10 +44,31 @@ public class HttpMimeTypeHandlerCoverageTest
 		Assert.AreEqual(expected: "value", list["named"].AsString());
 	}
 
+	private static HttpClientFormUrlEncodedHandler CreateFormHandler(RecordingLog log) =>
+		new() { Logger = log.CreateLogger<HttpClientFormUrlEncodedHandler>(), TaskMonitor = new RecordingTaskMonitor() };
+
+	[TestMethod]
+	public async Task FormFieldsThatAreNotText_AreRecordedByNameWithoutTheirValues()
+	{
+		var log = new RecordingLog();
+		using var request = CreateHttpRequest();
+		var value = new DataModelList { ["name"] = "SECRET-VALUE", ["number"] = 170017, ["flag"] = true };
+
+		using var content = CreateFormHandler(log).TryCreateHttpContent(request, new ContentType("application/x-www-form-urlencoded"), EmptyParameters, value);
+
+		Assert.AreEqual(expected: "name=SECRET-VALUE", await content!.ReadAsStringAsync());
+
+		var message = log.Entries.Single().Message!;
+
+		Assert.Contains("Count: [2], Names: [number, flag]", message);
+		Assert.DoesNotContain("170017", message);
+		Assert.DoesNotContain("SECRET-VALUE", message);
+	}
+
 	[TestMethod]
 	public void FormHandlerAddsAcceptHeaderOnlyOnce()
 	{
-		var handler = new HttpClientFormUrlEncodedHandler();
+		var handler = CreateFormHandler(new RecordingLog());
 		using var request = CreateHttpRequest();
 		handler.PrepareRequest(request, contentType: null, EmptyParameters, DataModelValue.Undefined);
 		handler.PrepareRequest(request, contentType: null, EmptyParameters, DataModelValue.Undefined);
@@ -146,7 +167,7 @@ public class HttpMimeTypeHandlerCoverageTest
 	[TestMethod]
 	public async Task FormUrlEncodedHandlerCreatesObjectAndArrayFormsAndParsesRepeatedValues()
 	{
-		var handler = new HttpClientFormUrlEncodedHandler();
+		var handler = CreateFormHandler(new RecordingLog());
 		using var request = CreateHttpRequest();
 		var objectValue = new DataModelList { ["one"] = "1", ["empty"] = DataModelValue.Null };
 		var arrayValue = new DataModelList

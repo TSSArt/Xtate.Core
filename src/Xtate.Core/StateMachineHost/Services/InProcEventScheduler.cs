@@ -18,6 +18,7 @@
 using Xtate.Interpreter;
 using Xtate.IoC.Tools;
 using Xtate.Logging;
+using Xtate.Logging.Extensions;
 using Xtate.StateMachine;
 using Xtate.TaskMonitor;
 
@@ -26,6 +27,10 @@ namespace Xtate.StateMachineHost.Services;
 public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposable
 {
 	private const int DispatchFailedEventId = 14201;
+
+	private const int CancelEventEventId = 14202;
+
+	private const int DiscardedEventId = 14203;
 
 	private static readonly SendId EmptySendId = SendId.FromString(string.Empty);
 
@@ -81,14 +86,25 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 		return ValueTask.CompletedTask;
 	}
 
-	public virtual ValueTask CancelEvent(SendId sendId, CancellationToken token)
+	public virtual async ValueTask CancelEvent(SendId sendId, CancellationToken token)
 	{
 		if (sendId == EmptySendId)
 		{
 			throw new ProcessorException(Resources.Exception_SendIdDoesNotSpecify);
 		}
 
-		return _scheduledEvents.TryRemoveGroup(sendId, out var scheduledEventList) ? CancelScheduledEvents(scheduledEventList, token) : ValueTask.CompletedTask;
+		if (_scheduledEvents.TryRemoveGroup(sendId, out var scheduledEventList))
+		{
+			// First the cancel, then its record: an event whose time comes while the log writes would be sent after its cancel.
+			await CancelScheduledEvents(scheduledEventList, token).ConfigureAwait(false);
+
+			await LogSafely.Write(() => LoggerBase.Write(Level.Debug, CancelEventEventId, $@"Delayed events are cancelled. SendId: [{sendId:@sendId}], Count: [{scheduledEventList.Count:@count}]")).ConfigureAwait(false);
+		}
+		else
+		{
+			// The event was sent already, or there never was one: the cancel has no effect.
+			await LoggerBase.Write(Level.Debug, CancelEventEventId, $@"No delayed event to cancel. SendId: [{sendId:@sendId}], Count: [{0:@count}]").ConfigureAwait(false);
+		}
 	}
 
 #endregion
@@ -128,16 +144,20 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 
 	protected virtual async ValueTask DisposeAsyncCore()
 	{
-		await Task.WhenAll(CancelAll()).ConfigureAwait(false);
+		// Each event is cancelled as soon as it is taken: one that is sent or cancelled by itself meanwhile disposes itself.
+		var cancels = new List<Task>();
 
-		return;
-
-		IEnumerable<Task> CancelAll()
+		while (_scheduledEvents.TryTake(out _, out var scheduledEvent))
 		{
-			while (_scheduledEvents.TryTake(out _, out var scheduledEvent))
-			{
-				yield return scheduledEvent.CancelAsync();
-			}
+			cancels.Add(scheduledEvent.CancelAsync());
+		}
+
+		await Task.WhenAll(cancels).ConfigureAwait(false);
+
+		if (cancels.Count > 0)
+		{
+			// The state machine ended before its events were sent.
+			await LogSafely.Write(() => LoggerBase.Write(Level.Debug, DiscardedEventId, $@"Delayed events are discarded with their scheduler. Count: [{cancels.Count:@count}]")).ConfigureAwait(false);
 		}
 	}
 
@@ -182,10 +202,12 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 			}
 			catch (Exception ex)
 			{
-				if (LoggerBase.IsEnabled(Level.Error))
-				{
-					await LoggerBase.Write(Level.Error, DispatchFailedEventId, $@"Error on dispatching event. SendId: [{scheduledEvent.SendId:@sendId}].", ex).ConfigureAwait(false);
-				}
+				// The machine gets no error event for a delayed event that was not sent: this record is the only trace. The dispatch
+				// is cancelled when its event is cancelled or its machine ends: that is not a fault.
+				await LoggerBase.Write(ex is OperationCanceledException ? Level.Debug : Level.Error,
+								   DispatchFailedEventId,
+								   $@"Error on dispatching event. EventName: [{scheduledEvent.Name:@eventName}], Target: [{scheduledEvent.Target?.ToLogString():@target}], ProcessorType: [{scheduledEvent.TargetType?.ToLogString():@processorType}], SenderServiceId: [{scheduledEvent.SenderServiceId:@senderServiceId}], DelayMs: [{scheduledEvent.DelayMs:@delayMs}], SendId: [{scheduledEvent.SendId:@sendId}]",
+								   ex).ConfigureAwait(false);
 			}
 		}
 		finally

@@ -150,7 +150,6 @@ public class HttpControllerReceiveCoverageTest
 	}
 
 	[TestMethod]
-	[Ignore("HttpController.GetEventNameAndData reads Content-Length from the query string instead of the headers, and compares it with MaxMessageSize even when 0 means no limit: 413 instead of 200")]
 	public async Task ContentLengthInTheQueryDoesNotLimitTheBody()
 	{
 		var controller = CreateController(new HttpIoProcessorOptions { PublicBaseUrl = "http://localhost/" }, Mock.Of<IExternalEventDispatcher<HttpIoProcessor>>());
@@ -158,6 +157,49 @@ public class HttpControllerReceiveCoverageTest
 		var response = await controller.ReceiveEvent(CreateTextRequest("http://localhost/session/receiver?Content-Length=10", "text/plain", [0x61]), CancellationToken.None);
 
 		Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+	}
+
+	[TestMethod]
+	public async Task FailingLogDoesNotChangeTheAnswerToARefusedEvent()
+	{
+		var log = new RecordingLog { OnWrite = static _ => throw new InvalidOperationException("the log fails") };
+		var dispatcher = new Mock<IExternalEventDispatcher<HttpIoProcessor>>();
+		dispatcher.Setup(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>())).Throws(new EventRefusedException("later"));
+		var controller = CreateController(new HttpIoProcessorOptions { PublicBaseUrl = "http://localhost/" }, dispatcher.Object, log.CreateLogger<HttpController>());
+
+		var response = await controller.ReceiveEvent(CreateTextRequest("http://localhost/session/receiver", "text/plain", [0x61]), CancellationToken.None);
+
+		Assert.AreEqual(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+	}
+
+	[TestMethod]
+	[DataRow(false, true, Level.Warning)]
+	[DataRow(false, false, Level.Info)]
+	[DataRow(true, true, Level.Warning)]
+	public async Task ServerWithoutPublicBaseUrlIsReportedOnlyWhenItRefusesEveryRequest(bool acceptAnyHost, bool listens, Level expected)
+	{
+		var log = new RecordingLog();
+		var options = new HttpIoProcessorOptions { AcceptAnyHost = acceptAnyHost };
+
+		await log.CreateLogger<HttpController>().WriteHttpOptions(eventId: 1, options, listens);
+
+		var entry = log.Single(1);
+		Assert.AreEqual(expected, entry.Level);
+		Assert.Contains($"RefusesEveryRequest: [{!acceptAnyHost && listens}]", entry.Message!);
+	}
+
+	[TestMethod]
+	[DataRow(4, HttpStatusCode.RequestEntityTooLarge)]
+	[DataRow(0, HttpStatusCode.OK)]
+	public async Task ContentLengthHeaderOverTheLimitIsRefusedAndZeroIsNoLimit(int maxMessageSize, HttpStatusCode expected)
+	{
+		var controller = CreateController(new HttpIoProcessorOptions { PublicBaseUrl = "http://localhost/", MaxMessageSize = maxMessageSize }, Mock.Of<IExternalEventDispatcher<HttpIoProcessor>>());
+		var request = CreateTextRequest("http://localhost/session/receiver", "text/plain", [0x61]);
+		request.Headers["Content-Length"] = "10";
+
+		var response = await controller.ReceiveEvent(request, CancellationToken.None);
+
+		Assert.AreEqual(expected, response.StatusCode);
 	}
 
 	[TestMethod]
@@ -206,7 +248,7 @@ public class HttpControllerReceiveCoverageTest
 		var baseUrl = $"http://localhost:{TestPort.Next()}/";
 		var options = new HttpIoProcessorOptions { Binding = baseUrl, PublicBaseUrl = baseUrl, MaxMessageSize = kind == "oversize" ? 2 : 4096 };
 		using var host = new LoopbackHost(Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options))
-						 {
+						 { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<HttpIoProcessorHost>>(),
 							 HttpController = CreateController(options, dispatcher),
 							 DisposeTokenBase = new DisposeToken(CancellationToken.None),
 							 TaskMonitorBase = Mock.Of<ITaskMonitor>(),
@@ -239,9 +281,9 @@ public class HttpControllerReceiveCoverageTest
 		return response.Headers.Location;
 	}
 
-	private static HttpController CreateController(HttpIoProcessorOptions options, IExternalEventDispatcher<HttpIoProcessor> dispatcher) =>
+	private static HttpController CreateController(HttpIoProcessorOptions options, IExternalEventDispatcher<HttpIoProcessor> dispatcher, ILogger<HttpController>? logger = null) =>
 		new(Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options))
-		{
+		{ Logger = logger ?? Moq.Mock.Of<Xtate.Logging.ILogger<HttpController>>(),
 			ExternalEventDispatcher = dispatcher,
 			HttpClientFactory = () => new HttpClient()
 		};

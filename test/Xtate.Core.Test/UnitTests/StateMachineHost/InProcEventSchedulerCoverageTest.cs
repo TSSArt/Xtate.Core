@@ -31,6 +31,12 @@ namespace Xtate.Core.Test.UnitTests.StateMachineHost;
 [TestClass]
 public class InProcEventSchedulerCoverageTest
 {
+	private const int DispatchFailedEventId = 14201;
+
+	private const int CancelEventEventId = 14202;
+
+	private const int DiscardedEventId = 14203;
+
 	[TestMethod]
 	public async Task ScheduledEventDispatchesThroughFirstMatchingRouterAndRemovesItself()
 	{
@@ -76,6 +82,74 @@ public class InProcEventSchedulerCoverageTest
 		Assert.HasCount(expected: 2, writes);
 		Assert.IsInstanceOfType<PlatformException>(writes[0].Arguments[^1]);
 		Assert.IsInstanceOfType<ProcessorException>(writes[1].Arguments[^1]);
+	}
+
+	[TestMethod]
+	public async Task FailedDispatchIsAnErrorRecordWithTheEventAndTheTargetWithoutQuery()
+	{
+		var type = new FullUri("urn:processor");
+		var router = new Mock<IEventRouter>();
+		router.Setup(r => r.CanHandle(type)).Returns(true);
+		router.Setup(static r => r.Dispatch(It.IsAny<IRouterEvent>(), It.IsAny<CancellationToken>())).Returns(ValueTask.FromException(new InvalidOperationException("dispatch failed")));
+		var log = new RecordingLog();
+		var monitor = new CapturingTaskMonitor();
+		await using var scheduler = CreateScheduler([router.Object], monitor, log.CreateLogger<InProcEventScheduler>());
+
+		await scheduler.ScheduleEvent(CreateRouterEvent(delayMs: 0, type, SendId.FromString("send-00000001"), name: "delayed.event", target: new FullUri("https://user:SECRET-VALUE@target.example/path?token=SECRET-VALUE")), CancellationToken.None);
+		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+		await monitor.Tasks.Single().WaitAsync(timeout.Token);
+
+		var entry = log.Single(DispatchFailedEventId);
+
+		Assert.AreEqual(Level.Error, entry.Level);
+		Assert.AreEqual(expected: "InvalidOperationException", entry.ExceptionType);
+		Assert.Contains("EventName: [delayed.event]", entry.Message!);
+		Assert.Contains("Target: [https://target.example/path]", entry.Message!);
+		Assert.Contains("SendId: [send-00000001]", entry.Message!);
+		Assert.DoesNotContain("SECRET-VALUE", entry.Message!);
+	}
+
+	[TestMethod]
+	public async Task CancelledDispatchIsOnlyADebugRecord()
+	{
+		var type = new FullUri("urn:processor");
+		var router = new Mock<IEventRouter>();
+		router.Setup(r => r.CanHandle(type)).Returns(true);
+		router.Setup(static r => r.Dispatch(It.IsAny<IRouterEvent>(), It.IsAny<CancellationToken>())).Returns(ValueTask.FromException(new OperationCanceledException()));
+		var log = new RecordingLog();
+		var monitor = new CapturingTaskMonitor();
+		await using var scheduler = CreateScheduler([router.Object], monitor, log.CreateLogger<InProcEventScheduler>());
+
+		await scheduler.ScheduleEvent(CreateRouterEvent(delayMs: 0, type, SendId.FromString("send-00000001")), CancellationToken.None);
+		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+		await monitor.Tasks.Single().WaitAsync(timeout.Token);
+
+		Assert.AreEqual(Level.Debug, log.Single(DispatchFailedEventId).Level);
+	}
+
+	[TestMethod]
+	public async Task CancelIsRecordedWithTheNumberOfEvents()
+	{
+		var type = new FullUri("urn:processor");
+		var log = new RecordingLog();
+		var monitor = new CapturingTaskMonitor();
+		var scheduler = CreateScheduler([], monitor, log.CreateLogger<InProcEventScheduler>());
+		await scheduler.ScheduleEvent(CreateRouterEvent(delayMs: 60_000, type, SendId.FromString("first"), name: "first.event"), CancellationToken.None);
+		await scheduler.ScheduleEvent(CreateRouterEvent(delayMs: 60_000, type, SendId.FromString("second"), name: "second.event"), CancellationToken.None);
+
+		await scheduler.CancelEvent(SendId.FromString("first"), CancellationToken.None);
+		await scheduler.CancelEvent(SendId.FromString("never-sent"), CancellationToken.None);
+
+		var cancels = log.Entries.Where(static entry => entry.EventId == CancelEventEventId).ToArray();
+
+		Assert.HasCount(expected: 2, cancels);
+		Assert.Contains("Count: [1]", cancels[0].Message!);
+		Assert.Contains("Count: [0]", cancels[1].Message!);
+
+		await scheduler.DisposeAsync();
+
+		// The second event was never sent.
+		Assert.Contains("Count: [1]", log.Single(DiscardedEventId).Message!);
 	}
 
 	[TestMethod]
@@ -186,9 +260,11 @@ public class InProcEventSchedulerCoverageTest
 			   };
 	}
 
-	private static IRouterEvent CreateRouterEvent(int delayMs, FullUri? type, SendId? sendId)
+	private static IRouterEvent CreateRouterEvent(int delayMs, FullUri? type, SendId? sendId, string? name = null, FullUri? target = null)
 	{
 		var routerEvent = new Mock<IRouterEvent>();
+		routerEvent.SetupGet(static e => e.Name).Returns(name is null ? default : (EventName)name);
+		routerEvent.SetupGet(static e => e.Target).Returns(target);
 		routerEvent.SetupGet(static e => e.DelayMs).Returns(delayMs);
 		routerEvent.SetupGet(static e => e.OriginType).Returns(type);
 		routerEvent.SetupGet(static e => e.SendId).Returns(sendId);

@@ -18,6 +18,7 @@
 using System.Xml;
 using Xtate.DataModel.Services;
 using Xtate.IoC.Tools;
+using Xtate.Logging;
 using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Validator;
@@ -29,6 +30,8 @@ namespace Xtate.Actions.System;
 public class DestroyAction : AsyncAction
 {
 	public class Provider() : ActionProvider<DestroyAction>(ns: "http://xtate.net/scxml/system", name: "destroy");
+
+	private const int DestroyEventId = 18101;
 
 	private readonly StringValue _sessionIdValue;
 
@@ -57,6 +60,8 @@ public class DestroyAction : AsyncAction
 
 	public required DisposeToken DisposeToken { private get; [SetByIoC] init; }
 
+	public required Deferred<ILogger<DestroyAction>> Logger { private get; [SetByIoC] init; }
+
 	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
 
 	public required IStateMachineCollection StateMachineCollection { private get; [SetByIoC] init; }
@@ -74,6 +79,11 @@ public class DestroyAction : AsyncAction
 		SecurityContext.Demand(SecurityPermissions.DestroyStateMachines);
 
 		var sessionId = await GetSessionId().ConfigureAwait(false);
+
+		// The session of the machine that asks is added by the logger; the destroyed machine does not know who asked.
+		var logger = await Logger().ConfigureAwait(false);
+
+		await logger.Write(Level.Info, DestroyEventId, $@"State machine asks to destroy another one. DestroyedSessionId: [{sessionId:@destroyedSessionId}]").ConfigureAwait(false);
 
 		await StateMachineCollection.Destroy(sessionId).WaitAsync(TaskMonitor, DisposeToken).ConfigureAwait(false);
 	}

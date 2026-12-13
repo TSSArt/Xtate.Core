@@ -33,13 +33,16 @@ namespace Xtate.Core.Test.UnitTests.StateMachineHost;
 [TestClass]
 public class ScopeManagerCleanupFailureTest
 {
+	private const int StartingEventId = 14901;
+
+	private const int EndedEventId = 14902;
+
 	[TestMethod]
-	[Ignore("StateMachineScopeManager.Run: when the cleanup after a failed start throws, the starter gets the exception of the cleanup, and the failure of the start is lost")]
 	public async Task StateMachineStart_FailsAndCleanupFails_StarterGetsTheFailureOfTheStart()
 	{
 		var startFailure = new InvalidOperationException("start failed");
 		await using var manager = new FailingStateMachineScopeManager(startFailure, new InvalidOperationException("cleanup failed"))
-								  {
+								  { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<StateMachineScopeManager>>(),
 									  ServiceScopeFactory = await new ServiceCollection().BuildProvider().GetRequiredService<IServiceScopeFactory>(),
 									  StateMachineCollection = Mock.Of<IStateMachineCollection>(),
 									  TaskMonitor = new PassThroughTaskMonitor()
@@ -52,7 +55,6 @@ public class ScopeManagerCleanupFailureTest
 	}
 
 	[TestMethod]
-	[Ignore("ExternalServiceScopeManager.Start: when the disposal of the scope after a failed start throws, the starter gets the exception of the disposal, and the failure of the start is lost")]
 	public async Task ExternalServiceStart_FailsAndCleanupFails_StarterGetsTheFailureOfTheStart()
 	{
 		var startFailure = new InvalidOperationException("start failed");
@@ -66,7 +68,7 @@ public class ScopeManagerCleanupFailureTest
 														   throw startFailure;
 													   });
 		await using var manager = new ExternalServiceScopeManager
-								  {
+								  { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<ExternalServiceScopeManager>>(),
 									  ServiceScopeFactory = await services.BuildProvider().GetRequiredService<IServiceScopeFactory>(),
 									  ExternalServiceCollection = Mock.Of<IExternalServiceCollection>(),
 									  TaskMonitor = new PassThroughTaskMonitor()
@@ -84,6 +86,34 @@ public class ScopeManagerCleanupFailureTest
 		var thrown = await Assert.ThrowsAsync<Exception>(async () => await manager.Start(externalServiceClass, CancellationToken.None));
 
 		Assert.AreSame(startFailure, thrown, $"The starter got \"{thrown.Message}\" instead of the failure of the start.");
+	}
+
+	[TestMethod]
+	public async Task StateMachineEnds_AndTheLogFails_WhoeverWaitsGetsTheResult()
+	{
+		var controller = new Mock<IStateMachineController>();
+		controller.Setup(static value => value.GetResult()).Returns(new ValueTask<DataModelValue>(new DataModelValue("result")));
+		var services = new ServiceCollection();
+		services.AddConstant(controller.Object);
+		var log = new RecordingLog
+				  {
+					  // Only the start is recorded: the log is gone when the state machine ends.
+					  OnWrite = static entry => entry.EventId == StartingEventId ? default : throw new InvalidOperationException("log failed")
+				  };
+		await using var manager = new StateMachineScopeManager
+								  {
+									  LoggerBase = log.CreateLogger<StateMachineScopeManager>(),
+									  ServiceScopeFactory = await services.BuildProvider().GetRequiredService<IServiceScopeFactory>(),
+									  StateMachineCollection = Mock.Of<IStateMachineCollection>(),
+									  TaskMonitor = new PassThroughTaskMonitor()
+								  };
+		var stateMachine = new RuntimeStateMachine(Mock.Of<IStateMachine>()) { SessionId = SessionId.FromString("ends-without-a-log") };
+		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+		var result = await (await manager.Start(stateMachine, SecurityContext.Standard)).GetResult().AsTask().WaitAsync(timeout.Token);
+
+		Assert.AreEqual(expected: "result", result.AsString());
+		Assert.IsTrue(log.Has(EndedEventId), message: "The end was not written, the test proves nothing.");
 	}
 
 	private sealed class FailingStateMachineScopeManager(Exception startFailure, Exception cleanupFailure) : StateMachineScopeManager

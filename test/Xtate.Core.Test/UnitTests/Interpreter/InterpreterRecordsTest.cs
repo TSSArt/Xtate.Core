@@ -55,7 +55,7 @@ public class InterpreterRecordsTest
 		var destroyed = records.Single(static r => r.Source == typeof(StateMachineInterpreter) && r.EventId == 11012);
 
 		Assert.AreEqual(Level.Info, destroyed.Level);
-		Assert.StartsWith("State machine is destroyed. Reason: [DestroySignal]", destroyed.Message);
+		Assert.StartsWith("State machine is destroyed. Reason: [UnhandledError]", destroyed.Message);
 	}
 
 	[TestMethod]
@@ -105,6 +105,28 @@ public class InterpreterRecordsTest
 
 		// The live lock has its own record, and the destroy record is not written a second time for the same fault.
 		Assert.IsFalse(records.Any(static r => r.Source == typeof(StateMachineInterpreter) && r.EventId == 11012));
+	}
+
+	[TestMethod]
+	public async Task ExternalEventsThatNobodyReadAreRecordedAtTheEnd()
+	{
+		var (records, failure) = await Run(
+			"""
+			<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
+			  <state id="s">
+			    <onentry><send event="first"/><send event="second"/><send event="third"/></onentry>
+			    <transition event="first" target="done"/>
+			  </state>
+			  <final id="done"/>
+			</scxml>
+			""",
+			behaviour: null);
+
+		var record = records.Single(static r => r.Source == typeof(StateMachineInterpreter) && r.EventId == 11018);
+
+		Assert.AreEqual(Level.Debug, record.Level);
+		Assert.AreEqual(expected: "External events left in the queue are dropped. Count: [2]", record.Message);
+		Assert.IsNull(failure);
 	}
 
 	private static async Task<(Record[] Records, Exception? Failure)> Run(string scxml, UnhandledErrorBehaviour? behaviour)

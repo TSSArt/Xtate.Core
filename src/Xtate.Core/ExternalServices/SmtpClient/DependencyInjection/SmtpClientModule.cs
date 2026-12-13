@@ -17,12 +17,13 @@
 
 using Xtate.ExternalServices.SmtpClient.Services;
 using Xtate.IoC;
+using Xtate.Logging.DependencyInjection;
 using Xtate.StateMachineHost;
 
 namespace Xtate.ExternalServices.SmtpClient.DependencyInjection;
 
 [InstantiatedByIoC]
-public class SmtpClientModule : Module
+public class SmtpClientModule : Module<LoggingModule>
 {
 	protected override void AddServices()
 	{
