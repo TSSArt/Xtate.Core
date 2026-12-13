@@ -45,6 +45,98 @@ public class LoggerCoverageTest
 	}
 
 	[TestMethod]
+	[DataRow("is-enabled")]
+	[DataRow("call")]
+	[DataRow("task")]
+	public async Task FailingProviderNeitherReachesTheCallerNorSilencesTheOthers(string failsAt)
+	{
+		var failure = new InvalidOperationException("the log fails");
+		var failing = new Mock<ILogProvider>();
+		var enabled = failing.Setup(p => p.IsEnabled(It.IsAny<Type>(), It.IsAny<Level>()));
+		var write = failing.Setup(p => p.Write(It.IsAny<Type>(), It.IsAny<Level>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<IEnumerable<LoggingParameter>?>()));
+
+		switch (failsAt)
+		{
+			case "is-enabled": enabled.Throws(failure); break;
+			case "call":       enabled.Returns(true); write.Throws(failure); break;
+			case "task":       enabled.Returns(true); write.Returns(ValueTask.FromException(failure)); break;
+		}
+
+		var working = new RecordingLog();
+		var logger = new Logger<TestSource>
+					 {
+						 LogWriters = [], NonGenericLogWriters = [failing.Object, working], LogEnrichers = Items<ILogEnricher<TestSource>>(), EntityParserHandlers = Items<IEntityParserHandler>()
+					 };
+
+		await logger.Write(Level.Error, eventId: 1, $"interpolated {failsAt}");
+		await logger.Write(Level.Error, eventId: 2, message: "plain", failure);
+
+		Assert.AreEqual($"interpolated {failsAt}", working.Single(1).Message);
+		Assert.AreEqual(expected: "plain", working.Single(2).Message);
+	}
+
+	[TestMethod]
+	public async Task RecordIsWrittenWithItsExceptionWhenTheEnrichersCannotBeMade()
+	{
+		var log = new RecordingLog();
+		var failure = new InvalidOperationException("execution failed");
+		var logger = new Logger<TestSource> { LogWriters = [], NonGenericLogWriters = [log], LogEnrichers = Items<ILogEnricher<TestSource>>(), EntityParserHandlers = FailingParsers() };
+
+		await logger.Write(Level.Error, eventId: 1, message: "plain", failure);
+
+		Assert.AreSame(failure, log.Single(1).Parameters.Single(static parameter => parameter.Name == "Exception").Value);
+	}
+
+	/// <summary>An enricher may read what the state machine changes on another thread: the record is worth more than the enrichment.</summary>
+	[TestMethod]
+	public async Task FailingEnricherAndParserCostOnlyTheirOwnProperties()
+	{
+		var failure = new InvalidOperationException("execution failed");
+		var brokenEnricher = new Mock<ILogEnricher<TestSource>>();
+		brokenEnricher.Setup(static e => e.EnumerateProperties()).Returns(OneThenFails());
+		var enricher = Mock.Of<ILogEnricher<TestSource>>(e => e.Namespace == "ok" && e.EnumerateProperties() == new[] { new LoggingParameter("session", "s1") });
+		var brokenParser = new Mock<IEntityParserHandler>();
+		brokenParser.Setup(static h => h.EnumerateProperties(It.IsAny<Exception>())).Throws(new InvalidOperationException("the parser fails"));
+		var parser = Mock.Of<IEntityParserHandler>(h => h.EnumerateProperties(failure) == new[] { new LoggingParameter("Exception", failure) });
+		var log = new RecordingLog();
+		var logger = new Logger<TestSource>
+					 {
+						 LogWriters = [], NonGenericLogWriters = [log], LogEnrichers = Items(brokenEnricher.Object, enricher), EntityParserHandlers = Items(brokenParser.Object, parser)
+					 };
+
+		await logger.Write(Level.Error, eventId: 1, message: "text", failure);
+
+		CollectionAssert.AreEqual(new[] { "Exception", "first", "session" }, log.Single(1).Parameters.Select(static parameter => parameter.Name).ToArray());
+
+		static IEnumerable<LoggingParameter> OneThenFails()
+		{
+			yield return new LoggingParameter("first", 1);
+
+			throw new InvalidOperationException("Collection was modified");
+		}
+	}
+
+	private static async IAsyncEnumerable<T> Items<T>(params T[] items)
+	{
+		await Task.CompletedTask;
+
+		foreach (var item in items)
+		{
+			yield return item;
+		}
+	}
+
+	private static async IAsyncEnumerable<IEntityParserHandler> FailingParsers()
+	{
+		await Task.CompletedTask;
+
+		throw new InvalidOperationException("the parsers cannot be made");
+#pragma warning disable CS0162 // Makes the method an iterator
+		yield break;
+#pragma warning restore CS0162
+	}
+
+	[TestMethod]
 	public void IsEnabledChecksGenericThenNonGenericProvidersAndExposesInvariantFormat()
 	{
 		var generic = new Mock<ILogProvider<TestSource>>();

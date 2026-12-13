@@ -70,8 +70,6 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 	private const int UnreadEventsEventId = 11018;
 
-	private static int _loggerFailureReported;
-
 	private readonly CancellationTokenSource _destroySource = new();
 
 	private bool _running = true;
@@ -1184,7 +1182,7 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 	// Only the cancellation the destroy itself caused: another operation may be cancelled at the same time for its own reason.
 	private bool IsDestroyCancellation(Exception ex) => ex is OperationCanceledException canceled && canceled.CancellationToken == _destroySource.Token;
 
-	private async ValueTask Error(object source, Exception exception, bool logLoggerErrors = true)
+	private async ValueTask Error(object source, Exception exception)
 	{
 		SendId? sendId = null;
 
@@ -1213,62 +1211,17 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 		StateMachineContext.InternalQueue.Enqueue(incomingEvent);
 
-		if (Logger.IsEnabled(Level.Error))
-		{
-			try
-			{
-				await LogError(errorType, source, exception).ConfigureAwait(false);
-			}
-			catch (Exception ex)
-			{
-				if (logLoggerErrors)
-				{
-					try
-					{
-						await Error(source, ex, logLoggerErrors: false).ConfigureAwait(false);
-					}
-					catch
-					{
-						// ignored
-					}
-				}
-				else
-				{
-					ReportLoggerFailure(ex);
-				}
-			}
-		}
-	}
+		var entityId = source.UseAncestor.Is(out IDebugEntityId? id) ? id.EntityId : null;
 
-	// The logger itself is broken here, so the failure goes to the .NET trace, once per process.
-	private static void ReportLoggerFailure(Exception exception)
-	{
-		if (Interlocked.Exchange(ref _loggerFailureReported, value: 1) == 0)
-		{
-			System.Diagnostics.Trace.TraceError($"Xtate: the logger failed twice while writing an error of a state machine. Exception: {exception.GetType().FullName}");
-		}
-	}
+		var eventId = errorType switch
+					  {
+						  ErrorType.Platform      => PlatformErrorEventId,
+						  ErrorType.Execution     => ExecutionErrorEventId,
+						  ErrorType.Communication => CommunicationErrorEventId,
+						  _                       => throw Infra.Unmatched(errorType)
+					  };
 
-	private async ValueTask LogError(ErrorType errorType, object source, Exception exception)
-	{
-		try
-		{
-			var entityId = source.UseAncestor.Is(out IDebugEntityId? id) ? id.EntityId : null;
-
-			var eventId = errorType switch
-						  {
-							  ErrorType.Platform      => PlatformErrorEventId,
-							  ErrorType.Execution     => ExecutionErrorEventId,
-							  ErrorType.Communication => CommunicationErrorEventId,
-							  _                       => throw Infra.Unmatched(errorType)
-						  };
-
-			await Logger.Write(Level.Error, eventId, $@"{errorType} error in entity [{entityId}].", exception).ConfigureAwait(false);
-		}
-		catch (Exception ex)
-		{
-			throw StateMachineRuntimeError.PlatformError(ex);
-		}
+		await Logger.Write(Level.Error, eventId, $@"{errorType} error in entity [{entityId}].", exception).ConfigureAwait(false);
 	}
 
 	protected virtual async ValueTask ExecuteGlobalScript()

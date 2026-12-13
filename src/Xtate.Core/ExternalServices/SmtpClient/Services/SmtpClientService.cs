@@ -19,7 +19,6 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Mail;
 using System.Text;
-using Xtate.Logging.Extensions;
 using Xtate.DataTypes;
 using Xtate.Logging;
 using Xtate.Security;
@@ -106,9 +105,9 @@ public class SmtpClientService : ExternalServiceBase
 		}
 
 		// Not the addresses, the subject, the body or the credentials.
-		await LogSafely.Write(() => Logger.Write(Level.Info,
+		await Logger.Write(Level.Info,
 						   SentEventId,
-						   $@"Mail is sent. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Server: [{client.Host:@server}], Port: [{client.Port:@port}], Tls: [{client.EnableSsl:@tls}], Html: [{message.IsBodyHtml:@html}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")).ConfigureAwait(false);
+						   $@"Mail is sent. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Server: [{client.Host:@server}], Port: [{client.Port:@port}], Tls: [{client.EnableSsl:@tls}], Html: [{message.IsBodyHtml:@html}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]").ConfigureAwait(false);
 
 		return default;
 	}

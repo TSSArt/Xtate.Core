@@ -116,16 +116,15 @@ public class StateMachineInterpreterCoverageTest
 	}
 
 	[TestMethod]
-	[DataRow("execution", false)]
-	[DataRow("execution", true)]
-	[DataRow("platform", true)]
-	[DataRow("communication", true)]
-	public async Task RuntimeErrorsBecomePlatformEventsAndAreLogged(string kind, bool logging)
+	[DataRow("execution")]
+	[DataRow("platform")]
+	[DataRow("communication")]
+	public async Task RuntimeErrorsBecomePlatformEventsAndAreLogged(string kind)
 	{
 		var queue = new EntityQueue<IIncomingEvent>();
 		var context = Mock.Of<IStateMachineContext>(value => value.InternalQueue == queue);
 		var logger = new Mock<ILogger<StateMachineInterpreter>>();
-		logger.Setup(value => value.IsEnabled(Level.Error)).Returns(logging);
+		logger.Setup(value => value.IsEnabled(Level.Error)).Returns(true);
 		var runtime = new StateMachineRuntimeError(new ScopeObject());
 		var failure = new InvalidOperationException("failure");
 		Exception exception = kind switch
@@ -142,30 +141,28 @@ public class StateMachineInterpreterCoverageTest
 		Assert.AreEqual("error." + kind, message.Name.ToString());
 		Assert.IsFalse(message.Data.IsUndefined);
 		Assert.AreEqual(kind == "communication" ? "send" : null, message.SendId?.ToString());
-		Assert.AreEqual(logging ? 1 : 0, logger.Invocations.Count(invocation => invocation.Method.Name == "Write"));
+		Assert.AreEqual(expected: 1, logger.Invocations.Count(invocation => invocation.Method.Name == "Write"));
 	}
 
 	[TestMethod]
-	public async Task LoggerFailureQueuesOneAdditionalPlatformErrorWithoutRecursingForever()
+	public async Task FailingLogAddsNoErrorEventToTheOneOfTheMachine()
 	{
 		var queue = new EntityQueue<IIncomingEvent>();
 		var context = Mock.Of<IStateMachineContext>(value => value.InternalQueue == queue);
-		var logger = new Mock<ILogger<StateMachineInterpreter>>();
-		logger.Setup(value => value.IsEnabled(Level.Error)).Returns(true);
-		logger.Setup(value => value.Write(Level.Error, It.IsAny<int>(), It.IsAny<LoggingInterpolatedStringHandler>(), It.IsAny<Exception>()))
-			  .Throws(new InvalidOperationException("logger failed"));
-		var interpreter = CreateInterpreter(Mock.Of<IEventReader>(), CancellationToken.None, context, logger.Object);
+		var log = new RecordingLog { OnWrite = static _ => throw new InvalidOperationException("the log fails") };
+		var interpreter = CreateInterpreter(Mock.Of<IEventReader>(), CancellationToken.None, context, log.CreateLogger<StateMachineInterpreter>());
+
 		await ReportError(interpreter, new InvalidOperationException("execution failed"));
-		Assert.HasCount(expected: 2, queue);
+
 		Assert.AreEqual(EventName.ErrorExecution, queue.Dequeue().Name);
-		Assert.AreEqual(EventName.ErrorPlatform, queue.Dequeue().Name);
-		Assert.AreEqual(expected: 2, logger.Invocations.Count(invocation => invocation.Method.Name == "Write"));
+		Assert.IsEmpty(queue);
+		Assert.HasCount(expected: 1, log.Entries);
 	}
 
 	private static async Task ReportError(StateMachineInterpreter interpreter, Exception exception)
 	{
 		var method = typeof(StateMachineInterpreter).GetMethod(name: "Error", BindingFlags.Instance | BindingFlags.NonPublic)!;
-		await (ValueTask)method.Invoke(interpreter, [new object(), exception, true])!;
+		await (ValueTask)method.Invoke(interpreter, [new object(), exception])!;
 	}
 
 	[TestMethod]

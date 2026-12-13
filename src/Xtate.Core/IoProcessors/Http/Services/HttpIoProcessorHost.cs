@@ -16,7 +16,6 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Net;
-using Xtate.Logging.Extensions;
 using Xtate.IoC.Options;
 using Xtate.Logging;
 
@@ -77,7 +76,7 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 	protected override async ValueTask Start()
 	{
 		// Once at the start of the host: the options take effect silently, and a restart of the listener does not repeat them.
-		await LogSafely.Write(() => Logger.WriteHttpOptions(OptionsEventId, _options, listens: Listener.Prefixes.Count > 0)).ConfigureAwait(false);
+		await Logger.WriteHttpOptions(OptionsEventId, _options, listens: Listener.Prefixes.Count > 0).ConfigureAwait(false);
 
 		await base.Start().ConfigureAwait(false);
 	}
@@ -129,7 +128,7 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 			{
 				response.StatusCode = (int)HttpStatusCode.BadRequest;
 
-				await LogSafely.Write(() => Logger.Write(Level.Info, BadRequestEventId, $@"HTTP request without an address is refused. Method: [{request.HttpMethod:@method}], RemoteAddress: [{request.RemoteEndPoint?.Address:@remoteAddress}]")).ConfigureAwait(false);
+				await Logger.Write(Level.Info, BadRequestEventId, $@"HTTP request without an address is refused. Method: [{request.HttpMethod:@method}], RemoteAddress: [{request.RemoteEndPoint?.Address:@remoteAddress}]").ConfigureAwait(false);
 
 				return;
 			}

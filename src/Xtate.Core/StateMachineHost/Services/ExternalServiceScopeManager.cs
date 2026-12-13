@@ -117,10 +117,10 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 			catch (Exception cleanupException)
 			{
 				// The starter gets the failure of the start, which is the cause; the failure of the cleanup is recorded here.
-				await LogSafely.Write(() => LoggerBase.Write(Level.Error,
+				await LoggerBase.Write(Level.Error,
 						CleanupAfterFailedStartEventId,
 						$@"Cleanup after the failed start of the invoke failed. InvokeId: [{externalServiceClass.InvokeId:@invokeId}], StartFailure: [{ex.GetType().Name:@startFailure}]",
-						cleanupException)).ConfigureAwait(false);
+						cleanupException).ConfigureAwait(false);
 			}
 
 			throw;
@@ -200,9 +200,9 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 
 		// Written here and not by the controller: that one lives in the scope of the invoke, where each invoke would build the enrichers of
 		// its own logger. The failure of the service is a record of the controller; a suspended invoke ends here with its exception.
-		await LogSafely.Write(() => LoggerBase.Write(Level.Debug,
+		await LoggerBase.Write(Level.Debug,
 				EndedEventId,
-				$@"Invoke ended. InvokeId: [{invokeId:@invokeId}], ServiceType: [{((IExternalServiceType)externalServiceClass).Type.ToLogString():@serviceType}], Exception: [{exception?.GetType().Name:@exceptionType}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")).ConfigureAwait(false);
+				$@"Invoke ended. InvokeId: [{invokeId:@invokeId}], ServiceType: [{((IExternalServiceType)externalServiceClass).Type.ToLogString():@serviceType}], Exception: [{exception?.GetType().Name:@exceptionType}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]").ConfigureAwait(false);
 
 		try
 		{
@@ -213,10 +213,10 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 			cleanupException = ex;
 
 			// Nobody reads the result of the invoke: ExternalServiceManager.Start drops it.
-			await LogSafely.Write(() => LoggerBase.Write(ex is OperationCanceledException ? Level.Debug : Level.Error,
+			await LoggerBase.Write(ex is OperationCanceledException ? Level.Debug : Level.Error,
 					CleanupFailedEventId,
 					$@"Cleanup of the invoke failed. InvokeId: [{invokeId:@invokeId}], ServiceType: [{((IExternalServiceType)externalServiceClass).Type.ToLogString():@serviceType}]",
-					ex)).ConfigureAwait(false);
+					ex).ConfigureAwait(false);
 		}
 
 		switch (exception, cleanupException)

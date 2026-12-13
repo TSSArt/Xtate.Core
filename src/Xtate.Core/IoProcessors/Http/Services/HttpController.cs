@@ -222,9 +222,9 @@ public class HttpController
 		using var httpResponseMessage = await httpClient.SendAsync(httpRequestMessage, token).ConfigureAwait(false);
 
 		// A failure of the send is logged by the sender, without the target: this record has it.
-		await LogSafely.Write(() => Logger.Write(Level.Debug,
+		await Logger.Write(Level.Debug,
 						   EventSentEventId,
-						   $@"Event is sent over HTTP. Target: [{target.ToLogString():@target}], EventName: [{routerEvent.Name:@eventName}], SendId: [{routerEvent.SendId:@sendId}], SenderServiceId: [{routerEvent.SenderServiceId:@senderServiceId}], StatusCode: [{(int)httpResponseMessage.StatusCode:@statusCode}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")).ConfigureAwait(false);
+						   $@"Event is sent over HTTP. Target: [{target.ToLogString():@target}], EventName: [{routerEvent.Name:@eventName}], SendId: [{routerEvent.SendId:@sendId}], SenderServiceId: [{routerEvent.SenderServiceId:@senderServiceId}], StatusCode: [{(int)httpResponseMessage.StatusCode:@statusCode}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]").ConfigureAwait(false);
 
 		httpResponseMessage.EnsureSuccessStatusCode();
 	}
@@ -320,9 +320,9 @@ public class HttpController
 
 			if (!TryMatchTarget(url, out targetServiceId))
 			{
-				await LogSafely.Write(() => Logger.Write(Level.Warning,
+				await Logger.Write(Level.Warning,
 								   RequestAddressMismatchEventId,
-								   $@"HTTP request does not match PublicBaseUrl, it is refused. Method: [{request.Method:@method}], Address: [{request.Url.ToLogString():@address}], Expected: [{_base.ToLogString():@expected}]")).ConfigureAwait(false);
+								   $@"HTTP request does not match PublicBaseUrl, it is refused. Method: [{request.Method:@method}], Address: [{request.Url.ToLogString():@address}], Expected: [{_base.ToLogString():@expected}]").ConfigureAwait(false);
 
 				return new HttpEventResponse(HttpStatusCode.InternalServerError);
 			}
@@ -333,37 +333,37 @@ public class HttpController
 		}
 		catch (HttpRequestProcessException ex)
 		{
-			await LogSafely.Write(() => Logger.Write(Level.Warning,
+			await Logger.Write(Level.Warning,
 							   RequestRefusedEventId,
 							   $@"HTTP request is refused. Status: [{(int)ex.StatusCode:@status}], Method: [{request.Method:@method}], Path: [{request.Url.AbsolutePath:@path}], MediaType: [{request.Headers[ContentTypeHeader]?.Split(';')[0].Trim():@mediaType}], MaxMessageSize: [{_options.MaxMessageSize:@maxMessageSize}]",
-							   ex)).ConfigureAwait(false);
+							   ex).ConfigureAwait(false);
 
 			return new HttpEventResponse(ex.StatusCode);
 		}
 		catch (StateMachineInAnotherHostException ex) when (ex.HostUri is { } hostUri)
 		{
-			await LogSafely.Write(() => Logger.Write(Level.Info,
+			await Logger.Write(Level.Info,
 							   RedirectedEventId,
-							   $@"Event is for a state machine in another host, the sender is redirected. TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent?.Name:@eventName}], Host: [{hostUri.ToLogString():@host}]")).ConfigureAwait(false);
+							   $@"Event is for a state machine in another host, the sender is redirected. TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent?.Name:@eventName}], Host: [{hostUri.ToLogString():@host}]").ConfigureAwait(false);
 
 			// The event belongs to the host with this address: the sender repeats the request there, as it is.
 			return new HttpEventResponse(HttpStatusCode.TemporaryRedirect, new Uri(hostUri, _base.MakeRelativeUri(url)));
 		}
 		catch (StateMachineInAnotherHostException ex)
 		{
-			await LogSafely.Write(() => Logger.Write(Level.Warning,
+			await Logger.Write(Level.Warning,
 							   MisdirectedEventId,
 							   $@"Event is for a state machine in another host that is not known, the sender cannot go on. TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent?.Name:@eventName}]",
-							   ex)).ConfigureAwait(false);
+							   ex).ConfigureAwait(false);
 
 			// The event belongs to another host, and which one is not known.
 			return new HttpEventResponse(MisdirectedRequest);
 		}
 		catch (EventRefusedException ex)
 		{
-			await LogSafely.Write(() => Logger.Write(Level.Info,
+			await Logger.Write(Level.Info,
 							   RefusedEventId,
-							   $@"Event is not taken, the sender sends it again later. TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent?.Name:@eventName}], SendId: [{incomingEvent?.SendId:@sendId}], Reason: [{ex.Message:@reason}]")).ConfigureAwait(false);
+							   $@"Event is not taken, the sender sends it again later. TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent?.Name:@eventName}], SendId: [{incomingEvent?.SendId:@sendId}], Reason: [{ex.Message:@reason}]").ConfigureAwait(false);
 
 			// The event was not taken, and the sender sends it again later.
 			return new HttpEventResponse(HttpStatusCode.ServiceUnavailable);
@@ -371,10 +371,10 @@ public class HttpController
 		catch (Exception ex)
 		{
 			// A cancelled token is the stop of the server or a client that went away.
-			await LogSafely.Write(() => Logger.Write(token.IsCancellationRequested ? Level.Debug : Level.Error,
+			await Logger.Write(token.IsCancellationRequested ? Level.Debug : Level.Error,
 							   ReceiveFailedEventId,
 							   $@"Receiving of an HTTP event failed. Method: [{request.Method:@method}], Path: [{request.Url.AbsolutePath:@path}], TargetServiceId: [{targetServiceId:@targetServiceId}], SendId: [{incomingEvent?.SendId:@sendId}]",
-							   ex)).ConfigureAwait(false);
+							   ex).ConfigureAwait(false);
 
 			return new HttpEventResponse(HttpStatusCode.InternalServerError);
 		}

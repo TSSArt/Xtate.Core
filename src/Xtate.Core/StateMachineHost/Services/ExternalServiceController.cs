@@ -21,7 +21,6 @@ using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.Logging;
-using Xtate.Logging.Extensions;
 using Xtate.Scxml;
 using Xtate.StateMachine;
 
@@ -101,10 +100,10 @@ public class ExternalServiceController : IExternalServiceController, IAsyncIniti
 		// so it is recorded here. A cancelled service, or an invoked state machine that was told to end, is the end of its invoke, not a failure.
 		var level = exception is OperationCanceledException or StateMachineDestroyedException { IsRequested: true } ? Level.Debug : Level.Warning;
 
-		await LogSafely.Write(() => LoggerBase.Write(level,
+		await LoggerBase.Write(level,
 				ServiceFailedEventId,
 				$@"Invoke failed. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], ServiceType: [{ExternalService.GetType().Name:@serviceType}], ExceptionType: [{exception.GetType().Name:@exceptionType}]",
-				exception)).ConfigureAwait(false);
+				exception).ConfigureAwait(false);
 
 		try
 		{
@@ -115,10 +114,10 @@ public class ExternalServiceController : IExternalServiceController, IAsyncIniti
 		catch (Exception ex)
 		{
 			// The send fails on the token of an invoke that was cancelled too: that is not a fault.
-			await LogSafely.Write(() => LoggerBase.Write(ex is OperationCanceledException ? Level.Debug : Level.Error,
+			await LoggerBase.Write(ex is OperationCanceledException ? Level.Debug : Level.Error,
 					SendErrorToParentFailedEventId,
 					$@"The failure of the invoke is not delivered to the parent. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], ServiceType: [{ExternalService.GetType().Name:@serviceType}]",
-					ex)).ConfigureAwait(false);
+					ex).ConfigureAwait(false);
 		}
 	}
 

@@ -91,7 +91,7 @@ public class IoBoundTaskScheduler : TaskScheduler
 			// The attempt is repeated at once, so a worker that cannot start would write one record after another: at most one in a while.
 			if (SchedulerQueue.TryPeek(out var scheduler) && scheduler._logger is { } logger && ShouldReportWorkerStartFailure())
 			{
-				Wait(() => logger.Write(Level.Error, WorkerStartFailedEventId, $@"IoBoundTaskScheduler cannot start a worker thread, blocking work waits. Waiting: [{scheduler._taskQueue.Count:@queueLength}]", ex));
+				Wait(logger.Write(Level.Error, WorkerStartFailedEventId, $@"IoBoundTaskScheduler cannot start a worker thread, blocking work waits. Waiting: [{scheduler._taskQueue.Count:@queueLength}]", ex));
 			}
 
 			WaitingSemaphore.Release();
@@ -138,28 +138,19 @@ public class IoBoundTaskScheduler : TaskScheduler
 		// The failure is rethrown on a thread of nobody, which ends the process: this is the last place to write it.
 		if (_logger is { } logger)
 		{
-			Wait(() => logger.Write(Level.Error, SchedulerFailedEventId, $@"IoBoundTaskScheduler infrastructure failure. MaximumConcurrencyLevel: [{MaximumConcurrencyLevel:@maximumConcurrencyLevel}]", ex));
+			Wait(logger.Write(Level.Error, SchedulerFailedEventId, $@"IoBoundTaskScheduler infrastructure failure. MaximumConcurrencyLevel: [{MaximumConcurrencyLevel:@maximumConcurrencyLevel}]", ex));
 		}
 	}
 
 	/// <summary>
-	///     Waits for a record written from a thread that has nobody to await it: the process may end right after. A failing
-	///     log writer must neither hide the failure of the scheduler nor stop a worker.
+	///     Waits for a record written from a thread that has nobody to await it: the process may end right after. Not for
+	///     longer than <see cref="WriteTimeout" />: a log that hangs must not stop a worker.
 	/// </summary>
-	private static void Wait(Func<ValueTask> write)
+	private static void Wait(ValueTask write)
 	{
-		try
+		if (!write.IsCompleted)
 		{
-			var task = write();
-
-			if (!task.IsCompleted)
-			{
-				task.AsTask().Wait(WriteTimeout);
-			}
-		}
-		catch
-		{
-			// Nothing else can be done from here.
+			write.AsTask().Wait(WriteTimeout);
 		}
 	}
 

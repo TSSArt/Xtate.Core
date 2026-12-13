@@ -15,7 +15,6 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using Xtate.Logging.Extensions;
 using Xtate.IoProcessors.NamedPipe.Internal;
 using Xtate.Logging;
 
@@ -72,10 +71,10 @@ public abstract class ResilientIoProcessorHostBase : IoProcessorHostBase
 			}
 			catch (Exception ex)
 			{
-				await LogSafely.Write(() => LoggerBase.Write(Level.Error,
+				await LoggerBase.Write(Level.Error,
 									   BackgroundProcessFailedEventId,
 									   $@"An error occurred in the background process, it is tried again. Host: [{GetType().Name:@host}], Address: [{Address:@address}], Attempt: [{attempt:@attempt}], DelayMs: [{delayedTries.NextDelay.TotalMilliseconds:@delayMs|F0}]",
-									   ex)).ConfigureAwait(false);
+									   ex).ConfigureAwait(false);
 			}
 
 			try

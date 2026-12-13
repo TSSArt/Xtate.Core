@@ -98,7 +98,7 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 			// First the cancel, then its record: an event whose time comes while the log writes would be sent after its cancel.
 			await CancelScheduledEvents(scheduledEventList, token).ConfigureAwait(false);
 
-			await LogSafely.Write(() => LoggerBase.Write(Level.Debug, CancelEventEventId, $@"Delayed events are cancelled. SendId: [{sendId:@sendId}], Count: [{scheduledEventList.Count:@count}]")).ConfigureAwait(false);
+			await LoggerBase.Write(Level.Debug, CancelEventEventId, $@"Delayed events are cancelled. SendId: [{sendId:@sendId}], Count: [{scheduledEventList.Count:@count}]").ConfigureAwait(false);
 		}
 		else
 		{
@@ -157,7 +157,7 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 		if (cancels.Count > 0)
 		{
 			// The state machine ended before its events were sent.
-			await LogSafely.Write(() => LoggerBase.Write(Level.Debug, DiscardedEventId, $@"Delayed events are discarded with their scheduler. Count: [{cancels.Count:@count}]")).ConfigureAwait(false);
+			await LoggerBase.Write(Level.Debug, DiscardedEventId, $@"Delayed events are discarded with their scheduler. Count: [{cancels.Count:@count}]").ConfigureAwait(false);
 		}
 	}
 

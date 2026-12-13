@@ -18,7 +18,6 @@
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using Xtate.Logging;
-using Xtate.Logging.Extensions;
 
 namespace Xtate.StateMachineHost.Services;
 
@@ -38,7 +37,6 @@ public class StateMachineHost : IStateMachineHost
 
 	private readonly Stack<IIoProcessorHost> _ioProcessorHosts = new();
 
-	/// <summary>Its records are written safely: a log that fails must not keep a host from starting, or from stopping what runs.</summary>
 	public required ILogger<StateMachineHost> LoggerBase { private get; [SetByIoC] init; }
 
 	public required IAsyncEnumerable<IIoProcessorHost> IoProcessorHosts { private get; [SetByIoC] init; }
@@ -67,12 +65,12 @@ public class StateMachineHost : IStateMachineHost
 				}
 				catch (Exception ex)
 				{
-					await LogSafely.Write(() => LoggerBase.Write(Level.Error, StartFailedEventId, $@"I/O processor host failed to start. Host: [{ioProcessorHost.GetType().Name:@host}]", ex)).ConfigureAwait(false);
+					await LoggerBase.Write(Level.Error, StartFailedEventId, $@"I/O processor host failed to start. Host: [{ioProcessorHost.GetType().Name:@host}]", ex).ConfigureAwait(false);
 
 					throw;
 				}
 
-				await LogSafely.Write(() => LoggerBase.Write(Level.Info, HostStartedEventId, $@"I/O processor host started. Host: [{ioProcessorHost.GetType().Name:@host}]")).ConfigureAwait(false);
+				await LoggerBase.Write(Level.Info, HostStartedEventId, $@"I/O processor host started. Host: [{ioProcessorHost.GetType().Name:@host}]").ConfigureAwait(false);
 			}
 		}
 		catch
@@ -83,14 +81,14 @@ public class StateMachineHost : IStateMachineHost
 			throw;
 		}
 
-		await LogSafely.Write(() => LoggerBase.Write(Level.Info, StartedEventId, $@"State machine host started. IoProcessorHosts: [{_ioProcessorHosts.Count:@count}]")).ConfigureAwait(false);
+		await LoggerBase.Write(Level.Info, StartedEventId, $@"State machine host started. IoProcessorHosts: [{_ioProcessorHosts.Count:@count}]").ConfigureAwait(false);
 	}
 
 	protected virtual async ValueTask Stop()
 	{
 		var stopwatch = Stopwatch.StartNew();
 
-		await LogSafely.Write(() => LoggerBase.Write(Level.Info, StoppingEventId, $@"State machine host is stopping. IoProcessorHosts: [{_ioProcessorHosts.Count:@count}]")).ConfigureAwait(false);
+		await LoggerBase.Write(Level.Info, StoppingEventId, $@"State machine host is stopping. IoProcessorHosts: [{_ioProcessorHosts.Count:@count}]").ConfigureAwait(false);
 
 		var failures = new List<Exception>();
 
@@ -106,7 +104,7 @@ public class StateMachineHost : IStateMachineHost
 			failures.Add(ex);
 		}
 
-		await LogSafely.Write(() => LoggerBase.Write(Level.Info, StoppedEventId, $@"State machine host stopped. Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}], Failures: [{failures.Count:@failures}]")).ConfigureAwait(false);
+		await LoggerBase.Write(Level.Info, StoppedEventId, $@"State machine host stopped. Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}], Failures: [{failures.Count:@failures}]").ConfigureAwait(false);
 
 		switch (failures.Count)
 		{
@@ -132,7 +130,7 @@ public class StateMachineHost : IStateMachineHost
 			}
 			catch (Exception ex)
 			{
-				await LogSafely.Write(() => LoggerBase.Write(Level.Error, StopFailedEventId, $@"I/O processor host failed to stop. Host: [{ioProcessorHost.GetType().Name:@host}]", ex)).ConfigureAwait(false);
+				await LoggerBase.Write(Level.Error, StopFailedEventId, $@"I/O processor host failed to stop. Host: [{ioProcessorHost.GetType().Name:@host}]", ex).ConfigureAwait(false);
 
 				failures?.Add(ex);
 			}

@@ -15,15 +15,24 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Diagnostics;
 using System.Globalization;
 using Xtate.Logging.Internal;
 using Xtate.Logging.Provider;
 
 namespace Xtate.Logging.Services;
 
+/// <summary>
+///     Writes a record to every log provider. A provider, an enricher or a parser that fails costs its own part of the record:
+///     the other providers still get theirs, and the caller never sees the failure (<see cref="ILogger{TSource}" />).
+/// </summary>
 [InstantiatedByIoC]
 public class Logger<TSource> : ILogger<TSource>
 {
+	private static readonly ImmutableArray<IEntityParserHandler> ExceptionOnly = [new ExceptionHandler()];
+
+	private static int _failureReported;
+
 	private ImmutableArray<IEntityParserHandler> _entityParserHandlers;
 
 	private ImmutableArray<ILogEnricher<TSource>> _logEnrichers;
@@ -42,7 +51,7 @@ public class Logger<TSource> : ILogger<TSource>
 	{
 		foreach (var logWriter in LogWriters)
 		{
-			if (logWriter.IsEnabled(level))
+			if (IsEnabled(logWriter, level))
 			{
 				return true;
 			}
@@ -50,7 +59,7 @@ public class Logger<TSource> : ILogger<TSource>
 
 		foreach (var logWriter in NonGenericLogWriters)
 		{
-			if (logWriter.IsEnabled(typeof(TSource), level))
+			if (IsEnabled(logWriter, level))
 			{
 				return true;
 			}
@@ -84,6 +93,52 @@ public class Logger<TSource> : ILogger<TSource>
 		Write(level, eventId, message: null, formattedMessage, entity);
 
 #endregion
+
+	private static bool IsEnabled(ILogProvider<TSource> logWriter, Level level)
+	{
+		try
+		{
+			return logWriter.IsEnabled(level);
+		}
+		catch (Exception ex)
+		{
+			ReportFailure(ex);
+
+			return false;
+		}
+	}
+
+	private static bool IsEnabled(ILogProvider logWriter, Level level)
+	{
+		try
+		{
+			return logWriter.IsEnabled(typeof(TSource), level);
+		}
+		catch (Exception ex)
+		{
+			ReportFailure(ex);
+
+			return false;
+		}
+	}
+
+	/// <summary>The log itself is broken here, so its failure goes to the .NET trace: once, because the next record may fail the same way.</summary>
+	private static void ReportFailure(Exception exception)
+	{
+		if (Interlocked.Exchange(ref _failureReported, value: 1) != 0)
+		{
+			return;
+		}
+
+		try
+		{
+			Trace.TraceError($"Xtate: the log failed, a record is lost. Source: [{typeof(TSource).FullName}], ExceptionType: [{exception.GetType().FullName}]");
+		}
+		catch (Exception)
+		{
+			// There is nobody left to tell.
+		}
+	}
 
 	private ValueTask Write<TEntity>(Level level,
 									 int eventId,
@@ -123,41 +178,60 @@ public class Logger<TSource> : ILogger<TSource>
 			{
 				// A service shared by the container outlives the scope its logger came from. The record is still written: the session
 				// of that scope is over, so there is nothing to add to it but an exception.
-				_entityParserHandlers = [new ExceptionHandler()];
+				_entityParserHandlers = ExceptionOnly;
 				_logEnrichers = [];
+			}
+			catch (Exception ex)
+			{
+				// This record is written without them, the next one tries to get them again.
+				ReportFailure(ex);
 			}
 		}
 
 		foreach (var logWriter in LogWriters)
 		{
-			if (logWriter.IsEnabled(level))
+			try
 			{
-				var properties = entity is not Empty ? EnumerateProperties(logWriter, entity) : null;
-				var parameters = EnumerateParameters(logWriter, messageParameters, properties);
+				if (logWriter.IsEnabled(level))
+				{
+					var properties = entity is not Empty ? EnumerateProperties(logWriter, entity) : null;
+					var parameters = EnumerateParameters(logWriter, messageParameters, properties);
 
-				await logWriter.Write(level, eventId, message, parameters).ConfigureAwait(false);
+					await logWriter.Write(level, eventId, message, parameters).ConfigureAwait(false);
+				}
+			}
+			catch (Exception ex)
+			{
+				ReportFailure(ex);
 			}
 		}
 
 		foreach (var logWriter in NonGenericLogWriters)
 		{
-			if (logWriter.IsEnabled(typeof(TSource), level))
+			try
 			{
-				var properties = entity is not Empty ? EnumerateProperties(logWriter, typeof(TSource), entity) : null;
-				var parameters = EnumerateParameters(logWriter, typeof(TSource), messageParameters, properties);
+				if (logWriter.IsEnabled(typeof(TSource), level))
+				{
+					var properties = entity is not Empty ? EnumerateProperties(logWriter, typeof(TSource), entity) : null;
+					var parameters = EnumerateParameters(logWriter, typeof(TSource), messageParameters, properties);
 
-				await logWriter.Write(typeof(TSource), level, eventId, message, parameters).ConfigureAwait(false);
+					await logWriter.Write(typeof(TSource), level, eventId, message, parameters).ConfigureAwait(false);
+				}
+			}
+			catch (Exception ex)
+			{
+				ReportFailure(ex);
 			}
 		}
 	}
 
 	private IEnumerable<LoggingParameter> EnumerateProperties<TEntity>(ILogProvider<TSource> logProvider, TEntity entity)
 	{
-		foreach (var entityParserHandler in _entityParserHandlers)
+		foreach (var entityParserHandler in _entityParserHandlers.IsDefault ? ExceptionOnly : _entityParserHandlers)
 		{
-			if (logProvider.IsEnabled(entityParserHandler.Level) && entityParserHandler.EnumerateProperties(entity) is { } enumerable)
+			if (logProvider.IsEnabled(entityParserHandler.Level))
 			{
-				foreach (var parameter in enumerable)
+				foreach (var parameter in Collect(() => entityParserHandler.EnumerateProperties(entity)))
 				{
 					yield return parameter;
 				}
@@ -167,11 +241,11 @@ public class Logger<TSource> : ILogger<TSource>
 
 	private IEnumerable<LoggingParameter> EnumerateProperties<TEntity>(ILogProvider logProvider, Type source, TEntity entity)
 	{
-		foreach (var entityParserHandler in _entityParserHandlers)
+		foreach (var entityParserHandler in _entityParserHandlers.IsDefault ? ExceptionOnly : _entityParserHandlers)
 		{
-			if (logProvider.IsEnabled(source, entityParserHandler.Level) && entityParserHandler.EnumerateProperties(entity) is { } enumerable)
+			if (logProvider.IsEnabled(source, entityParserHandler.Level))
 			{
-				foreach (var parameter in enumerable)
+				foreach (var parameter in Collect(() => entityParserHandler.EnumerateProperties(entity)))
 				{
 					yield return parameter;
 				}
@@ -199,20 +273,15 @@ public class Logger<TSource> : ILogger<TSource>
 			}
 		}
 
-		foreach (var enricher in _logEnrichers)
+		foreach (var enricher in _logEnrichers.IsDefault ? [] : _logEnrichers)
 		{
 			if (logProvider.IsEnabled(enricher.Level))
 			{
-				string? ns = null;
+				var ns = enricher.Namespace ?? enricher.GetType().Name;
 
-				if (enricher.EnumerateProperties() is { } properties)
+				foreach (var parameter in Collect(enricher.EnumerateProperties))
 				{
-					ns ??= enricher.Namespace ?? enricher.GetType().Name;
-
-					foreach (var parameter in properties)
-					{
-						yield return parameter with { Namespace = ns };
-					}
+					yield return parameter with { Namespace = ns };
 				}
 			}
 		}
@@ -239,23 +308,38 @@ public class Logger<TSource> : ILogger<TSource>
 			}
 		}
 
-		foreach (var enricher in _logEnrichers)
+		foreach (var enricher in _logEnrichers.IsDefault ? [] : _logEnrichers)
 		{
 			if (logProvider.IsEnabled(source, enricher.Level))
 			{
-				string? ns = null;
+				var ns = enricher.Namespace ?? enricher.GetType().Name;
 
-				if (enricher.EnumerateProperties() is { } properties)
+				foreach (var parameter in Collect(enricher.EnumerateProperties))
 				{
-					ns ??= enricher.Namespace ?? enricher.GetType().Name;
-
-					foreach (var parameter in properties)
-					{
-						yield return parameter with { Namespace = ns };
-					}
+					yield return parameter with { Namespace = ns };
 				}
 			}
 		}
+	}
+
+	/// <summary>The properties of one source, before the provider sees any: a source that fails keeps those it gave and costs nothing else.</summary>
+	private static List<LoggingParameter> Collect(Func<IEnumerable<LoggingParameter>?> source)
+	{
+		var properties = new List<LoggingParameter>();
+
+		try
+		{
+			foreach (var property in source() ?? [])
+			{
+				properties.Add(property);
+			}
+		}
+		catch (Exception ex)
+		{
+			ReportFailure(ex);
+		}
+
+		return properties;
 	}
 
 	private sealed class ExceptionHandler : EntityParserBase<Exception>

@@ -185,19 +185,19 @@ public class HttpClientService : ExternalServiceBase
 		catch (HttpRequestException ex)
 		{
 			// The machine gets a normal answer with status 0 and the message; the type, the inner exception and the stack are only here.
-			await LogSafely.Write(() => Logger.Write(Level.Warning,
+			await Logger.Write(Level.Warning,
 							   RequestFailedEventId,
 							   $@"HTTP request failed. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Method: [{method:@method}], Target: [{Source.ToLogString():@target}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]",
-							   ex)).ConfigureAwait(false);
+							   ex).ConfigureAwait(false);
 
 			return new Response { ExceptionStatus = ex.Message };
 		}
 
 		using (response)
 		{
-			await LogSafely.Write(() => Logger.Write(Level.Debug,
+			await Logger.Write(Level.Debug,
 							   RequestEventId,
-							   $@"HTTP request is done. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Method: [{method:@method}], Target: [{Source.ToLogString():@target}], StatusCode: [{(int)response.StatusCode:@statusCode}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")).ConfigureAwait(false);
+							   $@"HTTP request is done. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Method: [{method:@method}], Target: [{Source.ToLogString():@target}], StatusCode: [{(int)response.StatusCode:@statusCode}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]").ConfigureAwait(false);
 
 			var responseHeaders = new NameValueCollection();
 

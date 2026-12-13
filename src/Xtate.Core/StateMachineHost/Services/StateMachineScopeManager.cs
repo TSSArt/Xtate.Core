@@ -113,7 +113,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		{
 			await entry.Scope.DisposeAsync().ConfigureAwait(false);
 
-			await LogSafely.Write(() => LoggerBase.Write(Level.Warning, TerminatedEventId, $@"State machine is terminated without its exit handlers. SessionId: [{sessionId:@sessionId}]")).ConfigureAwait(false);
+			await LoggerBase.Write(Level.Warning, TerminatedEventId, $@"State machine is terminated without its exit handlers. SessionId: [{sessionId:@sessionId}]").ConfigureAwait(false);
 
 			try
 			{
@@ -127,7 +127,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 	{
 		if (_scopes is { Count: > 0 } scopes)
 		{
-			await LogSafely.Write(() => LoggerBase.Write(Level.Info, DestroyAllEventId, $@"Destroy all state machines. Count: [{scopes.Count:@count}]")).ConfigureAwait(false);
+			await LoggerBase.Write(Level.Info, DestroyAllEventId, $@"Destroy all state machines. Count: [{scopes.Count:@count}]").ConfigureAwait(false);
 		}
 
 		await Task.WhenAll(DestroyTasks(reason)).ConfigureAwait(false);
@@ -160,7 +160,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 			// The session is known before anything of the start waits: an event for it waits for the state machine.
 			StateMachineCollection.Register(stateMachineClass.SessionId);
 
-			await LogSafely.Write(() => LogStarting(stateMachineClass, securityContext)).ConfigureAwait(false);
+			await LogStarting(stateMachineClass, securityContext).ConfigureAwait(false);
 
 			controller = await Start(serviceProvider, stateMachineClass).ConfigureAwait(false);
 		}
@@ -175,7 +175,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 			catch (Exception cleanupException)
 			{
 				// The starter gets the failure of the start, which is the cause; the failure of the cleanup is recorded here.
-				await LogSafely.Write(() => LoggerBase.Write(Level.Error, CleanupAfterFailedStartEventId, $@"Cleanup after the failed start of the state machine failed. SessionId: [{stateMachineClass.SessionId:@sessionId}], StartFailure: [{ex.GetType().Name:@startFailure}]", cleanupException)).ConfigureAwait(false);
+				await LoggerBase.Write(Level.Error, CleanupAfterFailedStartEventId, $@"Cleanup after the failed start of the state machine failed. SessionId: [{stateMachineClass.SessionId:@sessionId}], StartFailure: [{ex.GetType().Name:@startFailure}]", cleanupException).ConfigureAwait(false);
 			}
 			finally
 			{
@@ -232,9 +232,8 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 			exception = ex;
 		}
 
-		// The exception of a failure is logged by the task monitor of the controller; here is only how the state machine ended. A log that
-		// fails must not keep the state machine: everybody who waits for its result would wait forever.
-		await LogSafely.Write(() => LoggerBase.Write(Level.Info, EndedEventId, $@"State machine ended. SessionId: [{stateMachineClass.SessionId:@sessionId}], Outcome: [{GetOutcome(exception):@outcome}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")).ConfigureAwait(false);
+		// The exception of a failure is logged by the task monitor of the controller; here is only how the state machine ended.
+		await LoggerBase.Write(Level.Info, EndedEventId, $@"State machine ended. SessionId: [{stateMachineClass.SessionId:@sessionId}], Outcome: [{GetOutcome(exception):@outcome}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]").ConfigureAwait(false);
 
 		try
 		{
@@ -245,7 +244,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 			cleanupException = ex;
 
 			// The result is read by nobody for a state machine started by the host or by <start>.
-			await LogSafely.Write(() => LoggerBase.Write(ex is OperationCanceledException ? Level.Debug : Level.Error, CleanupFailedEventId, $@"Cleanup of the state machine failed. SessionId: [{stateMachineClass.SessionId:@sessionId}]", ex)).ConfigureAwait(false);
+			await LoggerBase.Write(ex is OperationCanceledException ? Level.Debug : Level.Error, CleanupFailedEventId, $@"Cleanup of the state machine failed. SessionId: [{stateMachineClass.SessionId:@sessionId}]", ex).ConfigureAwait(false);
 		}
 
 		switch (exception, cleanupException)

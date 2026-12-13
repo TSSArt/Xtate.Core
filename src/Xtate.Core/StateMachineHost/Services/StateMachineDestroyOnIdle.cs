@@ -47,19 +47,6 @@ public class StateMachineDestroyOnIdle
 		return new ValueTask<INotifyStateChanged?>(stateTracker);
 	}
 
-	/// <summary>Writes a record from the thread of the timer, where a logger that throws at the call would end the process.</summary>
-	private void Record(Func<ValueTask> write)
-	{
-		try
-		{
-			write().Forget(TaskMonitor);
-		}
-		catch (Exception)
-		{
-			// There is nobody left to tell. A write that fails later goes to the task monitor.
-		}
-	}
-
 	private sealed class StateTracker(StateMachineDestroyOnIdle owner) : INotifyStateChanged, IDisposable, IAsyncDisposable
 	{
 		private readonly Timer _destroyTimer = new(DestroyOnIdle, owner, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -110,13 +97,13 @@ public class StateMachineDestroyOnIdle
 			}
 			catch (Exception ex)
 			{
-				owner.Record(() => owner.Logger.Write(Level.Error, DestroySignalFailedEventId, Resources.Message_AnErrorOccurredWhileTriggeringTheDestroySignal, ex));
+				owner.Logger.Write(Level.Error, DestroySignalFailedEventId, Resources.Message_AnErrorOccurredWhileTriggeringTheDestroySignal, ex).Forget(owner.TaskMonitor);
 
 				return;
 			}
 
 			// This destroy has no requester: the reason is that the state machine was idle for too long.
-			owner.Record(() => owner.Logger.Write(Level.Info, IdleDestroyEventId, $@"State machine is destroyed because it was idle. IdleTimeout: [{owner.DestroyOnIdleTimeout?.IdleTimeout:@idleTimeout}]"));
+			owner.Logger.Write(Level.Info, IdleDestroyEventId, $@"State machine is destroyed because it was idle. IdleTimeout: [{owner.DestroyOnIdleTimeout?.IdleTimeout:@idleTimeout}]").Forget(owner.TaskMonitor);
 		}
 	}
 }

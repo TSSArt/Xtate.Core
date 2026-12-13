@@ -31,6 +31,11 @@ public interface ILogger
 /// </summary>
 /// <remarks>
 ///     <para>
+///         No member throws and no write returns a faulted task: a log that fails loses its record and changes nothing for the
+///         caller. Every implementation keeps this promise, and the callers build on it: a denial stays a denial and a booking
+///         is kept, whatever the log does. What the caller passes is computed by the caller and may still throw.
+///     </para>
+///     <para>
 ///         The <c>formattedMessage</c> overloads take an interpolated string. If the level is disabled, the
 ///         message is not built and the interpolation holes are not evaluated. If it is enabled, each hole is
 ///         rendered into the message text and also captured as a structured <see cref="Provider.LoggingParameter" />.
