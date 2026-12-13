@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.DataTypes;
+using Xtate.Logging;
 using Xtate.StateMachine;
 
 namespace Xtate.DataModel.Runtime;
@@ -42,7 +43,9 @@ public static class Runtime
 
 	public static bool InState(string stateId) => GetContext().InStateController.InState(Identifier.FromString(stateId));
 
-	public static ValueTask Log(string message, DataModelValue arguments = default) => GetContext().LogController.Log(message, arguments);
+	public static ValueTask Log(string message, DataModelValue arguments = default) => GetContext().LogController.Log(Level.Info, message, arguments);
+
+	public static ValueTask Log(Level level, string message, DataModelValue arguments = default) => GetContext().LogController.Log(level, message, arguments);
 
 	public static ValueTask SendEvent(IOutgoingEvent outgoingEvent) => GetContext().EventController.Send(outgoingEvent);
 

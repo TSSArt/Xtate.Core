@@ -18,6 +18,7 @@
 using Xtate.Ancestor;
 using Xtate.DataModel;
 using Xtate.Interpreter;
+using Xtate.Logging;
 using Xtate.Persistence.Extensions;
 using Xtate.Persistence.Internal;
 using Xtate.Scxml;
@@ -270,6 +271,7 @@ public class StateMachineReader
 			? new LogEntity
 			  {
 				  Ancestor = new EntityData(bucket),
+				  Level = bucket.GetEnum(Key.Level).As<Level>(),
 				  Label = bucket.GetString(Key.Label),
 				  Expression = RestoreValueExpression(bucket.Nested(Key.Expression))
 			  }

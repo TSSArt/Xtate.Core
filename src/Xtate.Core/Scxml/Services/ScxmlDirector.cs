@@ -19,6 +19,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Xml;
 using Xtate.Ancestor;
+using Xtate.Logging;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Builder;
 using Xtate.StateMachine.Validator;
@@ -389,6 +390,17 @@ public class ScxmlDirector : XmlDirector<ScxmlDirector>
 		return result;
 	}
 
+	// Accepts only the names of the levels, in any letter case. Enum.TryParse also takes numbers and lists.
+	private static Level AsLevel(string value)
+	{
+		if (!Enum.TryParse(value, ignoreCase: true, out Level level) || !string.Equals(level.ToString(), value, StringComparison.OrdinalIgnoreCase))
+		{
+			throw new ArgumentException(Res.Format(Resources.Exception_ValueCannotBeParsed, nameof(Level)));
+		}
+
+		return level;
+	}
+
 	private static int AsMilliseconds(string value)
 	{
 		Infra.RequiresNonEmptyString(value);
@@ -607,7 +619,8 @@ public class ScxmlDirector : XmlDirector<ScxmlDirector>
 	private async ValueTask<ILog> ReadLog() => (await Populate(LogBuilderFactory(CreateAncestor()), LogPolicy).ConfigureAwait(false)).Build();
 
 	private static void LogBuildPolicy(IPolicyBuilder<ILogBuilder> pb) =>
-		pb.OptionalAttribute(name: "label", (dr, b) => b.SetLabel(dr.AttributeValue))
+		pb.OptionalAttribute(name: "level", (dr, b) => b.SetLevel(AsLevel(dr.AttributeValue)))
+		  .OptionalAttribute(name: "label", (dr, b) => b.SetLabel(dr.AttributeValue))
 		  .OptionalAttribute(name: "expr", (dr, b) => b.SetExpression(dr.AsValueExpression(dr.AttributeValue)));
 
 	private async ValueTask<ISend> ReadSend() => (await Populate(SendBuilderFactory(CreateAncestor()), SendPolicy).ConfigureAwait(false)).Build();

@@ -21,6 +21,7 @@ using Xtate.DataModel;
 using Xtate.DataModel.Services;
 using Xtate.DataTypes;
 using Xtate.Interpreter.Model;
+using Xtate.Logging;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Internal;
 
@@ -249,6 +250,7 @@ public class InterpreterNodeCoverageTest
 		var node = new LogNode(new DocumentIdNode(documentIds), source);
 
 		Assert.AreSame(source, ((IAncestorProvider)node).Ancestor);
+		Assert.AreEqual(Level.Warning, node.Level);
 		Assert.AreEqual(expected: "label", node.Label);
 		Assert.AreSame(expression, node.Expression);
 		AssertDebugIdContainsDocumentId(node);
@@ -588,6 +590,8 @@ public class InterpreterNodeCoverageTest
 	private sealed class LogSource(string label, IValueExpression expression) : ExecutableSourceBase, ILog
 	{
 	#region Interface ILog
+
+		public Level Level => Level.Warning;
 
 		public string Label => label;
 

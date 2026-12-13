@@ -30,9 +30,9 @@ public class LogController : ILogController
 
 #region Interface ILogController
 
-	public ValueTask Log(string? message = null, DataModelValue arguments = default) => Logger.Write(Level.Info, EventId, message, arguments);
+	public ValueTask Log(Level level, string? message = null, DataModelValue arguments = default) => Logger.Write(level, EventId, message, arguments);
 
-	public bool IsEnabled => Logger.IsEnabled(Level.Info);
+	public bool IsEnabled(Level level) => Logger.IsEnabled(level);
 
 #endregion
 }

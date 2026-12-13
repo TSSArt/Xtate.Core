@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.Ancestor;
+using Xtate.Logging;
 using Xtate.StateMachine;
 
 namespace Xtate.DataModel.Services;
@@ -39,6 +40,8 @@ public abstract class LogEvaluator(ILog log) : ILog, IExecEvaluator, IAncestorPr
 	public virtual IValueExpression? Expression => log.Expression;
 
 	public virtual string? Label => log.Label;
+
+	public virtual Level Level => log.Level;
 
 #endregion
 }

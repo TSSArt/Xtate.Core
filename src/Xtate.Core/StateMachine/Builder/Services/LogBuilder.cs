@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using Xtate.Logging;
 using Xtate.StateMachine.Builder.Internal;
 
 namespace Xtate.StateMachine.Builder.Services;
@@ -26,9 +27,18 @@ public class LogBuilder : BuilderBase, ILogBuilder
 
 	private string? _label;
 
+	private Level _level;
+
 #region Interface ILogBuilder
 
-	public ILog Build() => new LogEntity { Ancestor = Ancestor, Label = _label, Expression = _expression };
+	public ILog Build() => new LogEntity { Ancestor = Ancestor, Level = _level, Label = _label, Expression = _expression };
+
+	public void SetLevel(Level level)
+	{
+		Infra.RequiresValidEnum(level);
+
+		_level = level;
+	}
 
 	public void SetLabel(string label)
 	{

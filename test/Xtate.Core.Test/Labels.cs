@@ -17,6 +17,7 @@
 
 using Xtate.DataModel;
 using Xtate.DataTypes;
+using Xtate.Logging;
 
 namespace Xtate.Core.Test;
 
@@ -36,7 +37,7 @@ internal sealed class Labels : ILogController
 
 #region Interface ILogController
 
-	public async ValueTask Log(string? message, DataModelValue arguments)
+	public async ValueTask Log(Level level, string? message, DataModelValue arguments)
 	{
 		Task? wait;
 
@@ -55,7 +56,7 @@ internal sealed class Labels : ILogController
 		}
 	}
 
-	public bool IsEnabled => true;
+	public bool IsEnabled(Level level) => true;
 
 #endregion
 

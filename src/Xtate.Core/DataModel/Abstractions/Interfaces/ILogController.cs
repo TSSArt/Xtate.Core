@@ -16,12 +16,13 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.DataTypes;
+using Xtate.Logging;
 
 namespace Xtate.DataModel;
 
 public interface ILogController
 {
-	bool IsEnabled { get; }
+	bool IsEnabled(Level level);
 
-	ValueTask Log(string? message, DataModelValue arguments);
+	ValueTask Log(Level level, string? message, DataModelValue arguments);
 }

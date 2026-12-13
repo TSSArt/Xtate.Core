@@ -35,7 +35,7 @@ public class DefaultLogEvaluator : LogEvaluator
 	{
 		var logController = await LogController().ConfigureAwait(false);
 
-		if (logController.IsEnabled)
+		if (logController.IsEnabled(base.Level))
 		{
 			var data = DataModelValue.Undefined;
 
@@ -45,7 +45,7 @@ public class DefaultLogEvaluator : LogEvaluator
 				data = DataModelValue.FromObject(obj).AsConstant();
 			}
 
-			await logController.Log(base.Label, data).ConfigureAwait(false);
+			await logController.Log(base.Level, base.Label, data).ConfigureAwait(false);
 		}
 	}
 }

@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.Ancestor;
+using Xtate.Logging;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Internal;
 
@@ -37,6 +38,8 @@ public class LogNode(DocumentIdNode documentIdNode, ILog log) : ExecutableEntity
 #endregion
 
 #region Interface ILog
+
+	public Level Level => log.Level;
 
 	public string? Label => log.Label;
 

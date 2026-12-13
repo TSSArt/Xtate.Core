@@ -205,5 +205,7 @@ internal enum Key
 
 	InvokeData,
 
-	RuntimeData
+	RuntimeData,
+
+	Level
 }

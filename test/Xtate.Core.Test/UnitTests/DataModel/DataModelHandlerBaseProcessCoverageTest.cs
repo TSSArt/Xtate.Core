@@ -18,6 +18,7 @@
 using Xtate.DataModel;
 using Xtate.DataModel.Services;
 using Xtate.DataTypes;
+using Xtate.Logging;
 using Xtate.StateMachine;
 
 namespace Xtate.Core.Test.UnitTests.DataModel;
@@ -191,6 +192,8 @@ public class DataModelHandlerBaseProcessCoverageTest
 	private sealed class LogSource : ILog
 	{
 	#region Interface ILog
+
+		public Level Level => Level.Info;
 
 		public string Label => "label";
 

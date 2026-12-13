@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.Ancestor;
+using Xtate.Logging;
 using Xtate.StateMachine.Internal;
 
 namespace Xtate.StateMachine;
@@ -36,6 +37,8 @@ public struct LogEntity : ILog, IVisitorEntity<LogEntity, ILog>, IAncestorProvid
 
 	public string? Label { get; set; }
 
+	public Level Level { get; set; }
+
 #endregion
 
 #region Interface IVisitorEntity<LogEntity,ILog>
@@ -45,9 +48,11 @@ public struct LogEntity : ILog, IVisitorEntity<LogEntity, ILog>, IAncestorProvid
 		Ancestor = source;
 		Expression = source.Expression;
 		Label = source.Label;
+		Level = source.Level;
 	}
 
 	readonly bool IVisitorEntity<LogEntity, ILog>.RefEquals(ref LogEntity other) =>
+		Level == other.Level &&
 		ReferenceEquals(Expression, other.Expression) &&
 		ReferenceEquals(Label, other.Label);
 

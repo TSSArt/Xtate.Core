@@ -15,10 +15,14 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using Xtate.Logging;
+
 namespace Xtate.StateMachine;
 
 public interface ILog : IExecutableEntity
 {
+	Level Level { get; }
+
 	string? Label { get; }
 
 	IValueExpression? Expression { get; }

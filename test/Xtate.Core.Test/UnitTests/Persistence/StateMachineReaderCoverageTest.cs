@@ -17,7 +17,10 @@
 
 using System.Reflection;
 using Xtate.DataModel;
+using Xtate.DataModel.Services;
 using Xtate.Interpreter;
+using Xtate.Interpreter.Model;
+using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.Persistence.Internal;
 using Xtate.Persistence.Services;
@@ -50,6 +53,21 @@ public class StateMachineReaderCoverageTest
 		var restored = (IExternalScriptExpression)Invoke(reader, methodName: "RestoreExternalScriptExpression", bucket)!;
 		Assert.AreEqual(new Uri("https://example.test/external.js"), restored.Uri);
 		Assert.IsFalse(restored is IExternalScriptProvider);
+	}
+
+	[TestMethod]
+	public void StoredLogRestoresItsLevelAndLabel()
+	{
+		using var storage = new InMemoryStorage(false);
+		var bucket = new Bucket(storage);
+		var log = new DefaultLogEvaluator(new LogEntity { Level = Level.Error, Label = "label" }) { LogController = null! };
+		var node = new PersistedLogNode(new DocumentIdNode(new LinkedList<int>()), log);
+
+		((IStoreSupport)node).Store(bucket);
+		var restored = (ILog)Invoke(new StateMachineReader(), methodName: "RestoreLog", bucket)!;
+
+		Assert.AreEqual(Level.Error, restored.Level);
+		Assert.AreEqual(expected: "label", restored.Label);
 	}
 
 	[TestMethod]

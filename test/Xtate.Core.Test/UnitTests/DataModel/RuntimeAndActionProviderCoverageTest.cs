@@ -23,6 +23,7 @@ using Xtate.DataModel.Runtime.Services;
 using Xtate.DataModel.Services;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
+using Xtate.Logging;
 using Xtate.NameTable;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Validator;
@@ -149,7 +150,7 @@ public class RuntimeAndActionProviderCoverageTest
 
 		dataModelController.SetupGet(static controller => controller.DataModel).Returns(dataModel);
 		inStateController.Setup(static controller => controller.InState(It.Is<IIdentifier>(id => id.ToString() == "active"))).Returns(true);
-		logController.Setup(static controller => controller.Log("message", It.Is<DataModelValue>(value => value.AsString() == "argument"))).Returns(ValueTask.CompletedTask);
+		logController.Setup(static controller => controller.Log(Level.Info, "message", It.Is<DataModelValue>(value => value.AsString() == "argument"))).Returns(ValueTask.CompletedTask);
 		eventController.Setup(controller => controller.Send(outgoingEvent)).Returns(ValueTask.CompletedTask);
 		eventController.Setup(controller => controller.Cancel(sendId)).Returns(ValueTask.CompletedTask);
 		invokeController.Setup(controller => controller.Start(invokeData)).Returns(ValueTask.CompletedTask);
@@ -206,7 +207,7 @@ public class RuntimeAndActionProviderCoverageTest
 		await emptyArgumentsExecutor.Execute();
 
 		inStateController.Verify(static controller => controller.InState(It.Is<IIdentifier>(id => id.ToString() == "active")), Times.Once);
-		logController.Verify(static controller => controller.Log("message", It.Is<DataModelValue>(value => value.AsString() == "argument")), Times.Once);
+		logController.Verify(static controller => controller.Log(Level.Info, "message", It.Is<DataModelValue>(value => value.AsString() == "argument")), Times.Once);
 		eventController.Verify(controller => controller.Send(outgoingEvent), Times.Once);
 		eventController.Verify(controller => controller.Cancel(sendId), Times.Once);
 		invokeController.Verify(controller => controller.Start(invokeData), Times.Once);

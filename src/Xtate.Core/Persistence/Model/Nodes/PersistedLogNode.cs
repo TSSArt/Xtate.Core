@@ -32,6 +32,7 @@ public class PersistedLogNode(DocumentIdNode documentIdNode, ILog log) : LogNode
 	{
 		bucket.Add(Key.TypeInfo, TypeInfo.LogNode);
 		bucket.Add(Key.DocumentId, DocumentId);
+		bucket.Add(Key.Level, Level);
 		bucket.Add(Key.Label, Label);
 		bucket.AddEntity(Key.Expression, Expression);
 	}

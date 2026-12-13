@@ -19,6 +19,7 @@ using Xtate.Ancestor;
 using Xtate.DataModel;
 using Xtate.DataModel.Services;
 using Xtate.DataTypes;
+using Xtate.Logging;
 using Xtate.StateMachine;
 
 namespace Xtate.Core.Test.UnitTests.DataModel;
@@ -60,6 +61,7 @@ public class EvaluatorBaseCoverageTest
 		await enabledEvaluator.Execute();
 
 		Assert.AreEqual(expected: 1, enabledController.LogCount);
+		Assert.AreEqual(Level.Warning, enabledController.LastLevel);
 		Assert.AreEqual(expected: "label", enabledController.LastMessage);
 		Assert.AreEqual(expected: "logged data", enabledController.LastArguments.AsString());
 		Assert.AreEqual(expected: 1, expression.EvaluateObjectCount);
@@ -145,6 +147,7 @@ public class EvaluatorBaseCoverageTest
 		var evaluator = new TestLogEvaluator(source);
 
 		Assert.AreSame(source, ((IAncestorProvider)evaluator).Ancestor);
+		Assert.AreEqual(Level.Warning, evaluator.Level);
 		Assert.AreEqual(expected: "label", evaluator.Label);
 		Assert.AreSame(expression, evaluator.Expression);
 
@@ -281,22 +284,25 @@ public class EvaluatorBaseCoverageTest
 	{
 		public int LogCount { get; private set; }
 
+		public Level? LastLevel { get; private set; }
+
 		public string? LastMessage { get; private set; }
 
 		public DataModelValue LastArguments { get; private set; }
 
 	#region Interface ILogController
 
-		public ValueTask Log(string? message, DataModelValue arguments)
+		public ValueTask Log(Level level, string? message, DataModelValue arguments)
 		{
 			LogCount++;
+			LastLevel = level;
 			LastMessage = message;
 			LastArguments = arguments;
 
 			return ValueTask.CompletedTask;
 		}
 
-		public bool IsEnabled => isEnabled;
+		public bool IsEnabled(Level level) => isEnabled;
 
 	#endregion
 	}
@@ -457,6 +463,8 @@ public class EvaluatorBaseCoverageTest
 	private sealed class LogSource(string label, IValueExpression expression) : ILog
 	{
 	#region Interface ILog
+
+		public Level Level => Level.Warning;
 
 		public string Label => label;
 

@@ -18,6 +18,7 @@
 using System.IO;
 using System.Xml;
 using Xtate.Ancestor.Extensions;
+using Xtate.Logging;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Services;
 
@@ -390,6 +391,11 @@ public class ScxmlSerializerWriter(XmlWriter writer) : StateMachineVisitor
 		Infra.Requires(entity);
 
 		writer.WriteStartElement("log");
+
+		if (entity.Level != Level.Info)
+		{
+			writer.WriteAttributeString(localName: "level", entity.Level.ToString());
+		}
 
 		if (entity.Label is { } label)
 		{

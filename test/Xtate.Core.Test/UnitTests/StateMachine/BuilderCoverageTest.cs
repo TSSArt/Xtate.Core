@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.Ancestor;
+using Xtate.Logging;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Builder.Services;
 
@@ -53,6 +54,19 @@ public class BuilderCoverageTest
 		Assert.IsNull(empty.InlineContent);
 		Assert.IsNull(empty.Type);
 		Assert.IsNull(empty.Attribute);
+	}
+
+	[TestMethod]
+	public void LogBuilderBuildsInfoByDefaultAndRejectsUnknownLevel()
+	{
+		var builder = new LogBuilder();
+
+		Assert.AreEqual(Level.Info, builder.Build().Level);
+
+		builder.SetLevel(Level.Error);
+
+		Assert.AreEqual(Level.Error, builder.Build().Level);
+		Assert.Throws<ArgumentException>([ExcludeFromCodeCoverage]() => builder.SetLevel((Level)42));
 	}
 
 	[TestMethod]

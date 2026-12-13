@@ -68,6 +68,27 @@ public class LoggerSourceTest
 		Assert.AreEqual(typeof(InvokeController), record.Source);
 	}
 
+	[TestMethod]
+	[DataRow("", Level.Info)]
+	[DataRow("level='Info'", Level.Info)]
+	[DataRow("level='Warning'", Level.Warning)]
+	[DataRow("level='Error'", Level.Error)]
+	[DataRow("level='Debug'", Level.Debug)]
+	[DataRow("level='Trace'", Level.Trace)]
+	[DataRow("level='Verbose'", Level.Verbose)]
+	public async Task LogElementRecordHasLevelOfElement(string attribute, Level expected)
+	{
+		var records = await Run($"""
+								 <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
+								   <final id="done"><onentry><log {attribute} label="marker-text"/></onentry></final>
+								 </scxml>
+								 """);
+
+		var record = records.Single(static r => r.Message == "marker-text");
+
+		Assert.AreEqual(expected, record.Level);
+	}
+
 	private static async Task<Record[]> Run(string scxml)
 	{
 		var provider = new RecordingLogProvider();

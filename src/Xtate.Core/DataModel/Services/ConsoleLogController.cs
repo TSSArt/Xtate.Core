@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.DataTypes;
+using Xtate.Logging;
 
 namespace Xtate.DataModel.Services;
 
@@ -24,14 +25,14 @@ public class ConsoleLogController : ILogController
 {
 #region Interface ILogController
 
-	public ValueTask Log(string? message, DataModelValue arguments)
+	public ValueTask Log(Level level, string? message, DataModelValue arguments)
 	{
-		Console.WriteLine($@"Log Message: '{message}' Arguments: [{arguments}]");
+		Console.WriteLine($@"Log Level: {level} Message: '{message}' Arguments: [{arguments}]");
 
 		return ValueTask.CompletedTask;
 	}
 
-	public bool IsEnabled => true;
+	public bool IsEnabled(Level level) => true;
 
 #endregion
 }
