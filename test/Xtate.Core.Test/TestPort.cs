@@ -23,24 +23,35 @@ namespace Xtate.Core.Test;
 
 /// <summary>
 ///     Ports for the servers of the tests. A port is given once in a run, and lies below the dynamic ports of the system,
-///     so neither a parallel test nor an outgoing connection takes it before the server of the test starts.
+///     so neither a parallel test nor an outgoing connection takes it before the server of the test starts. Each test
+///     process has a block of ports of its own: <c>HttpListener</c> shares a port between processes without an error, and
+///     then the server of one process answers the requests of another.
 /// </summary>
 internal static class TestPort
 {
 	private const int First = 20000;
 
-	private const int Count = 12000;
+	private const int BlockSize = 500;
 
-	private static int _last = new Random().Next(Count);
+	private const int BlockCount = 24;
+
+	/// <summary>Listens at the first port of the block until the process ends, which keeps other processes out of the block.</summary>
+	private static readonly TcpListener Block = TakeBlock();
+
+	private static int _last;
 
 	public static int Next()
 	{
-		for (var attempt = 0; attempt < Count; attempt++)
-		{
-			var port = First + Interlocked.Increment(ref _last) % Count;
+		var first = ((IPEndPoint)Block.LocalEndpoint).Port + 1;
 
-			if (IsFree(port))
+		for (var attempt = 1; attempt < BlockSize; attempt++)
+		{
+			var port = first + Interlocked.Increment(ref _last) % (BlockSize - 1);
+
+			if (TryListen(port) is { } listener)
 			{
+				listener.Stop();
+
 				return port;
 			}
 		}
@@ -48,7 +59,20 @@ internal static class TestPort
 		throw new InvalidOperationException("No free port.");
 	}
 
-	private static bool IsFree(int port)
+	private static TcpListener TakeBlock()
+	{
+		for (var block = 0; block < BlockCount; block++)
+		{
+			if (TryListen(First + block * BlockSize) is { } listener)
+			{
+				return listener;
+			}
+		}
+
+		throw new InvalidOperationException("No free block of ports.");
+	}
+
+	private static TcpListener? TryListen(int port)
 	{
 		var listener = new TcpListener(IPAddress.Loopback, port) { ExclusiveAddressUse = true };
 
@@ -56,15 +80,13 @@ internal static class TestPort
 		{
 			listener.Start();
 
-			return true;
+			return listener;
 		}
 		catch (SocketException)
 		{
-			return false;
-		}
-		finally
-		{
 			listener.Stop();
+
+			return null;
 		}
 	}
 }

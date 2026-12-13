@@ -15,18 +15,18 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-#if NETFRAMEWORK
 using System.Threading;
 
 namespace Xtate.Core.Test;
 
 /// <summary>
-///     On .NET Framework, MSTest waits for an async test synchronously: each of its workers (one per processor) blocks a
-///     thread of the pool, and a test with a timeout blocks one more. The pool starts with one thread per processor and
-///     adds about one a second, so without more threads the continuations of the tests wait until the tests time out.
+///     MSTest blocks threads of the pool while it waits for a test: for a test with <see cref="TimeoutAttribute" /> one
+///     thread that runs the test and one more that waits for it, and on .NET Framework one for every async test. The pool
+///     starts with one thread per processor, the number of tests that run at once, and on a busy machine adds hardly any.
+///     Without more threads the continuations of the tests wait until the tests time out.
 /// </summary>
 [TestClass]
-public static class NetFrameworkThreadPool
+public static class TestThreadPool
 {
 	private const int ThreadsPerWorker = 4;
 
@@ -38,5 +38,3 @@ public static class NetFrameworkThreadPool
 		Assert.IsTrue(ThreadPool.SetMinThreads(Math.Max(workerThreads, Environment.ProcessorCount * ThreadsPerWorker), completionPortThreads));
 	}
 }
-
-#endif

@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Threading;
 using Xtate.IoC;
 using Xtate.IoC.AncestorTracker.Internal;
 using Xtate.IoC.AncestorTracker.Services;
@@ -47,6 +48,41 @@ public class FactoryUtilitiesCoverageTest
 		Assert.AreSame(value, first);
 		Assert.AreSame(first, second);
 		Assert.AreEqual(expected: 1, invocationCount);
+	}
+
+	[TestMethod]
+	[Ignore("DeferredFactory.GetValue keeps its ValueTask in a nullable struct without synchronization: a caller on another thread sees it half written and gets null")]
+	[DoNotParallelize]
+	public async Task DeferredFactory_TwoCallersAtOnce_BothGetTheValue()
+	{
+		const int rounds = 300_000;
+
+		using var barrier = new Barrier(participantCount: 2);
+		var value = new object();
+		var factories = Enumerable.Range(start: 0, rounds).Select(_ => new DeferredFactory<object> { Factory = () => new ValueTask<object>(value) }.GetValueFunc()).ToArray();
+
+		var results = await Task.WhenAll(CountWrong(), CountWrong());
+
+		Assert.AreEqual(expected: 0, results.Sum());
+
+		Task<int> CountWrong() =>
+			Task.Factory.StartNew(
+				() =>
+				{
+					var wrong = 0;
+
+					foreach (var deferred in factories)
+					{
+						barrier.SignalAndWait();
+
+						if (!ReferenceEquals(value, deferred().AsTask().Result))
+						{
+							wrong++;
+						}
+					}
+
+					return wrong;
+				}, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 	}
 
 	[TestMethod]
