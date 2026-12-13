@@ -139,8 +139,7 @@ public class SendToSuspendedMachineDefectTest
 		var collection = await container.GetRequiredService<IStateMachineCollection>();
 		var incomingEvent = new IncomingEvent(new EventEntity(@"hello")) { Type = EventType.External };
 
-		await Assert.ThrowsExactlyAsync<EventRefusedException>(
-			() => collection.Dispatch(SessionId.FromString(@"send-to-nobody"), incomingEvent, CancellationToken.None).AsTask());
+		await Assert.ThrowsExactlyAsync<EventRefusedException>(() => collection.Dispatch(SessionId.FromString(@"send-to-nobody"), incomingEvent, CancellationToken.None).AsTask());
 	}
 
 	private static Container CreateContainer(IStorageProvider storageProvider, IPersistenceOptions persistenceOptions, Labels labels) =>

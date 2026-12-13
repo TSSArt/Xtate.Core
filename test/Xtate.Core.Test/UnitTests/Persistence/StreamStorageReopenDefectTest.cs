@@ -18,7 +18,6 @@
 using System.IO;
 using System.Threading;
 using Xtate.Logging;
-using Xtate.Persistence;
 using Xtate.Persistence.Extensions;
 using Xtate.Persistence.Services;
 
@@ -48,6 +47,7 @@ public class StreamStorageReopenDefectTest
 		var afterFailure = stream.ToArray();
 
 		var firstStart = new MemoryStream(afterFailure);
+
 		await using (var first = CreateStorage(firstStart))
 		{
 			await first.InitializeAsync();
@@ -84,7 +84,7 @@ public class StreamStorageReopenDefectTest
 
 		var record = recorder.Records.Single();
 		Assert.AreEqual(Level.Warning, record.Level);
-		Assert.IsFalse(record.Message!.Contains("secret", StringComparison.Ordinal), message: "The record names sizes, never keys or values.");
+		Assert.IsFalse(record.Message!.Contains(value: "secret", StringComparison.Ordinal), message: "The record names sizes, never keys or values.");
 	}
 
 	private static StreamStorage CreateStorage(Stream stream) =>
@@ -99,7 +99,10 @@ public class StreamStorageReopenDefectTest
 	{
 		public int FailWriteCountdown { get; set; }
 
-		public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+		public override Task WriteAsync(byte[] buffer,
+										int offset,
+										int count,
+										CancellationToken cancellationToken)
 		{
 			if (--FailWriteCountdown == 0)
 			{

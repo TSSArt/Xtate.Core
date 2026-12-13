@@ -30,13 +30,15 @@ internal sealed class SharedServicesRecorder : IStateMachineDirectory, ISuspende
 {
 	private readonly TaskCompletionSource _asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-	private readonly List<SessionId> _ended = [];
-
-	private readonly List<SessionId> _eventsDropped = [];
-
 	private readonly List<(SessionId SessionId, SendId SendId)> _cancelledSends = [];
 
+	private readonly List<(SessionId RootSessionId, SessionId SessionId)> _claimed = [];
+
+	private readonly List<SessionId> _ended = [];
+
 	private readonly TaskCompletionSource _endedAsked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+	private readonly List<SessionId> _eventsDropped = [];
 
 	private readonly List<string> _log = [];
 
@@ -47,8 +49,6 @@ internal sealed class SharedServicesRecorder : IStateMachineDirectory, ISuspende
 	private readonly TaskCompletionSource _rootsAskedReached = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 	private readonly List<(SessionId SessionId, PersistedScheduledEvent Event)> _scheduled = [];
-
-	private readonly List<(SessionId RootSessionId, SessionId SessionId)> _claimed = [];
 
 	private readonly TaskCompletionSource _suspendedAsked = new(TaskCreationOptions.RunContinuationsAsynchronously);
 

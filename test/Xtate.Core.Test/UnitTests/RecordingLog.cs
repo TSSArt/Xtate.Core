@@ -1,17 +1,17 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -30,6 +30,24 @@ internal sealed class RecordingLog : ILogProvider
 
 	/// <summary>Runs when a record is written and holds the writer until it is done: for a test that must act at that moment.</summary>
 	public Func<Entry, ValueTask>? OnWrite { get; set; }
+
+#region Interface ILogProvider
+
+	public bool IsEnabled(Type source, Level level) => true;
+
+	public ValueTask Write(Type source,
+						   Level level,
+						   int eventId,
+						   string? message,
+						   IEnumerable<LoggingParameter>? parameters = null)
+	{
+		var entry = new Entry(source, level, eventId, message, parameters?.ToArray() ?? []);
+		_entries.Enqueue(entry);
+
+		return OnWrite?.Invoke(entry) ?? default;
+	}
+
+#endregion
 
 	public Entry Single(int eventId) => Entries.Single(entry => entry.EventId == eventId);
 
@@ -55,28 +73,16 @@ internal sealed class RecordingLog : ILogProvider
 		}
 	}
 
-#region Interface ILogProvider
-
-	public bool IsEnabled(Type source, Level level) => true;
-
-	public ValueTask Write(Type source,
-						   Level level,
-						   int eventId,
-						   string? message,
-						   IEnumerable<LoggingParameter>? parameters = null)
-	{
-		var entry = new Entry(source, level, eventId, message, parameters?.ToArray() ?? []);
-		_entries.Enqueue(entry);
-
-		return OnWrite?.Invoke(entry) ?? default;
-	}
-
-#endregion
-
-	internal sealed record Entry(Type Source, Level Level, int EventId, string? Message, LoggingParameter[] Parameters)
+	internal sealed record Entry(
+		Type Source,
+		Level Level,
+		int EventId,
+		string? Message,
+		LoggingParameter[] Parameters)
 	{
 		/// <summary>The type of the exception that came with the record, or <see langword="null" />.</summary>
-		public string? ExceptionType => Parameters.Where(static parameter => parameter.Name == ExceptionTypeParser.ParameterName).Select(static parameter => parameter.Value as string).FirstOrDefault();
+		public string? ExceptionType =>
+			Parameters.Where(static parameter => parameter.Name == ExceptionTypeParser.ParameterName).Select(static parameter => parameter.Value as string).FirstOrDefault();
 	}
 
 	private sealed class ExceptionTypeParser : IEntityParserHandler
@@ -85,9 +91,9 @@ internal sealed class RecordingLog : ILogProvider
 
 	#region Interface IEntityParserHandler
 
-		public Level Level => Level.Error;
-
 		public IEnumerable<LoggingParameter>? EnumerateProperties<T>(T entity) => entity is Exception exception ? [new LoggingParameter(ParameterName, exception.GetType().Name)] : null;
+
+		public Level Level => Level.Error;
 
 	#endregion
 	}

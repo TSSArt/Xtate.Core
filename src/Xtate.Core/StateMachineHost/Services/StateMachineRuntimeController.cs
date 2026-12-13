@@ -113,9 +113,9 @@ public class StateMachineRuntimeController : IStateMachineController, IAsyncInit
 	}
 
 	/// <summary>
-	///     The end that was asked for: a destroy by request, whatever its reason is, or a suspend. A destroy that the state machine
+	///     The end that was asked for: a destroy by request, whatever its reason is, or a suspend. A destroy that the state
+	///     machine
 	///     caused itself (an unhandled error, a livelock, a closed queue) is a failure.
 	/// </summary>
-	private static bool IsOrdinaryEnd(Exception exception) =>
-		exception is StateMachineSuspendedException or StateMachineDestroyedException { IsRequested: true };
+	private static bool IsOrdinaryEnd(Exception exception) => exception is StateMachineSuspendedException or StateMachineDestroyedException { IsRequested: true };
 }

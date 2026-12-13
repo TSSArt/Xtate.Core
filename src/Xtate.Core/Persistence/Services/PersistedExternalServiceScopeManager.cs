@@ -172,7 +172,10 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 		if (Logger.IsEnabled(Level.Debug))
 		{
-			await Logger.Write(Level.Debug, eventId: ResumingEventId, $@"Invoke of the resumed state machine is started again. InvokeId: [{invokeData.InvokeId:@invokeId}], Type: [{invokeData.Type.ToLogString():@type}].").ConfigureAwait(false);
+			await Logger.Write(
+							Level.Debug, ResumingEventId,
+							$@"Invoke of the resumed state machine is started again. InvokeId: [{invokeData.InvokeId:@invokeId}], Type: [{invokeData.Type.ToLogString():@type}].")
+						.ConfigureAwait(false);
 		}
 
 		try
@@ -184,7 +187,10 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 			// Nobody is told here: the machine was not asked to start the invoke, and one that fails does not fail the resume of the others.
 			if (Logger.IsEnabled(Level.Error))
 			{
-				await Logger.Write(Level.Error, eventId: ResumeFailedEventId, $@"Error on starting invoke of the resumed state machine. InvokeId: [{invokeData.InvokeId:@invokeId}], Type: [{invokeData.Type.ToLogString():@type}].", ex).ConfigureAwait(false);
+				await Logger.Write(
+								Level.Error, ResumeFailedEventId,
+								$@"Error on starting invoke of the resumed state machine. InvokeId: [{invokeData.InvokeId:@invokeId}], Type: [{invokeData.Type.ToLogString():@type}].", ex)
+							.ConfigureAwait(false);
 			}
 		}
 	}
@@ -256,7 +262,11 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 		{
 			if (Logger.IsEnabled(Level.Error))
 			{
-				await Logger.Write(Level.Error, eventId: InvokeNotRemovedEventId, $@"The end of the invoke is not written: it runs again after a restart. InvokeId: [{invokeData.InvokeId:@invokeId}], Type: [{invokeData.Type.ToLogString():@type}].", ex).ConfigureAwait(false);
+				await Logger.Write(
+								Level.Error, InvokeNotRemovedEventId,
+								$@"The end of the invoke is not written: it runs again after a restart. InvokeId: [{invokeData.InvokeId:@invokeId}], Type: [{invokeData.Type.ToLogString():@type}].",
+								ex)
+							.ConfigureAwait(false);
 			}
 
 			throw;

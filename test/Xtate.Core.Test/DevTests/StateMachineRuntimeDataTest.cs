@@ -25,7 +25,6 @@ using Xtate.Interpreter.Services;
 using Xtate.IoC;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
-using Xtate.Persistence.Services;
 using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;

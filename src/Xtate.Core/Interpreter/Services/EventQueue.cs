@@ -49,13 +49,13 @@ public class EventQueue : IEventReader, IEventDispatcher, IDisposable
 
 #region Interface IEventReader
 
-	public int Count => _channel.Reader.Count;
-
 	public virtual bool TryReadEvent([MaybeNullWhen(false)] out IIncomingEvent incomingEvent) => _channel.Reader.TryRead(out incomingEvent);
 
 	public ValueTask<bool> WaitToEvent() => _channel.Reader.WaitToReadAsync();
 
 	public void Complete() => _channel.Writer.TryComplete();
+
+	public int Count => _channel.Reader.Count;
 
 #endregion
 

@@ -103,7 +103,8 @@ public class StateMachineDestroyOnIdle
 			}
 
 			// This destroy has no requester: the reason is that the state machine was idle for too long.
-			owner.Logger.Write(Level.Info, IdleDestroyEventId, $@"State machine is destroyed because it was idle. IdleTimeout: [{owner.DestroyOnIdleTimeout?.IdleTimeout:@idleTimeout}]").Forget(owner.TaskMonitor);
+			owner.Logger.Write(Level.Info, IdleDestroyEventId, $@"State machine is destroyed because it was idle. IdleTimeout: [{owner.DestroyOnIdleTimeout?.IdleTimeout:@idleTimeout}]")
+				 .Forget(owner.TaskMonitor);
 		}
 	}
 }

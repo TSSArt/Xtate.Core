@@ -22,6 +22,7 @@ using Xtate.Persistence;
 using Xtate.Persistence.Services;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
+using Xtate.StateMachineHost.Services;
 using Xtate.TaskMonitor;
 
 namespace Xtate.Core.Test.UnitTests.Persistence;
@@ -179,7 +180,7 @@ public class PersistedEventSchedulerCoverageTest
 
 		var record = recorder.Records.Single();
 		Assert.AreEqual(Level.Error, record.Level);
-		Assert.Contains("not-removed-send", record.Message);
+		Assert.Contains(substring: "not-removed-send", record.Message);
 		Assert.IsInstanceOfType<InvalidOperationException>(record.Entity);
 		router.Verify(static candidate => candidate.Dispatch(It.IsAny<IRouterEvent>(), It.IsAny<CancellationToken>()), Times.Never);
 	}
@@ -250,10 +251,10 @@ public class PersistedEventSchedulerCoverageTest
 	}
 
 	private static PersistedEventScheduler CreateScheduler(ITransactionalStorage storage,
-															IEventRouter router,
-															CapturingTaskMonitor monitor,
-															TimeProvider? clock = null,
-															ILogger<PersistedEventScheduler>? logger = null)
+														   IEventRouter router,
+														   CapturingTaskMonitor monitor,
+														   TimeProvider? clock = null,
+														   ILogger<PersistedEventScheduler>? logger = null)
 	{
 		var timeProvider = clock ?? new SchedulerClock();
 
@@ -261,7 +262,7 @@ public class PersistedEventSchedulerCoverageTest
 			   {
 				   Storage = storage,
 				   EventRouters = [router],
-				   LoggerBase = Mock.Of<ILogger<Xtate.StateMachineHost.Services.InProcEventScheduler>>(),
+				   LoggerBase = Mock.Of<ILogger<InProcEventScheduler>>(),
 				   Logger = logger ?? Mock.Of<ILogger<PersistedEventScheduler>>(),
 				   TaskMonitor = monitor,
 				   DisposeToken = new DisposeToken(),

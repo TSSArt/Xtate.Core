@@ -147,7 +147,10 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 		if (droppedNames.Count > 0)
 		{
-			await Logger.Write(Level.Debug, InternalEventsDroppedEventId, $@"Internal events left in the queue are dropped. Count: [{droppedNames.Count:@count}], Names: [{string.Join(separator: ",", droppedNames):@eventNames}]").ConfigureAwait(false);
+			await Logger.Write(
+							Level.Debug, InternalEventsDroppedEventId,
+							$@"Internal events left in the queue are dropped. Count: [{droppedNames.Count:@count}], Names: [{string.Join(separator: ",", droppedNames):@eventNames}]")
+						.ConfigureAwait(false);
 		}
 	}
 
@@ -201,7 +204,9 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 	{
 		if (destroyed.Reason is not DestroyReason.LiveLock)
 		{
-			await Logger.Write(Level.Info, MachineDestroyedEventId, $@"State machine is destroyed. Reason: [{destroyed.Reason:@reason}], Cause: [{destroyed.InnerException?.GetType().Name:@causeType}]").ConfigureAwait(false);
+			await Logger.Write(
+							Level.Info, MachineDestroyedEventId, $@"State machine is destroyed. Reason: [{destroyed.Reason:@reason}], Cause: [{destroyed.InnerException?.GetType().Name:@causeType}]")
+						.ConfigureAwait(false);
 		}
 	}
 
@@ -326,7 +331,10 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 			{
 				var activeStates = string.Join(separator: ",", StateMachineContext.Configuration.ToFilteredSortedList(s => s.IsAtomicState, StateEntityNode.EntryOrder).Select(s => s.Id));
 
-				await Logger.Write(Level.Warning, LiveLockEventId, $@"Live lock detected, state machine is destroyed. ActiveStates: [{activeStates:@activeStates}], InternalQueueLength: [{StateMachineContext.InternalQueue.Count:@internalQueueLength}]").ConfigureAwait(false);
+				await Logger.Write(
+								Level.Warning, LiveLockEventId,
+								$@"Live lock detected, state machine is destroyed. ActiveStates: [{activeStates:@activeStates}], InternalQueueLength: [{StateMachineContext.InternalQueue.Count:@internalQueueLength}]")
+							.ConfigureAwait(false);
 
 				throw StateMachineRuntimeError.LiveLockError();
 			}
@@ -381,7 +389,8 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 			}
 			else
 			{
-				await Logger.Write(Level.Debug, NoTransitionEventId, $@"No transition is enabled for {internalEvent.Type:@eventType} event '{internalEvent.Name:@eventName}', the event is discarded").ConfigureAwait(false);
+				await Logger.Write(Level.Debug, NoTransitionEventId, $@"No transition is enabled for {internalEvent.Type:@eventType} event '{internalEvent.Name:@eventName}', the event is discarded")
+							.ConfigureAwait(false);
 			}
 		}
 
@@ -397,11 +406,15 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 		if (exception is null)
 		{
-			await Logger.Write(logLevel, UnhandledErrorEventId, $@"Error event '{incomingEvent.Name:@eventName}' is not handled by any transition. Behaviour: [{unhandledErrorBehaviour:@behaviour}]").ConfigureAwait(false);
+			await Logger.Write(logLevel, UnhandledErrorEventId, $@"Error event '{incomingEvent.Name:@eventName}' is not handled by any transition. Behaviour: [{unhandledErrorBehaviour:@behaviour}]")
+						.ConfigureAwait(false);
 		}
 		else
 		{
-			await Logger.Write(logLevel, UnhandledErrorEventId, $@"Error event '{incomingEvent.Name:@eventName}' is not handled by any transition. Behaviour: [{unhandledErrorBehaviour:@behaviour}]", exception).ConfigureAwait(false);
+			await Logger.Write(
+							logLevel, UnhandledErrorEventId, $@"Error event '{incomingEvent.Name:@eventName}' is not handled by any transition. Behaviour: [{unhandledErrorBehaviour:@behaviour}]",
+							exception)
+						.ConfigureAwait(false);
 		}
 
 		switch (unhandledErrorBehaviour)
@@ -467,7 +480,8 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 		if (transitions.Count == 0)
 		{
-			await Logger.Write(Level.Debug, NoTransitionEventId, $@"No transition is enabled for {externalEvent.Type:@eventType} event '{externalEvent.Name:@eventName}', the event is discarded").ConfigureAwait(false);
+			await Logger.Write(Level.Debug, NoTransitionEventId, $@"No transition is enabled for {externalEvent.Type:@eventType} event '{externalEvent.Name:@eventName}', the event is discarded")
+						.ConfigureAwait(false);
 		}
 
 		return transitions;
@@ -484,7 +498,10 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 				return incomingEvent;
 			}
 
-			await Logger.Write(Level.Debug, InvokeEventDroppedEventId, $@"Event '{incomingEvent.Name:@eventName}' of an invoke that is not active is dropped. InvokeId: [{incomingEvent.InvokeId:@invokeId}], SendId: [{incomingEvent.SendId:@sendId}]").ConfigureAwait(false);
+			await Logger.Write(
+							Level.Debug, InvokeEventDroppedEventId,
+							$@"Event '{incomingEvent.Name:@eventName}' of an invoke that is not active is dropped. InvokeId: [{incomingEvent.InvokeId:@invokeId}], SendId: [{incomingEvent.SendId:@sendId}]")
+						.ConfigureAwait(false);
 		}
 	}
 

@@ -44,7 +44,8 @@ public class DefaultCustomActionEvaluator : CustomActionEvaluator
 		if (_customActionContainer is null)
 		{
 			var logger = await Logger().ConfigureAwait(false);
-			await logger.Write(Level.Warning, NoHandlerEventId, $@"Custom action has no handler and is not executed. Namespace: [{XmlNamespace:@xmlNamespace}], Name: [{XmlName:@xmlName}]").ConfigureAwait(false);
+			await logger.Write(Level.Warning, NoHandlerEventId, $@"Custom action has no handler and is not executed. Namespace: [{XmlNamespace:@xmlNamespace}], Name: [{XmlName:@xmlName}]")
+						.ConfigureAwait(false);
 
 			return;
 		}

@@ -129,9 +129,11 @@ public class StateMachineExternalService : ExternalServiceBase, IEventDispatcher
 		}
 		else
 		{
-			await LoggerBase.Write(Level.Debug,
-								   DispatchDroppedEventId,
-								   $@"The invoked state machine is gone, the event is dropped. InvokeId: [{InvokeId:@invokeId}], SessionId: [{SessionId:@sessionId}], EventName: [{incomingEvent.Name:@eventName}]").ConfigureAwait(false);
+			await LoggerBase.Write(
+								Level.Debug,
+								DispatchDroppedEventId,
+								$@"The invoked state machine is gone, the event is dropped. InvokeId: [{InvokeId:@invokeId}], SessionId: [{SessionId:@sessionId}], EventName: [{incomingEvent.Name:@eventName}]")
+							.ConfigureAwait(false);
 		}
 	}
 

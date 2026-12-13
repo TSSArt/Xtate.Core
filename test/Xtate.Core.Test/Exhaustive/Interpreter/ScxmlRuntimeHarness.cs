@@ -17,7 +17,6 @@
 
 using System.Threading;
 using Xtate.Class;
-using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.Interpreter.Services;

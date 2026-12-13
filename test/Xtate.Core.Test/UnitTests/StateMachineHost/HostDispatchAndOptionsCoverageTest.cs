@@ -24,6 +24,7 @@ using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.IoC.Options;
 using Xtate.IoC.Tools;
+using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.Scxml;
 using Xtate.StateMachine;
@@ -211,7 +212,7 @@ public class HostDispatchAndOptionsCoverageTest
 	{
 		var deadLetters = new Mock<IDeadLetterQueue<IStateMachineCollection>>();
 		var controller = new Mock<IStateMachineController>();
-		var collection = new TestStateMachineCollection { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<StateMachineCollection>>(), DeadLetterQueue = deadLetters.Object };
+		var collection = new TestStateMachineCollection { LoggerBase = Mock.Of<ILogger<StateMachineCollection>>(), DeadLetterQueue = deadLetters.Object };
 		var sessionId = SessionId.FromString("session");
 		var sourceEvent = Mock.Of<IIncomingEvent>();
 		using var cancellation = new CancellationTokenSource();

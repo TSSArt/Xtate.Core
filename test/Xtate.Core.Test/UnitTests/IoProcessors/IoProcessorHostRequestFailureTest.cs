@@ -1,17 +1,17 @@
 // Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -38,7 +38,7 @@ public class IoProcessorHostRequestFailureTest
 	{
 		var name = "host-" + Guid.NewGuid().ToString("N");
 		var pipeOptions = new NamedPipeIoProcessorOptions { Name = name, Timeout = TimeSpan.FromSeconds(10) };
-		var controller = new NamedPipeController(Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(value => value.Value == pipeOptions)) { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<NamedPipeController>>() };
+		var controller = new NamedPipeController(Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(value => value.Value == pipeOptions)) { Logger = Mock.Of<ILogger<NamedPipeController>>() };
 		var dispatcher = new Mock<IExternalEventDispatcher<NamedPipeIoProcessorHost>>();
 		dispatcher.SetupSequence(static value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()))
 				  .Throws(new InvalidOperationException("the machine refuses the event"))
@@ -46,7 +46,8 @@ public class IoProcessorHostRequestFailureTest
 		var logger = new Mock<ILogger<ResilientIoProcessorHostBase>>();
 		var monitor = new CapturingTaskMonitor();
 		var host = new NamedPipeIoProcessorHost
-				   { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<NamedPipeIoProcessorHost>>(),
+				   {
+					   Logger = Mock.Of<ILogger<NamedPipeIoProcessorHost>>(),
 					   Options = Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(value => value.Value == pipeOptions), NamedPipeController = controller, ExternalEventDispatcher = dispatcher.Object,
 					   DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor, LoggerBase = logger.Object
 				   };
@@ -61,7 +62,8 @@ public class IoProcessorHostRequestFailureTest
 			await Assert.ThrowsAsync<ProcessorException>(async () => await controller.SendEvent(host: null, name: null, target, new IncomingEvent { Name = (EventName)"first" }, timeout.Token));
 			await controller.SendEvent(host: null, name: null, target, new IncomingEvent { Name = (EventName)"second" }, timeout.Token);
 
-			logger.Verify(static value => value.Write(Level.Error, 13001, It.IsAny<string>(), It.IsAny<Exception>()), Times.Never, "The loop of the host was left and retried after one message.");
+			logger.Verify(
+				static value => value.Write(Level.Error, 13001, It.IsAny<string>(), It.IsAny<Exception>()), Times.Never, failMessage: "The loop of the host was left and retried after one message.");
 		}
 		finally
 		{

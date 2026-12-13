@@ -39,14 +39,18 @@ public interface IOnDemandStateMachineScopeManager : IPersistedStateMachineScope
 	ValueTask ResumeTree(SessionId rootSessionId);
 
 	/// <summary>
-	///     Gives a delayed event back to the state machine that handed it over (<see cref="ISuspendedEventScheduler.TakeOver" />):
+	///     Gives a delayed event back to the state machine that handed it over (
+	///     <see cref="ISuspendedEventScheduler.TakeOver" />):
 	///     its time has come, and the machine sends it. The tree of the machine is resumed first.
 	/// </summary>
 	/// <exception cref="StateMachineInAnotherHostException">The tree is in memory of another host.</exception>
 	/// <exception cref="EventRefusedException">
 	///     The state machine is not in memory yet, though its root is, or its tree is being suspended: ask again later.
 	/// </exception>
-	ValueTask ReturnDueEvent(SessionId rootSessionId, SessionId sessionId, PersistedScheduledEvent scheduledEvent, CancellationToken token);
+	ValueTask ReturnDueEvent(SessionId rootSessionId,
+							 SessionId sessionId,
+							 PersistedScheduledEvent scheduledEvent,
+							 CancellationToken token);
 
 	/// <summary>
 	///     Suspends the tree of the state machine of the session, ready or not, and waits until it left the memory. A

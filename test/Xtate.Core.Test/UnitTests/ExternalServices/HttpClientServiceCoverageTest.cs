@@ -146,16 +146,16 @@ public class HttpClientServiceCoverageTest
 		var log = new RecordingLog();
 		var parameters = new DataModelList { ["method"] = "post", ["headers"] = new DataModelList { ["Authorization"] = Secret } };
 		using var httpClient = new HttpClient(new RecordingMessageHandler(static _ => new HttpResponseMessage(HttpStatusCode.Accepted) { Content = new StringContent(Secret) }));
-		var service = CreateService(httpClient, [], parameters, content: Secret, log: log, source: new Uri($"https://user:{Secret}@example.test/service?token={Secret}"));
+		var service = CreateService(httpClient, [], parameters, Secret, log: log, source: new Uri($"https://user:{Secret}@example.test/service?token={Secret}"));
 
 		await ((IExternalService)service).GetResult();
 
 		var request = log.Single(RequestEventId);
 
 		Assert.AreEqual(Level.Debug, request.Level);
-		Assert.Contains("Method: [post]", request.Message!);
-		Assert.Contains("Target: [https://example.test/service]", request.Message!);
-		Assert.Contains("StatusCode: [202]", request.Message!);
+		Assert.Contains(substring: "Method: [post]", request.Message!);
+		Assert.Contains(substring: "Target: [https://example.test/service]", request.Message!);
+		Assert.Contains(substring: "StatusCode: [202]", request.Message!);
 
 		// The answer is text that no handler reads: it reaches the machine empty, and the record says so.
 		Assert.AreEqual(Level.Warning, log.Single(ContentNotReadEventId).Level);
@@ -180,7 +180,7 @@ public class HttpClientServiceCoverageTest
 
 		Assert.AreEqual(Level.Warning, entry.Level);
 		Assert.AreEqual(expected: "HttpRequestException", entry.ExceptionType);
-		Assert.Contains("Target: [https://example.test/service]", entry.Message!);
+		Assert.Contains(substring: "Target: [https://example.test/service]", entry.Message!);
 		Assert.DoesNotContain(Secret, entry.Message!);
 	}
 
@@ -201,7 +201,7 @@ public class HttpClientServiceCoverageTest
 		var entry = log.Single(HeadersSkippedEventId);
 
 		Assert.AreEqual(Level.Debug, entry.Level);
-		Assert.Contains("X-Without-Value", entry.Message!);
+		Assert.Contains(substring: "X-Without-Value", entry.Message!);
 		Assert.DoesNotContain(Secret, entry.Message!);
 	}
 
@@ -213,7 +213,8 @@ public class HttpClientServiceCoverageTest
 												   RecordingLog? log = null,
 												   Uri? source = null) =>
 		new()
-		{ ExternalServiceInvokeId = Moq.Mock.Of<Xtate.StateMachineHost.IExternalServiceInvokeId>(), Logger = log?.CreateLogger<HttpClientService>() ?? Moq.Mock.Of<Xtate.Logging.ILogger<HttpClientService>>(),
+		{
+			ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(), Logger = log?.CreateLogger<HttpClientService>() ?? Mock.Of<ILogger<HttpClientService>>(),
 			SecurityContext = securityContext ?? SecurityContext.Standard,
 			HttpClient = httpClient,
 			MimeTypeHandlers = mimeTypeHandlers,

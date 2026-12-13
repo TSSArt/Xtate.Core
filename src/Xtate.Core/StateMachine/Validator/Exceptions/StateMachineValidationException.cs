@@ -20,7 +20,8 @@ using System.Text;
 namespace Xtate.StateMachine.Validator;
 
 /// <summary>
-///     The errors found in a state machine. The inner exception is <paramref name="innerException" />, or else the cause of the
+///     The errors found in a state machine. The inner exception is <paramref name="innerException" />, or else the cause
+///     of the
 ///     first error that has one.
 /// </summary>
 public class StateMachineValidationException(ImmutableArray<ErrorItem> validationMessages, SessionId? sessionId = null, Exception? innerException = null)

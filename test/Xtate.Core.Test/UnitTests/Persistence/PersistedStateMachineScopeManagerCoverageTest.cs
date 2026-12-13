@@ -16,7 +16,6 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Threading;
 using Xtate.Class;
 using Xtate.Core.Test.DevTests;
@@ -31,6 +30,7 @@ using Xtate.Persistence.Services;
 using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
+using Xtate.StateMachineHost.Services;
 using Xtate.TaskMonitor;
 
 namespace Xtate.Core.Test.UnitTests.Persistence;
@@ -43,6 +43,12 @@ public class PersistedStateMachineScopeManagerCoverageTest
 	private const int ResumeFailedEventId = 15402;
 
 	private const int CleanupFailedEventId = 15404;
+
+	/// <summary>
+	///     The storage of the state machines of the host whose list is kept in a storage: the next host finds what they
+	///     keep.
+	/// </summary>
+	private static readonly ConditionalWeakTable<ITransactionalStorage, IStorageProvider> StorageProviders = new();
 
 	[TestMethod]
 	public async Task CompletedStateMachineIsNotRestored()
@@ -214,8 +220,8 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		await secondManager.InitializeAsync();
 
 		var record = recorder.Records.Single(r => r.Level == Level.Warning);
-		Assert.AreEqual(expected: NotKeptEventId, record.EventId);
-		Assert.Contains("not-kept-session", record.Message);
+		Assert.AreEqual(NotKeptEventId, record.EventId);
+		Assert.Contains(substring: "not-kept-session", record.Message);
 		Assert.IsEmpty(snapshots.Items, message: "A machine that keeps nothing is not resumed.");
 	}
 
@@ -238,8 +244,8 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		await Assert.ThrowsExactlyAsync<DependencyInjectionException>(async () => await secondManager.InitializeAsync());
 
 		var record = recorder.Records.Single(r => r.Level == Level.Error);
-		Assert.AreEqual(expected: ResumeFailedEventId, record.EventId);
-		Assert.Contains("resume-fails-session", record.Message);
+		Assert.AreEqual(ResumeFailedEventId, record.EventId);
+		Assert.Contains(substring: "resume-fails-session", record.Message);
 		Assert.IsInstanceOfType<DependencyInjectionException>(record.Entity);
 	}
 
@@ -265,33 +271,10 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		}
 
 		var record = recorder.Records.Single(r => r.Level == Level.Error);
-		Assert.AreEqual(expected: CleanupFailedEventId, record.EventId);
-		Assert.Contains("cleanup-fails-session", record.Message);
-		Assert.Contains("remove storage", record.Message);
+		Assert.AreEqual(CleanupFailedEventId, record.EventId);
+		Assert.Contains(substring: "cleanup-fails-session", record.Message);
+		Assert.Contains(substring: "remove storage", record.Message);
 		Assert.IsInstanceOfType<IOException>(record.Entity);
-	}
-
-	[InstantiatedByIoC]
-	private sealed class ThrowingController : IStateMachineController
-	{
-		public ThrowingController() => throw new InvalidOperationException("The controller cannot be made.");
-
-		public ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token) => ValueTask.CompletedTask;
-
-		public ValueTask<DataModelValue> GetResult() => default;
-
-		public ValueTask Destroy(Exception? reason) => ValueTask.CompletedTask;
-	}
-
-	private sealed class RemoveFailingProvider : IStorageProvider
-	{
-		private readonly StateMachinePersistenceTest.TestStorage _inner = new();
-
-		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key) => _inner.GetTransactionalStorage(partition, key);
-
-		public ValueTask RemoveTransactionalStorage(string? partition, string key) => _inner.RemoveTransactionalStorage(partition, key);
-
-		public ValueTask RemoveAllTransactionalStorage(string? partition) => ValueTask.FromException(new IOException("The storage cannot be removed."));
 	}
 
 	private static async ValueTask<PersistedStateMachineScopeManager> CreateManager(ITransactionalStorage storage,
@@ -323,9 +306,6 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		return await CreateManager(storage, taskMonitor, services);
 	}
 
-	/// <summary>The storage of the state machines of the host whose list is kept in a storage: the next host finds what they keep.</summary>
-	private static readonly ConditionalWeakTable<ITransactionalStorage, IStorageProvider> StorageProviders = new();
-
 	private static async ValueTask<PersistedStateMachineScopeManager> CreateManager(ITransactionalStorage storage,
 																					ITaskMonitor taskMonitor,
 																					ServiceCollection services,
@@ -339,7 +319,8 @@ public class PersistedStateMachineScopeManagerCoverageTest
 							 };
 
 		return new TestPersistedStateMachineScopeManager
-			   { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<Xtate.StateMachineHost.Services.StateMachineScopeManager>>(),
+			   {
+				   LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
 				   Storage = storage,
 				   StorageManager = storageManager,
 				   KeptPermissions = new KeptPermissions { StorageManager = storageManager },
@@ -368,6 +349,41 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		Assert.AreEqual(expected.ParentSessionId, actual.ParentSessionId);
 		Assert.AreEqual(expected.InvokeId, actual.InvokeId);
 		Assert.AreEqual(expected.Type, actual.Type);
+	}
+
+	[InstantiatedByIoC]
+	private sealed class ThrowingController : IStateMachineController
+	{
+		public ThrowingController() => throw new InvalidOperationException("The controller cannot be made.");
+
+	#region Interface IEventDispatcher
+
+		public ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token) => ValueTask.CompletedTask;
+
+	#endregion
+
+	#region Interface IExternalService
+
+		public ValueTask<DataModelValue> GetResult() => default;
+
+		public ValueTask Destroy(Exception? reason) => ValueTask.CompletedTask;
+
+	#endregion
+	}
+
+	private sealed class RemoveFailingProvider : IStorageProvider
+	{
+		private readonly StateMachinePersistenceTest.TestStorage _inner = new();
+
+	#region Interface IStorageProvider
+
+		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key) => _inner.GetTransactionalStorage(partition, key);
+
+		public ValueTask RemoveTransactionalStorage(string? partition, string key) => _inner.RemoveTransactionalStorage(partition, key);
+
+		public ValueTask RemoveAllTransactionalStorage(string? partition) => ValueTask.FromException(new IOException("The storage cannot be removed."));
+
+	#endregion
 	}
 
 	private sealed class TestPersistedStateMachineScopeManager : PersistedStateMachineScopeManager;

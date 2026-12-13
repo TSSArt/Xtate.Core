@@ -1,17 +1,17 @@
 // Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -45,7 +45,7 @@ public class StateMachineHostFailureTest
 
 		await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await host.Start());
 
-		CollectionAssert.Contains(calls, "stop-first");
+		CollectionAssert.Contains(calls, element: "stop-first");
 	}
 
 	[TestMethod]
@@ -66,8 +66,8 @@ public class StateMachineHostFailureTest
 			// The failure itself is reported to the caller; what is checked is what the host leaves running.
 		}
 
-		CollectionAssert.Contains(calls, "stop-first");
-		CollectionAssert.Contains(calls, "destroy-all");
+		CollectionAssert.Contains(calls, element: "stop-first");
+		CollectionAssert.Contains(calls, element: "destroy-all");
 	}
 
 	[TestMethod]
@@ -91,7 +91,7 @@ public class StateMachineHostFailureTest
 
 		Assert.AreEqual(Level.Error, stopFailed.Level);
 		Assert.AreEqual(expected: "InvalidOperationException", stopFailed.ExceptionType);
-		Assert.Contains("Host: [IIoProcessorHostProxy", stopFailed.Message!);
+		Assert.Contains(substring: "Host: [IIoProcessorHostProxy", stopFailed.Message!);
 	}
 
 	[TestMethod]
@@ -114,10 +114,11 @@ public class StateMachineHostFailureTest
 	private static Xtate.StateMachineHost.Services.StateMachineHost CreateHost(List<string> calls, RecordingLog? log, params IIoProcessorHost[] ioProcessorHosts)
 	{
 		var scopeManager = new Mock<IStateMachineScopeManager>();
-		scopeManager.Setup(static manager => manager.DestroyAll(It.IsAny<Exception?>())).Returns(() => Record(calls, "destroy-all"));
+		scopeManager.Setup(static manager => manager.DestroyAll(It.IsAny<Exception?>())).Returns(() => Record(calls, value: "destroy-all"));
 
 		return new Xtate.StateMachineHost.Services.StateMachineHost
-			   { LoggerBase = log?.CreateLogger<Xtate.StateMachineHost.Services.StateMachineHost>() ?? Moq.Mock.Of<Xtate.Logging.ILogger<Xtate.StateMachineHost.Services.StateMachineHost>>(),
+			   {
+				   LoggerBase = log?.CreateLogger<Xtate.StateMachineHost.Services.StateMachineHost>() ?? Mock.Of<ILogger<Xtate.StateMachineHost.Services.StateMachineHost>>(),
 				   IoProcessorHosts = ToAsyncEnumerable(ioProcessorHosts),
 				   StateMachineScopeManager = scopeManager.Object
 			   };

@@ -161,9 +161,11 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 			}
 
 			// A failure goes to the sender, which logs it; this record adds where the event went.
-			await Logger.Write(Level.Debug,
-							   EventSentEventId,
-							   $@"Event is delivered over a pipe. Host: [{host ?? @".":@host}], PipeName: [{pipeName:@pipeName}], TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent.Name:@eventName}], SendId: [{incomingEvent.SendId:@sendId}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]").ConfigureAwait(false);
+			await Logger.Write(
+							Level.Debug,
+							EventSentEventId,
+							$@"Event is delivered over a pipe. Host: [{host ?? @".":@host}], PipeName: [{pipeName:@pipeName}], TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent.Name:@eventName}], SendId: [{incomingEvent.SendId:@sendId}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")
+						.ConfigureAwait(false);
 		}
 	}
 
@@ -188,10 +190,12 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 			catch (Exception ex) when (!token.IsCancellationRequested)
 			{
 				// One bad message does not end the loop of the host: the client gets the error, this is the record of it, and the next client is served.
-				await Logger.Write(Level.Error,
-								   ReceiveFailedEventId,
-								   $@"Event received over a pipe failed. PipeName: [{GetPipeName(_options.Name!):@pipeName}], TargetServiceId: [{eventMessage?.TargetServiceId:@targetServiceId}], EventName: [{eventMessage?.Name:@eventName}]",
-								   ex).ConfigureAwait(false);
+				await Logger.Write(
+								Level.Error,
+								ReceiveFailedEventId,
+								$@"Event received over a pipe failed. PipeName: [{GetPipeName(_options.Name!):@pipeName}], TargetServiceId: [{eventMessage?.TargetServiceId:@targetServiceId}], EventName: [{eventMessage?.Name:@eventName}]",
+								ex)
+							.ConfigureAwait(false);
 
 				try
 				{
@@ -200,7 +204,8 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 				catch (Exception sendException) when (!token.IsCancellationRequested)
 				{
 					// The client is gone: the reason of the failure is the record above, not this one.
-					await Logger.Write(Level.Debug, ErrorAnswerNotSentEventId, $@"The error answer is not sent over the pipe. PipeName: [{GetPipeName(_options.Name!):@pipeName}]", sendException).ConfigureAwait(false);
+					await Logger.Write(Level.Debug, ErrorAnswerNotSentEventId, $@"The error answer is not sent over the pipe. PipeName: [{GetPipeName(_options.Name!):@pipeName}]", sendException)
+								.ConfigureAwait(false);
 				}
 			}
 		}

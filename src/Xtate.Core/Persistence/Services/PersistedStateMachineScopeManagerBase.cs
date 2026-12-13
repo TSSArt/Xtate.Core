@@ -17,14 +17,16 @@
 
 using System.Diagnostics;
 using Xtate.Class;
-using Xtate.IoC;
 using Xtate.Logging;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
 
 namespace Xtate.Persistence.Services;
 
-/// <summary>What the scope managers of persisted state machines have in common: how the host is suspended, and which machine they start.</summary>
+/// <summary>
+///     What the scope managers of persisted state machines have in common: how the host is suspended, and which
+///     machine they start.
+/// </summary>
 public abstract class PersistedStateMachineScopeManagerBase : StateMachineScopeManager, IPersistedStateMachineScopeManager
 {
 	private const int SuspendRequestedEventId = 15501;
@@ -51,7 +53,7 @@ public abstract class PersistedStateMachineScopeManagerBase : StateMachineScopeM
 
 		if (LoggerPersistence.IsEnabled(Level.Info))
 		{
-			await LoggerPersistence.Write(Level.Info, eventId: SuspendRequestedEventId, $@"Suspend of the state machines of the host is requested. Count: [{count:@count}].").ConfigureAwait(false);
+			await LoggerPersistence.Write(Level.Info, SuspendRequestedEventId, $@"Suspend of the state machines of the host is requested. Count: [{count:@count}].").ConfigureAwait(false);
 		}
 
 		try
@@ -67,7 +69,7 @@ public abstract class PersistedStateMachineScopeManagerBase : StateMachineScopeM
 
 				if (failed > 0)
 				{
-					await LoggerPersistence.Write(Level.Error, eventId: SuspendFailedEventId, $@"State machines failed instead of suspending. Failed: [{failed:@failed}].", ex).ConfigureAwait(false);
+					await LoggerPersistence.Write(Level.Error, SuspendFailedEventId, $@"State machines failed instead of suspending. Failed: [{failed:@failed}].", ex).ConfigureAwait(false);
 				}
 			}
 
@@ -78,7 +80,7 @@ public abstract class PersistedStateMachineScopeManagerBase : StateMachineScopeM
 		{
 			var duration = ElapsedSince(started);
 
-			await LoggerPersistence.Write(Level.Info, eventId: SuspendedEventId, $@"State machines of the host are suspended. Duration: [{duration:@duration}].").ConfigureAwait(false);
+			await LoggerPersistence.Write(Level.Info, SuspendedEventId, $@"State machines of the host are suspended. Duration: [{duration:@duration}].").ConfigureAwait(false);
 		}
 	}
 

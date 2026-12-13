@@ -168,7 +168,6 @@ public class SuspendLeavesNothingInMemoryTest
 
 		public ValueTask CancelEvent(SessionId sessionId, SendId sendId) => default;
 
-
 	#endregion
 	}
 

@@ -18,7 +18,6 @@
 using System.Threading;
 using Xtate.Interpreter;
 using Xtate.Logging;
-using Xtate.Persistence;
 using Xtate.Persistence.Services;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
@@ -42,7 +41,9 @@ public class StateMachineTreeCollectionTest
 	public void Initialize() =>
 		_trees = new StateMachineTreeCollection
 				 {
-					 StateMachineTreeFactory = root => new ValueTask<StateMachineTree>(new StateMachineTree(root) { SuspendOnIdleTimeout = null, TimeProvider = TimeProvider.System, Logger = Mock.Of<ILogger<StateMachineTree>>(), HostSuspendSignal = _host })
+					 StateMachineTreeFactory = root => new ValueTask<StateMachineTree>(
+												   new StateMachineTree(root)
+												   { SuspendOnIdleTimeout = null, TimeProvider = TimeProvider.System, Logger = Mock.Of<ILogger<StateMachineTree>>(), HostSuspendSignal = _host })
 				 };
 
 	[TestMethod]
@@ -142,11 +143,11 @@ public class StateMachineTreeCollectionTest
 
 		var leave = _trees.LeaveSuspended(
 							  Child, ended =>
-													  {
-														  endedTree = ended;
+									 {
+										 endedTree = ended;
 
-														  return new ValueTask(told.Task);
-													  })
+										 return new ValueTask(told.Task);
+									 })
 						  .AsTask();
 
 		// The tree ended, but its end is not told yet: the session stays taken.
@@ -168,8 +169,7 @@ public class StateMachineTreeCollectionTest
 	{
 		var previousTree = await _trees.Enter(Root, parentSessionId: null);
 
-		await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _trees.LeaveSuspended(
-																				   Root, static _ => throw new InvalidOperationException("The service cannot be reached."))
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => _trees.LeaveSuspended(Root, static _ => throw new InvalidOperationException("The service cannot be reached."))
 																			   .AsTask());
 
 		// Who could not tell the end learns it; the session is not taken for ever.

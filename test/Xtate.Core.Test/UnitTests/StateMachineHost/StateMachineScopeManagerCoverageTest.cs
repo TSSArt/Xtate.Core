@@ -22,6 +22,7 @@ using Xtate.Class;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.Logging;
 using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
@@ -309,7 +310,8 @@ public class StateMachineScopeManagerCoverageTest
 
 	private static async ValueTask<StateMachineScopeManager> CreateManager(Container container) =>
 		new()
-		{ LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<StateMachineScopeManager>>(),
+		{
+			LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
 			ServiceScopeFactory = await container.GetRequiredService<IServiceScopeFactory>(),
 			StateMachineCollection = Mock.Of<IStateMachineCollection>(),
 			TaskMonitor = new CapturingTaskMonitor()
@@ -324,7 +326,8 @@ public class StateMachineScopeManagerCoverageTest
 		var provider = services.BuildProvider();
 
 		return new TestStateMachineScopeManager
-			   { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<StateMachineScopeManager>>(),
+			   {
+				   LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
 				   ServiceScopeFactory = await provider.GetRequiredService<IServiceScopeFactory>(),
 				   StateMachineCollection = collection,
 				   TaskMonitor = taskMonitor

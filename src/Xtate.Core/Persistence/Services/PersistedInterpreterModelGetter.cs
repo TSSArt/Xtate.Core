@@ -96,13 +96,16 @@ public class PersistedInterpreterModelGetter
 			{
 				var sessionId = StateMachineSessionId.SessionId;
 
-				await Logger.Write(Level.Warning, eventId: DefinitionReplacedEventId, $@"Stored state machine definition is of another version and is replaced. SessionId: [{sessionId:@sessionId}], StoredVersion: [{version:@storedVersion}], CurrentVersion: [{CurrentVersion:@currentVersion}].").ConfigureAwait(false);
+				await Logger.Write(
+								Level.Warning, DefinitionReplacedEventId,
+								$@"Stored state machine definition is of another version and is replaced. SessionId: [{sessionId:@sessionId}], StoredVersion: [{version:@storedVersion}], CurrentVersion: [{CurrentVersion:@currentVersion}].")
+							.ConfigureAwait(false);
 			}
 
 			bucket.RemoveSubtree(Bucket.RootKey);
 		}
 
-		bucket.Add(Key.Version, value: CurrentVersion);
+		bucket.Add(Key.Version, CurrentVersion);
 
 		SaveToStorage((IStoreSupport)interpreterModel.Root, bucket);
 

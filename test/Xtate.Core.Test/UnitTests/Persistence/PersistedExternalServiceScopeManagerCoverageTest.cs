@@ -92,7 +92,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var taskMonitor = new CapturingTaskMonitor();
 		var invokeId = InvokeId.FromString(invokeId: "child", uniqueInvokeId: "unique-child");
 		var service = new PersistedStateMachineExternalService
-					  { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<StateMachineExternalService>>(),
+					  {
+						  LoggerBase = Mock.Of<ILogger<StateMachineExternalService>>(),
 						  StateMachineScopeManager = () => new ValueTask<IStateMachineScopeManager>(scopeManager.Object),
 						  Logger = Mock.Of<ILogger<PersistedStateMachineExternalService>>(),
 						  StateMachineLocation = Mock.Of<IStateMachineLocation>(),
@@ -140,7 +141,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var taskMonitor = new CapturingTaskMonitor();
 		var invokeId = InvokeId.FromString(invokeId: "failing-child", uniqueInvokeId: "unique-failing-child");
 		var service = new PersistedStateMachineExternalService
-					  { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<StateMachineExternalService>>(),
+					  {
+						  LoggerBase = Mock.Of<ILogger<StateMachineExternalService>>(),
 						  StateMachineScopeManager = () => new ValueTask<IStateMachineScopeManager>(scopeManager.Object),
 						  Logger = Mock.Of<ILogger<PersistedStateMachineExternalService>>(),
 						  StateMachineLocation = Mock.Of<IStateMachineLocation>(),
@@ -560,7 +562,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var record = recorder.Records.Single(r => r.Level is Level.Warning or Level.Error);
 		Assert.AreEqual(Level.Error, record.Level);
 		Assert.AreEqual(StartFailedEventId, record.EventId);
-		Assert.Contains("resumed-start-failure", record.Message);
+		Assert.Contains(substring: "resumed-start-failure", record.Message);
 		Assert.AreSame(failure, record.Entity);
 	}
 
@@ -579,7 +581,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var record = recorder.Records.Single(r => r.Level is Level.Warning or Level.Error);
 		Assert.AreEqual(Level.Error, record.Level);
 		Assert.AreEqual(EndNotWrittenEventId, record.EventId);
-		Assert.Contains("end-not-written", record.Message);
+		Assert.Contains(substring: "end-not-written", record.Message);
 		Assert.IsInstanceOfType<InvalidOperationException>(record.Entity);
 	}
 
@@ -724,7 +726,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var provider = services.BuildProvider();
 
 		var scopeManager = new PersistedExternalServiceScopeManager
-						   { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<ExternalServiceScopeManager>>(),
+						   {
+							   LoggerBase = Mock.Of<ILogger<ExternalServiceScopeManager>>(),
 							   Storage = storage,
 							   Logger = logger ?? Mock.Of<ILogger<PersistedExternalServiceScopeManager>>(),
 							   ResumeExternalServiceClassFactory = invokeData =>

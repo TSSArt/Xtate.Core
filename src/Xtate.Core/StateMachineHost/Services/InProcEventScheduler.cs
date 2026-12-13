@@ -204,10 +204,12 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 			{
 				// The machine gets no error event for a delayed event that was not sent: this record is the only trace. The dispatch
 				// is cancelled when its event is cancelled or its machine ends: that is not a fault.
-				await LoggerBase.Write(ex is OperationCanceledException ? Level.Debug : Level.Error,
-								   DispatchFailedEventId,
-								   $@"Error on dispatching event. EventName: [{scheduledEvent.Name:@eventName}], Target: [{scheduledEvent.Target?.ToLogString():@target}], ProcessorType: [{scheduledEvent.TargetType?.ToLogString():@processorType}], SenderServiceId: [{scheduledEvent.SenderServiceId:@senderServiceId}], DelayMs: [{scheduledEvent.DelayMs:@delayMs}], SendId: [{scheduledEvent.SendId:@sendId}]",
-								   ex).ConfigureAwait(false);
+				await LoggerBase.Write(
+									ex is OperationCanceledException ? Level.Debug : Level.Error,
+									DispatchFailedEventId,
+									$@"Error on dispatching event. EventName: [{scheduledEvent.Name:@eventName}], Target: [{scheduledEvent.Target?.ToLogString():@target}], ProcessorType: [{scheduledEvent.TargetType?.ToLogString():@processorType}], SenderServiceId: [{scheduledEvent.SenderServiceId:@senderServiceId}], DelayMs: [{scheduledEvent.DelayMs:@delayMs}], SendId: [{scheduledEvent.SendId:@sendId}]",
+									ex)
+								.ConfigureAwait(false);
 			}
 		}
 		finally

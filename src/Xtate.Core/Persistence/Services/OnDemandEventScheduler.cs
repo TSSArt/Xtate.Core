@@ -126,7 +126,8 @@ public class OnDemandEventScheduler : PersistedEventScheduler, ISuspendReadiness
 
 		if (LoggerOnDemand.IsEnabled(Level.Debug))
 		{
-			await LoggerOnDemand.Write(Level.Debug, eventId: HandedOverEventId, $@"Delayed events are handed over. SessionId: [{StateMachineSessionId.SessionId:@sessionId}], Events: [{handedOver:@events}].").ConfigureAwait(false);
+			await LoggerOnDemand.Write(Level.Debug, HandedOverEventId, $@"Delayed events are handed over. SessionId: [{StateMachineSessionId.SessionId:@sessionId}], Events: [{handedOver:@events}].")
+								.ConfigureAwait(false);
 		}
 	}
 

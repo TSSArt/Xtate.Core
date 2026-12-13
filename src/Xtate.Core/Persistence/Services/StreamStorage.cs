@@ -296,9 +296,11 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 					{
 						var storageName = (_stream as FileStream)?.Name;
 
-						await Logger.Write(Level.Warning,
-										   eventId: StorageCutEventId,
-										   $@"Storage is cut after the last committed transaction. Storage: [{storageName:@storage}], BytesBefore: [{streamLength:@bytesBefore}], BytesAfter: [{streamEnd:@bytesAfter}], RollbackLevel: [{rollbackLevel:@rollbackLevel}].").ConfigureAwait(false);
+						await Logger.Write(
+										Level.Warning,
+										StorageCutEventId,
+										$@"Storage is cut after the last committed transaction. Storage: [{storageName:@storage}], BytesBefore: [{streamLength:@bytesBefore}], BytesAfter: [{streamEnd:@bytesAfter}], RollbackLevel: [{rollbackLevel:@rollbackLevel}].")
+									.ConfigureAwait(false);
 					}
 				}
 

@@ -39,12 +39,6 @@ public class CustomActionNode : ExecutableEntityNode, ICustomAction, IAncestorPr
 
 #endregion
 
-#region Interface IDebugEntityId
-
-	FormattableString IDebugEntityId.EntityId => @$"(#{DocumentId})";
-
-#endregion
-
 #region Interface ICustomAction
 
 	public string XmlNamespace => _customAction.XmlNamespace!;
@@ -56,6 +50,12 @@ public class CustomActionNode : ExecutableEntityNode, ICustomAction, IAncestorPr
 	public ImmutableArray<ILocationExpression> Locations => _customAction.Locations;
 
 	public ImmutableArray<IValueExpression> Values => _customAction.Values;
+
+#endregion
+
+#region Interface IDebugEntityId
+
+	FormattableString IDebugEntityId.EntityId => @$"(#{DocumentId})";
 
 #endregion
 }

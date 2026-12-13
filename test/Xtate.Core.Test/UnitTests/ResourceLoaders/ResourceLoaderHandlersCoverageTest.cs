@@ -24,12 +24,14 @@ using System.Threading;
 using Xtate.Interpreter;
 using Xtate.IoBoundTask;
 using Xtate.IoC.Tools;
+using Xtate.Logging;
 using Xtate.ResourceLoaders;
 using Xtate.ResourceLoaders.File.Services;
 using Xtate.ResourceLoaders.Resx.Services;
 using Xtate.ResourceLoaders.Services;
 using Xtate.ResourceLoaders.Web.Services;
 using Xtate.Security;
+using Xtate.TaskMonitor;
 #if NET8_0_OR_GREATER
 using System.Reflection;
 #endif
@@ -104,7 +106,8 @@ public class ResourceLoaderHandlersCoverageTest
 	{
 		var handler = new CapturingHttpMessageHandler();
 		var loader = new WebResourceLoader
-					 { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<WebResourceLoader>>(), TaskMonitor = Moq.Mock.Of<Xtate.TaskMonitor.ITaskMonitor>(),
+					 {
+						 Logger = Mock.Of<ILogger<WebResourceLoader>>(), TaskMonitor = Mock.Of<ITaskMonitor>(),
 						 SecurityContext = SecurityContext.FullAccess,
 						 DisposeToken = new DisposeToken(CancellationToken.None),
 						 HttpClientFactory = () => new HttpClient(handler, disposeHandler: false),
@@ -128,7 +131,8 @@ public class ResourceLoaderHandlersCoverageTest
 	{
 		var handler = new CapturingHttpMessageHandler(includeContentType: false);
 		var loader = new WebResourceLoader
-					 { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<WebResourceLoader>>(), TaskMonitor = Moq.Mock.Of<Xtate.TaskMonitor.ITaskMonitor>(),
+					 {
+						 Logger = Mock.Of<ILogger<WebResourceLoader>>(), TaskMonitor = Mock.Of<ITaskMonitor>(),
 						 SecurityContext = SecurityContext.FullAccess,
 						 DisposeToken = default,
 						 HttpClientFactory = () => new HttpClient(handler, disposeHandler: false),
@@ -145,7 +149,8 @@ public class ResourceLoaderHandlersCoverageTest
 	public async Task WebResourceLoaderProviderMatchesOnlyAbsoluteHttpUris()
 	{
 		var loader = new WebResourceLoader
-					 { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<WebResourceLoader>>(), TaskMonitor = Moq.Mock.Of<Xtate.TaskMonitor.ITaskMonitor>(),
+					 {
+						 Logger = Mock.Of<ILogger<WebResourceLoader>>(), TaskMonitor = Mock.Of<ITaskMonitor>(),
 						 SecurityContext = SecurityContext.FullAccess,
 						 DisposeToken = default,
 						 HttpClientFactory = [ExcludeFromCodeCoverage]() => new HttpClient(),
@@ -171,7 +176,8 @@ public class ResourceLoaderHandlersCoverageTest
 		var matchingProvider = new Mock<IResourceLoaderProvider>();
 		matchingProvider.Setup(p => p.TryGetResourceLoader(expectedUri)).ReturnsAsync(loader.Object);
 		var service = new ResourceLoaderService
-					  { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<ResourceLoaderService>>(), TaskMonitor = Moq.Mock.Of<Xtate.TaskMonitor.ITaskMonitor>(),
+					  {
+						  Logger = Mock.Of<ILogger<ResourceLoaderService>>(), TaskMonitor = Mock.Of<ITaskMonitor>(),
 						  SecurityContext = SecurityContext.FullAccess,
 						  StateMachineLocation = Mock.Of<IStateMachineLocation>(l => l.Location == new Uri("https://example.test/machines/root.scxml")),
 						  ResourceLoaderProviders = ToAsyncEnumerable(skippedProvider.Object, matchingProvider.Object)
@@ -192,7 +198,8 @@ public class ResourceLoaderHandlersCoverageTest
 
 		ResourceLoaderService Service(IResourceLoader loader) =>
 			new()
-			{ Logger = Moq.Mock.Of<Xtate.Logging.ILogger<ResourceLoaderService>>(), TaskMonitor = Moq.Mock.Of<Xtate.TaskMonitor.ITaskMonitor>(),
+			{
+				Logger = Mock.Of<ILogger<ResourceLoaderService>>(), TaskMonitor = Mock.Of<ITaskMonitor>(),
 				SecurityContext = SecurityContext.Restricted,
 				StateMachineLocation = null,
 				ResourceLoaderProviders = ToAsyncEnumerable(Mock.Of<IResourceLoaderProvider>(p => p.TryGetResourceLoader(uri) == new ValueTask<IResourceLoader?>(loader)))
@@ -270,7 +277,8 @@ public class ResourceLoaderHandlersCoverageTest
 	public async Task WebLoaderRefusesWithoutThePermissionBeforeItSendsARequest()
 	{
 		var loader = new WebResourceLoader
-					 { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<WebResourceLoader>>(), TaskMonitor = Moq.Mock.Of<Xtate.TaskMonitor.ITaskMonitor>(),
+					 {
+						 Logger = Mock.Of<ILogger<WebResourceLoader>>(), TaskMonitor = Mock.Of<ITaskMonitor>(),
 						 SecurityContext = SecurityContext.Restricted,
 						 DisposeToken = default,
 						 ResourceFactory = null!,

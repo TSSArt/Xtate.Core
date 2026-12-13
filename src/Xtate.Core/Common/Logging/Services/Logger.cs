@@ -23,7 +23,8 @@ using Xtate.Logging.Provider;
 namespace Xtate.Logging.Services;
 
 /// <summary>
-///     Writes a record to every log provider. A provider, an enricher or a parser that fails costs its own part of the record:
+///     Writes a record to every log provider. A provider, an enricher or a parser that fails costs its own part of the
+///     record:
 ///     the other providers still get theirs, and the caller never sees the failure (<see cref="ILogger{TSource}" />).
 /// </summary>
 [InstantiatedByIoC]
@@ -122,7 +123,10 @@ public class Logger<TSource> : ILogger<TSource>
 		}
 	}
 
-	/// <summary>The log itself is broken here, so its failure goes to the .NET trace: once, because the next record may fail the same way.</summary>
+	/// <summary>
+	///     The log itself is broken here, so its failure goes to the .NET trace: once, because the next record may fail
+	///     the same way.
+	/// </summary>
 	private static void ReportFailure(Exception exception)
 	{
 		if (Interlocked.Exchange(ref _failureReported, value: 1) != 0)
@@ -322,7 +326,10 @@ public class Logger<TSource> : ILogger<TSource>
 		}
 	}
 
-	/// <summary>The properties of one source, before the provider sees any: a source that fails keeps those it gave and costs nothing else.</summary>
+	/// <summary>
+	///     The properties of one source, before the provider sees any: a source that fails keeps those it gave and costs
+	///     nothing else.
+	/// </summary>
 	private static List<LoggingParameter> Collect(Func<IEnumerable<LoggingParameter>?> source)
 	{
 		var properties = new List<LoggingParameter>();

@@ -53,7 +53,7 @@ public class XPathVariableCoverageTest
 		await descriptor.Initialize(engine);
 
 		// A variable that is not declared is an error, and the lookup does not declare it.
-		Assert.ThrowsExactly<ExecutionException>([System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]() => descriptor.Evaluate(null!));
+		Assert.ThrowsExactly<ExecutionException>([ExcludeFromCodeCoverage]() => descriptor.Evaluate(null!));
 
 		var dataModel = new DataModelList { ["created"] = "value" };
 		var declared = new XPathEngine(Mock.Of<IDataModelController>(controller => controller.DataModel == dataModel));

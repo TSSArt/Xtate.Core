@@ -61,9 +61,11 @@ public class ExternalServiceController : IExternalServiceController, IAsyncIniti
 	{
 		if (ExternalService is not IEventDispatcher eventDispatcher)
 		{
-			await LoggerBase.Write(Level.Debug,
-							   DispatchDroppedEventId,
-							   $@"Service does not take events, the event is dropped. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], ServiceType: [{ExternalService.GetType().Name:@serviceType}], EventName: [{incomingEvent.Name:@eventName}]").ConfigureAwait(false);
+			await LoggerBase.Write(
+								Level.Debug,
+								DispatchDroppedEventId,
+								$@"Service does not take events, the event is dropped. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], ServiceType: [{ExternalService.GetType().Name:@serviceType}], EventName: [{incomingEvent.Name:@eventName}]")
+							.ConfigureAwait(false);
 
 			return;
 		}
@@ -100,10 +102,12 @@ public class ExternalServiceController : IExternalServiceController, IAsyncIniti
 		// so it is recorded here. A cancelled service, or an invoked state machine that was told to end, is the end of its invoke, not a failure.
 		var level = exception is OperationCanceledException or StateMachineDestroyedException { IsRequested: true } ? Level.Debug : Level.Warning;
 
-		await LoggerBase.Write(level,
-				ServiceFailedEventId,
-				$@"Invoke failed. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], ServiceType: [{ExternalService.GetType().Name:@serviceType}], ExceptionType: [{exception.GetType().Name:@exceptionType}]",
-				exception).ConfigureAwait(false);
+		await LoggerBase.Write(
+							level,
+							ServiceFailedEventId,
+							$@"Invoke failed. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], ServiceType: [{ExternalService.GetType().Name:@serviceType}], ExceptionType: [{exception.GetType().Name:@exceptionType}]",
+							exception)
+						.ConfigureAwait(false);
 
 		try
 		{
@@ -114,10 +118,12 @@ public class ExternalServiceController : IExternalServiceController, IAsyncIniti
 		catch (Exception ex)
 		{
 			// The send fails on the token of an invoke that was cancelled too: that is not a fault.
-			await LoggerBase.Write(ex is OperationCanceledException ? Level.Debug : Level.Error,
-					SendErrorToParentFailedEventId,
-					$@"The failure of the invoke is not delivered to the parent. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], ServiceType: [{ExternalService.GetType().Name:@serviceType}]",
-					ex).ConfigureAwait(false);
+			await LoggerBase.Write(
+								ex is OperationCanceledException ? Level.Debug : Level.Error,
+								SendErrorToParentFailedEventId,
+								$@"The failure of the invoke is not delivered to the parent. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], ServiceType: [{ExternalService.GetType().Name:@serviceType}]",
+								ex)
+							.ConfigureAwait(false);
 		}
 	}
 

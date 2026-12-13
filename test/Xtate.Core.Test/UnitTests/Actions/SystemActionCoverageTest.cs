@@ -22,6 +22,7 @@ using Xtate.Class;
 using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
+using Xtate.Logging;
 using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Validator;
@@ -305,7 +306,8 @@ public class SystemActionCoverageTest
 		using var reader = CreateReader(xml);
 
 		return new StartAction(reader, errors)
-			   { Logger = () => new ValueTask<Xtate.Logging.ILogger<StartAction>>(Moq.Mock.Of<Xtate.Logging.ILogger<StartAction>>()),
+			   {
+				   Logger = () => new ValueTask<ILogger<StartAction>>(Mock.Of<ILogger<StartAction>>()),
 				   DisposeToken = default,
 				   StateMachineHostData = new StateMachineHostData(hostData),
 				   TaskMonitor = taskMonitor is null ? null! : () => new ValueTask<ITaskMonitor>(taskMonitor),
@@ -324,7 +326,8 @@ public class SystemActionCoverageTest
 		using var reader = CreateReader(xml);
 
 		return new DestroyAction(reader, errors)
-			   { Logger = () => new ValueTask<Xtate.Logging.ILogger<DestroyAction>>(Moq.Mock.Of<Xtate.Logging.ILogger<DestroyAction>>()),
+			   {
+				   Logger = () => new ValueTask<ILogger<DestroyAction>>(Mock.Of<ILogger<DestroyAction>>()),
 				   SecurityContext = securityContext ?? SecurityContext.FullAccess,
 				   DisposeToken = default,
 				   TaskMonitor = taskMonitor!,

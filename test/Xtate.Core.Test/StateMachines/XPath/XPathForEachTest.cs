@@ -51,13 +51,13 @@ public class XPathForEachTest : ScxmlTestRunnerBase
 	public Task ItemIsAvailableInTheBody() => ExecuteTestCase(new ScxmlTestCase(Name: "XPath/ForEachItem", Machine(item: "$entry", donedata: "string($last)"), ExpectedFinalData: "b"));
 
 	[TestMethod]
-	public Task ItemNamedWithoutSignIsAvailableInTheBody() => ExecuteTestCase(new ScxmlTestCase(Name: "XPath/ForEachPlainItem", Machine(item: "entry", donedata: "string($last)"), ExpectedFinalData: "b"));
+	public Task ItemNamedWithoutSignIsAvailableInTheBody() =>
+		ExecuteTestCase(new ScxmlTestCase(Name: "XPath/ForEachPlainItem", Machine(item: "entry", donedata: "string($last)"), ExpectedFinalData: "b"));
 
 	[TestMethod]
 	public Task NewItemStaysDeclaredAfterTheLoop() => ExecuteTestCase(new ScxmlTestCase(Name: "XPath/ForEachNewItem", Machine(item: "$entry", donedata: "string($entry)"), ExpectedFinalData: "b"));
 
 	[TestMethod]
 	public Task ExistingDataIsUsedAsTheItem() =>
-		ExecuteTestCase(
-			new ScxmlTestCase(Name: "XPath/ForEachExistingItem", Machine(item: "$entry", donedata: "string($entry)", data: """<data id="entry" expr="'old'"/>"""), ExpectedFinalData: "b"));
+		ExecuteTestCase(new ScxmlTestCase(Name: "XPath/ForEachExistingItem", Machine(item: "$entry", donedata: "string($entry)", data: """<data id="entry" expr="'old'"/>"""), ExpectedFinalData: "b"));
 }

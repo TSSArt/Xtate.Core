@@ -18,7 +18,6 @@
 using System.Xml;
 using Xtate.Ancestor.Extensions;
 using Xtate.Logging;
-using Xtate.StateMachine;
 using Xtate.StateMachine.Internal;
 
 namespace Xtate.DataModel.Services;
@@ -30,15 +29,19 @@ internal static class ContentParseLoggingExtensions
 	///     Writes the element, its position in the document and the type of the exception. The exception itself stays out:
 	///     the message of a parser often quotes the content.
 	/// </summary>
-	public static ValueTask LogContentParseFailure<TSource>(this ILogger<TSource> logger, int eventId, object evaluator, Exception exception)
+	public static ValueTask LogContentParseFailure<TSource>(this ILogger<TSource> logger,
+															int eventId,
+															object evaluator,
+															Exception exception)
 	{
 		var entityId = evaluator.UseAncestor.Is(out IDebugEntityId? id) ? id.EntityId : null;
 		var hasLineInfo = evaluator.UseAncestor.Is<IXmlLineInfo>(out var lineInfo) && lineInfo.HasLineInfo();
 		var line = hasLineInfo ? lineInfo!.LineNumber : 0;
 		var position = hasLineInfo ? lineInfo!.LinePosition : 0;
 
-		return logger.Write(Level.Warning,
-							eventId,
-							$@"Content could not be parsed, the value is undefined. Entity: [{entityId:@entityId}], Line: [{line:@line}], Position: [{position:@position}], Exception: [{exception.GetType().Name:@exceptionType}]");
+		return logger.Write(
+			Level.Warning,
+			eventId,
+			$@"Content could not be parsed, the value is undefined. Entity: [{entityId:@entityId}], Line: [{line:@line}], Position: [{position:@position}], Exception: [{exception.GetType().Name:@exceptionType}]");
 	}
 }

@@ -180,9 +180,11 @@ public class HttpController
 			catch (Exception ex) when (ex is IOException or HttpRequestException { InnerException: IOException })
 			{
 				// The sender logs the exception itself; it does not say which event and how large a limit.
-				await Logger.Write(Level.Debug,
-								   SendRefusedEventId,
-								   $@"Event is larger than MaxMessageSize, it is not sent. Target: [{target.ToLogString():@target}], EventName: [{routerEvent.Name:@eventName}], SendId: [{routerEvent.SendId:@sendId}], MaxMessageSize: [{_options.MaxMessageSize:@maxMessageSize}]").ConfigureAwait(false);
+				await Logger.Write(
+								Level.Debug,
+								SendRefusedEventId,
+								$@"Event is larger than MaxMessageSize, it is not sent. Target: [{target.ToLogString():@target}], EventName: [{routerEvent.Name:@eventName}], SendId: [{routerEvent.SendId:@sendId}], MaxMessageSize: [{_options.MaxMessageSize:@maxMessageSize}]")
+							.ConfigureAwait(false);
 
 				throw;
 			}
@@ -222,9 +224,11 @@ public class HttpController
 		using var httpResponseMessage = await httpClient.SendAsync(httpRequestMessage, token).ConfigureAwait(false);
 
 		// A failure of the send is logged by the sender, without the target: this record has it.
-		await Logger.Write(Level.Debug,
-						   EventSentEventId,
-						   $@"Event is sent over HTTP. Target: [{target.ToLogString():@target}], EventName: [{routerEvent.Name:@eventName}], SendId: [{routerEvent.SendId:@sendId}], SenderServiceId: [{routerEvent.SenderServiceId:@senderServiceId}], StatusCode: [{(int)httpResponseMessage.StatusCode:@statusCode}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]").ConfigureAwait(false);
+		await Logger.Write(
+						Level.Debug,
+						EventSentEventId,
+						$@"Event is sent over HTTP. Target: [{target.ToLogString():@target}], EventName: [{routerEvent.Name:@eventName}], SendId: [{routerEvent.SendId:@sendId}], SenderServiceId: [{routerEvent.SenderServiceId:@senderServiceId}], StatusCode: [{(int)httpResponseMessage.StatusCode:@statusCode}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")
+					.ConfigureAwait(false);
 
 		httpResponseMessage.EnsureSuccessStatusCode();
 	}
@@ -320,9 +324,11 @@ public class HttpController
 
 			if (!TryMatchTarget(url, out targetServiceId))
 			{
-				await Logger.Write(Level.Warning,
-								   RequestAddressMismatchEventId,
-								   $@"HTTP request does not match PublicBaseUrl, it is refused. Method: [{request.Method:@method}], Address: [{request.Url.ToLogString():@address}], Expected: [{_base.ToLogString():@expected}]").ConfigureAwait(false);
+				await Logger.Write(
+								Level.Warning,
+								RequestAddressMismatchEventId,
+								$@"HTTP request does not match PublicBaseUrl, it is refused. Method: [{request.Method:@method}], Address: [{request.Url.ToLogString():@address}], Expected: [{_base.ToLogString():@expected}]")
+							.ConfigureAwait(false);
 
 				return new HttpEventResponse(HttpStatusCode.InternalServerError);
 			}
@@ -333,37 +339,45 @@ public class HttpController
 		}
 		catch (HttpRequestProcessException ex)
 		{
-			await Logger.Write(Level.Warning,
-							   RequestRefusedEventId,
-							   $@"HTTP request is refused. Status: [{(int)ex.StatusCode:@status}], Method: [{request.Method:@method}], Path: [{request.Url.AbsolutePath:@path}], MediaType: [{request.Headers[ContentTypeHeader]?.Split(';')[0].Trim():@mediaType}], MaxMessageSize: [{_options.MaxMessageSize:@maxMessageSize}]",
-							   ex).ConfigureAwait(false);
+			await Logger.Write(
+							Level.Warning,
+							RequestRefusedEventId,
+							$@"HTTP request is refused. Status: [{(int)ex.StatusCode:@status}], Method: [{request.Method:@method}], Path: [{request.Url.AbsolutePath:@path}], MediaType: [{request.Headers[ContentTypeHeader]?.Split(';')[0].Trim():@mediaType}], MaxMessageSize: [{_options.MaxMessageSize:@maxMessageSize}]",
+							ex)
+						.ConfigureAwait(false);
 
 			return new HttpEventResponse(ex.StatusCode);
 		}
 		catch (StateMachineInAnotherHostException ex) when (ex.HostUri is { } hostUri)
 		{
-			await Logger.Write(Level.Info,
-							   RedirectedEventId,
-							   $@"Event is for a state machine in another host, the sender is redirected. TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent?.Name:@eventName}], Host: [{hostUri.ToLogString():@host}]").ConfigureAwait(false);
+			await Logger.Write(
+							Level.Info,
+							RedirectedEventId,
+							$@"Event is for a state machine in another host, the sender is redirected. TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent?.Name:@eventName}], Host: [{hostUri.ToLogString():@host}]")
+						.ConfigureAwait(false);
 
 			// The event belongs to the host with this address: the sender repeats the request there, as it is.
 			return new HttpEventResponse(HttpStatusCode.TemporaryRedirect, new Uri(hostUri, _base.MakeRelativeUri(url)));
 		}
 		catch (StateMachineInAnotherHostException ex)
 		{
-			await Logger.Write(Level.Warning,
-							   MisdirectedEventId,
-							   $@"Event is for a state machine in another host that is not known, the sender cannot go on. TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent?.Name:@eventName}]",
-							   ex).ConfigureAwait(false);
+			await Logger.Write(
+							Level.Warning,
+							MisdirectedEventId,
+							$@"Event is for a state machine in another host that is not known, the sender cannot go on. TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent?.Name:@eventName}]",
+							ex)
+						.ConfigureAwait(false);
 
 			// The event belongs to another host, and which one is not known.
 			return new HttpEventResponse(MisdirectedRequest);
 		}
 		catch (EventRefusedException ex)
 		{
-			await Logger.Write(Level.Info,
-							   RefusedEventId,
-							   $@"Event is not taken, the sender sends it again later. TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent?.Name:@eventName}], SendId: [{incomingEvent?.SendId:@sendId}], Reason: [{ex.Message:@reason}]").ConfigureAwait(false);
+			await Logger.Write(
+							Level.Info,
+							RefusedEventId,
+							$@"Event is not taken, the sender sends it again later. TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent?.Name:@eventName}], SendId: [{incomingEvent?.SendId:@sendId}], Reason: [{ex.Message:@reason}]")
+						.ConfigureAwait(false);
 
 			// The event was not taken, and the sender sends it again later.
 			return new HttpEventResponse(HttpStatusCode.ServiceUnavailable);
@@ -371,10 +385,12 @@ public class HttpController
 		catch (Exception ex)
 		{
 			// A cancelled token is the stop of the server or a client that went away.
-			await Logger.Write(token.IsCancellationRequested ? Level.Debug : Level.Error,
-							   ReceiveFailedEventId,
-							   $@"Receiving of an HTTP event failed. Method: [{request.Method:@method}], Path: [{request.Url.AbsolutePath:@path}], TargetServiceId: [{targetServiceId:@targetServiceId}], SendId: [{incomingEvent?.SendId:@sendId}]",
-							   ex).ConfigureAwait(false);
+			await Logger.Write(
+							token.IsCancellationRequested ? Level.Debug : Level.Error,
+							ReceiveFailedEventId,
+							$@"Receiving of an HTTP event failed. Method: [{request.Method:@method}], Path: [{request.Url.AbsolutePath:@path}], TargetServiceId: [{targetServiceId:@targetServiceId}], SendId: [{incomingEvent?.SendId:@sendId}]",
+							ex)
+						.ConfigureAwait(false);
 
 			return new HttpEventResponse(HttpStatusCode.InternalServerError);
 		}
@@ -414,7 +430,8 @@ public class HttpController
 		var contentType = new ContentType(request.Headers[ContentTypeHeader] ?? DefaultContentType);
 
 		// Refused before the body is read; without the header the stream below keeps the limit. 0 is no limit.
-		if (_options.MaxMessageSize > 0 && long.TryParse(request.Headers[ContentLength], NumberStyles.None, CultureInfo.InvariantCulture, out var contentLength) && contentLength > _options.MaxMessageSize)
+		if (_options.MaxMessageSize > 0 && long.TryParse(request.Headers[ContentLength], NumberStyles.None, CultureInfo.InvariantCulture, out var contentLength) &&
+			contentLength > _options.MaxMessageSize)
 		{
 			throw new HttpRequestProcessException(Resources.Exception_ContentLengthExceedsTheMaximumAllowedLength) { StatusCode = HttpStatusCode.RequestEntityTooLarge };
 		}

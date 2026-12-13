@@ -1,17 +1,17 @@
 // Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -67,15 +67,14 @@ public class XIncludeReaderLimitsTest
 			}
 		}
 
-		Assert.AreEqual(expected: "root,included", string.Join(",", elements));
+		Assert.AreEqual(expected: "root,included", string.Join(separator: ",", elements));
 	}
 
 	[TestMethod]
 	public void FailureToLoadIncludedDocumentNamesTheUriWithoutUserInfoAndQueryAndKeepsTheCause()
 	{
 		var resolver = new CountingResolver(static _ => "<included/>", maxLoads: 1);
-		using var reader = CreateReader(
-			$"<root xmlns:xi='{XIncludeNs}'><xi:include href='https://user:pass-word@example.test/inc.xml?token=secret-token'/></root>", resolver, maxNestingLevel: 10);
+		using var reader = CreateReader($"<root xmlns:xi='{XIncludeNs}'><xi:include href='https://user:pass-word@example.test/inc.xml?token=secret-token'/></root>", resolver, maxNestingLevel: 10);
 
 		var failure = Assert.ThrowsExactly<XIncludeException>(() =>
 															  {
@@ -83,10 +82,10 @@ public class XIncludeReaderLimitsTest
 															  });
 
 		Assert.IsInstanceOfType<IOException>(failure.InnerException);
-		Assert.Contains("https://example.test/inc.xml", failure.Message);
-		Assert.Contains("IOException", failure.Message);
-		Assert.DoesNotContain("pass-word", failure.Message);
-		Assert.DoesNotContain("secret-token", failure.Message);
+		Assert.Contains(substring: "https://example.test/inc.xml", failure.Message);
+		Assert.Contains(substring: "IOException", failure.Message);
+		Assert.DoesNotContain(substring: "pass-word", failure.Message);
+		Assert.DoesNotContain(substring: "secret-token", failure.Message);
 	}
 
 	[TestMethod]
@@ -119,7 +118,7 @@ public class XIncludeReaderLimitsTest
 			}
 		}
 
-		Assert.AreEqual(expected: "root,included", string.Join(",", elements));
+		Assert.AreEqual(expected: "root,included", string.Join(separator: ",", elements));
 	}
 
 	[TestMethod]
@@ -134,8 +133,8 @@ public class XIncludeReaderLimitsTest
 															  });
 
 		Assert.IsNotNull(failure.LineNumber);
-		Assert.DoesNotContain("pass-word", failure.Message);
-		Assert.DoesNotContain("secret-token", failure.Message);
+		Assert.DoesNotContain(substring: "pass-word", failure.Message);
+		Assert.DoesNotContain(substring: "secret-token", failure.Message);
 	}
 
 	private static XIncludeReader CreateReader(string source, XmlResolver resolver, int maxNestingLevel)

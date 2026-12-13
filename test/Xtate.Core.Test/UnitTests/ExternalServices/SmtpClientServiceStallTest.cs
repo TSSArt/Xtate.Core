@@ -1,17 +1,17 @@
 // Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -23,6 +23,7 @@ using System.Threading;
 using Xtate.DataTypes;
 using Xtate.ExternalServices.SmtpClient.Services;
 using Xtate.IoC.Tools;
+using Xtate.Logging;
 using Xtate.Security;
 using Xtate.StateMachineHost;
 using Xtate.TaskMonitor;
@@ -43,10 +44,10 @@ public class SmtpClientServiceStallTest
 
 		try
 		{
-			await Within(server.Greeted, "The server did not get the first command.");
+			await Within(server.Greeted, message: "The server did not get the first command.");
 			destroy.Cancel();
 
-			await Within(server.ClosedByClient, "The connection stayed open for 10 seconds after the invoke was destroyed.");
+			await Within(server.ClosedByClient, message: "The connection stayed open for 10 seconds after the invoke was destroyed.");
 		}
 		finally
 		{
@@ -95,7 +96,8 @@ public class SmtpClientServiceStallTest
 						 };
 
 		return new SmtpClientService
-			   { ExternalServiceInvokeId = Moq.Mock.Of<Xtate.StateMachineHost.IExternalServiceInvokeId>(), Logger = Moq.Mock.Of<Xtate.Logging.ILogger<SmtpClientService>>(),
+			   {
+				   ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(), Logger = Mock.Of<ILogger<SmtpClientService>>(),
 				   SecurityContext = SecurityContext.Standard,
 				   ExternalServiceSourceBase = new ExternalServiceSource(),
 				   ExternalServiceParametersBase = new ExternalServiceParameters(parameters),
@@ -147,14 +149,17 @@ public class SmtpClientServiceStallTest
 	#endregion
 	}
 
-	/// <summary>Greets the client, reads its first command and then says nothing until the client closes the connection or the server is disposed.</summary>
+	/// <summary>
+	///     Greets the client, reads its first command and then says nothing until the client closes the connection or the
+	///     server is disposed.
+	/// </summary>
 	private sealed class StalledSmtpServer : IAsyncDisposable
 	{
-		private readonly TcpListener _listener = new(IPAddress.Loopback, port: 0);
+		private readonly TaskCompletionSource _closedByClient = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 		private readonly TaskCompletionSource _greeted = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-		private readonly TaskCompletionSource _closedByClient = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		private readonly TcpListener _listener = new(IPAddress.Loopback, port: 0);
 
 		private readonly Task _serve;
 

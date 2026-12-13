@@ -70,7 +70,10 @@ public class PersistedStateMachineExternalService : StateMachineExternalService,
 		{
 			var reasonType = reason?.GetType().Name;
 
-			await Logger.Write(Level.Info, eventId: DestroyIgnoredEventId, $@"Destroy of the invoked state machine is ignored while a suspend is under way. SessionId: [{SessionId:@sessionId}], InvokeId: [{InvokeId:@invokeId}], Reason: [{reasonType:@reason}].").ConfigureAwait(false);
+			await Logger.Write(
+							Level.Info, DestroyIgnoredEventId,
+							$@"Destroy of the invoked state machine is ignored while a suspend is under way. SessionId: [{SessionId:@sessionId}], InvokeId: [{InvokeId:@invokeId}], Reason: [{reasonType:@reason}].")
+						.ConfigureAwait(false);
 		}
 	}
 

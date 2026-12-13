@@ -31,6 +31,9 @@ namespace Xtate.ExternalServices.HttpClient.Services;
 [InstantiatedByIoC]
 public class HttpClientService : ExternalServiceBase
 {
+	[InstantiatedByIoC]
+	public class Provider() : ExternalServiceProviderBase<HttpClientService>(type: @"http://xtate.net/scxml/service/#HTTPClient", alias: @"http");
+
 	private const int RequestEventId = 17001;
 
 	private const int RequestFailedEventId = 17002;
@@ -40,9 +43,6 @@ public class HttpClientService : ExternalServiceBase
 	private const int DefaultContentEventId = 17004;
 
 	private const int HeadersSkippedEventId = 17005;
-
-	[InstantiatedByIoC]
-	public class Provider() : ExternalServiceProviderBase<HttpClientService>(type: @"http://xtate.net/scxml/service/#HTTPClient", alias: @"http");
 
 	public required IList<HttpClientMimeTypeHandler> MimeTypeHandlers { private get; [SetByIoC] init; }
 
@@ -95,9 +95,11 @@ public class HttpClientService : ExternalServiceBase
 		if (skippedNames is not null)
 		{
 			// Names only, never the values.
-			await Logger.Write(Level.Debug,
-							   HeadersSkippedEventId,
-							   $@"Request headers without a name or a string value are left out. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Names: [{string.Join(separator: @", ", skippedNames):@names}]").ConfigureAwait(false);
+			await Logger.Write(
+							Level.Debug,
+							HeadersSkippedEventId,
+							$@"Request headers without a name or a string value are left out. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Names: [{string.Join(separator: @", ", skippedNames):@names}]")
+						.ConfigureAwait(false);
 		}
 
 		var response = await DoRequest(method, contentType, accept, headers).ConfigureAwait(false);
@@ -185,19 +187,23 @@ public class HttpClientService : ExternalServiceBase
 		catch (HttpRequestException ex)
 		{
 			// The machine gets a normal answer with status 0 and the message; the type, the inner exception and the stack are only here.
-			await Logger.Write(Level.Warning,
-							   RequestFailedEventId,
-							   $@"HTTP request failed. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Method: [{method:@method}], Target: [{Source.ToLogString():@target}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]",
-							   ex).ConfigureAwait(false);
+			await Logger.Write(
+							Level.Warning,
+							RequestFailedEventId,
+							$@"HTTP request failed. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Method: [{method:@method}], Target: [{Source.ToLogString():@target}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]",
+							ex)
+						.ConfigureAwait(false);
 
 			return new Response { ExceptionStatus = ex.Message };
 		}
 
 		using (response)
 		{
-			await Logger.Write(Level.Debug,
-							   RequestEventId,
-							   $@"HTTP request is done. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Method: [{method:@method}], Target: [{Source.ToLogString():@target}], StatusCode: [{(int)response.StatusCode:@statusCode}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]").ConfigureAwait(false);
+			await Logger.Write(
+							Level.Debug,
+							RequestEventId,
+							$@"HTTP request is done. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Method: [{method:@method}], Target: [{Source.ToLogString():@target}], StatusCode: [{(int)response.StatusCode:@statusCode}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")
+						.ConfigureAwait(false);
 
 			var responseHeaders = new NameValueCollection();
 
@@ -232,9 +238,11 @@ public class HttpClientService : ExternalServiceBase
 		// A body that no handler reads reaches the machine as empty content. No body is nothing to report; .NET Framework has no content then.
 		if (response.Content is { } content && content.Headers.ContentLength != 0)
 		{
-			await Logger.Write(Level.Warning,
-							   ContentNotReadEventId,
-							   $@"HTTP response content is not read, no handler knows its media type. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], MediaType: [{content.Headers.ContentType?.MediaType:@mediaType}], StatusCode: [{(int)response.StatusCode:@statusCode}], ContentLength: [{content.Headers.ContentLength:@contentLength}], Target: [{Source?.ToLogString():@target}]").ConfigureAwait(false);
+			await Logger.Write(
+							Level.Warning,
+							ContentNotReadEventId,
+							$@"HTTP response content is not read, no handler knows its media type. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], MediaType: [{content.Headers.ContentType?.MediaType:@mediaType}], StatusCode: [{(int)response.StatusCode:@statusCode}], ContentLength: [{content.Headers.ContentLength:@contentLength}], Target: [{Source?.ToLogString():@target}]")
+						.ConfigureAwait(false);
 		}
 
 		return default;
@@ -259,9 +267,11 @@ public class HttpClientService : ExternalServiceBase
 			httpContent = defaultContent;
 
 			// Whatever contentType asked for, the content of a type no handler knows goes out as text.
-			await Logger.Write(Level.Debug,
-							   DefaultContentEventId,
-							   $@"No handler knows the content type, the content is sent as text. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], RequestedContentType: [{contentType?.MediaType:@requestedContentType}], UsedContentType: [{defaultContent.Headers.ContentType?.MediaType:@usedContentType}]").ConfigureAwait(false);
+			await Logger.Write(
+							Level.Debug,
+							DefaultContentEventId,
+							$@"No handler knows the content type, the content is sent as text. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], RequestedContentType: [{contentType?.MediaType:@requestedContentType}], UsedContentType: [{defaultContent.Headers.ContentType?.MediaType:@usedContentType}]")
+						.ConfigureAwait(false);
 		}
 
 		if (httpContent is null)

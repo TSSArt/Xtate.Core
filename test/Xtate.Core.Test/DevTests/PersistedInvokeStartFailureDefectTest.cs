@@ -22,7 +22,6 @@ using Xtate.ExternalServices;
 using Xtate.IoC;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
-using Xtate.Persistence.Services;
 using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
@@ -40,14 +39,14 @@ public class PersistedInvokeStartFailureDefectTest
 	private const string ServiceType = "urn:test:invoke-start-failure";
 
 	private const string Machine = """
-							   <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="working">
-							     <state id="working">
-							       <invoke type="urn:test:invoke-start-failure" />
-							       <transition event="error" target="failed" />
-							     </state>
-							     <final id="failed"><onentry><log label="failed" /></onentry></final>
-							   </scxml>
-							   """;
+								   <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="working">
+								     <state id="working">
+								       <invoke type="urn:test:invoke-start-failure" />
+								       <transition event="error" target="failed" />
+								     </state>
+								     <final id="failed"><onentry><log label="failed" /></onentry></final>
+								   </scxml>
+								   """;
 
 	[TestMethod]
 	[Timeout(60000)]

@@ -161,8 +161,8 @@ public class ExternalServiceExecutionCoverageTest
 		var notDelivered = log.Single(14102);
 
 		Assert.AreEqual(Level.Warning, failed.Level);
-		Assert.Contains("InvokeId: [invoke]", failed.Message!);
-		Assert.Contains("ExceptionType:", failed.Message!);
+		Assert.Contains(substring: "InvokeId: [invoke]", failed.Message!);
+		Assert.Contains(substring: "ExceptionType:", failed.Message!);
 		Assert.AreEqual(Level.Error, notDelivered.Level);
 	}
 
@@ -188,8 +188,8 @@ public class ExternalServiceExecutionCoverageTest
 
 		Assert.AreEqual(Level.Warning, failed.Level);
 		Assert.AreEqual(expected: "InvalidOperationException", failed.ExceptionType);
-		Assert.Contains("ExceptionType: [InvalidOperationException]", failed.Message!);
-		Assert.DoesNotContain("SECRET-VALUE", failed.Message!);
+		Assert.Contains(substring: "ExceptionType: [InvalidOperationException]", failed.Message!);
+		Assert.DoesNotContain(substring: "SECRET-VALUE", failed.Message!);
 		Assert.AreEqual(Level.Debug, cancelledLog.Single(14101).Level);
 	}
 
@@ -243,7 +243,8 @@ public class ExternalServiceExecutionCoverageTest
 		var scopeManager = new Mock<IStateMachineScopeManager>();
 		scopeManager.Setup(static m => m.DestroyAll()).Returns(() => Record(calls, value: "destroy-all"));
 		var concreteHost = new TestStateMachineHost
-						   { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<Xtate.StateMachineHost.Services.StateMachineHost>>(),
+						   {
+							   LoggerBase = Mock.Of<ILogger<Xtate.StateMachineHost.Services.StateMachineHost>>(),
 							   IoProcessorHosts = ToAsyncEnumerable(first.Object, second.Object),
 							   StateMachineScopeManager = scopeManager.Object
 						   };

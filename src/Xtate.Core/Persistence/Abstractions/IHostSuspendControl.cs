@@ -17,7 +17,10 @@
 
 namespace Xtate.Persistence;
 
-/// <summary>Suspends the host: every state machine of the host is suspended. Who is to suspend listens to <see cref="ISuspendSignal" />.</summary>
+/// <summary>
+///     Suspends the host: every state machine of the host is suspended. Who is to suspend listens to
+///     <see cref="ISuspendSignal" />.
+/// </summary>
 public interface IHostSuspendControl
 {
 	/// <summary>

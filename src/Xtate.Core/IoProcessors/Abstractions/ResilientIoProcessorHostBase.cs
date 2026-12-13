@@ -28,7 +28,10 @@ public abstract class ResilientIoProcessorHostBase : IoProcessorHostBase
 
 	public required ILogger<ResilientIoProcessorHostBase> LoggerBase { private get; [SetByIoC] init; }
 
-	/// <summary>Where the host listens (an address or a name), for the records about the host; <see langword="null" /> when it has none.</summary>
+	/// <summary>
+	///     Where the host listens (an address or a name), for the records about the host; <see langword="null" /> when it
+	///     has none.
+	/// </summary>
 	protected virtual string? Address => null;
 
 	protected abstract Task ProtectedBackgroundProcess();
@@ -71,10 +74,12 @@ public abstract class ResilientIoProcessorHostBase : IoProcessorHostBase
 			}
 			catch (Exception ex)
 			{
-				await LoggerBase.Write(Level.Error,
-									   BackgroundProcessFailedEventId,
-									   $@"An error occurred in the background process, it is tried again. Host: [{GetType().Name:@host}], Address: [{Address:@address}], Attempt: [{attempt:@attempt}], DelayMs: [{delayedTries.NextDelay.TotalMilliseconds:@delayMs|F0}]",
-									   ex).ConfigureAwait(false);
+				await LoggerBase.Write(
+									Level.Error,
+									BackgroundProcessFailedEventId,
+									$@"An error occurred in the background process, it is tried again. Host: [{GetType().Name:@host}], Address: [{Address:@address}], Attempt: [{attempt:@attempt}], DelayMs: [{delayedTries.NextDelay.TotalMilliseconds:@delayMs|F0}]",
+									ex)
+								.ConfigureAwait(false);
 			}
 
 			try

@@ -62,9 +62,11 @@ public class ScxmlDeserializer : IScxmlDeserializer
 			var location = Uri.TryCreate(baseUri, UriKind.Absolute, out var uri) ? uri.ToLogString() : null;
 
 			// Not awaited: the state machine itself is made here, and the enrichers of the interpreter wait for that state machine.
-			Logger.Write(Level.Debug,
-						 XIncludeNotAllowedEventId,
-						 $@"The document declares the XInclude namespace, but XInclude is not allowed: its include elements are not processed. Location: [{location:@location}]").Forget(TaskMonitor);
+			Logger.Write(
+					  Level.Debug,
+					  XIncludeNotAllowedEventId,
+					  $@"The document declares the XInclude namespace, but XInclude is not allowed: its include elements are not processed. Location: [{location:@location}]")
+				  .Forget(TaskMonitor);
 		}
 
 		StateMachineValidator.Validate(stateMachine);

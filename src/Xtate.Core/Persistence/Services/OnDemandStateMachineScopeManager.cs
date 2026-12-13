@@ -29,7 +29,8 @@ namespace Xtate.Persistence.Services;
 /// <summary>
 ///     Starts a persisted state machine, new or suspended (<see cref="ResumedStateMachine" />), only when it is asked to:
 ///     it keeps no list of the state machines and resumes none on its own. A machine is in its tree
-///     (<see cref="StateMachineTreeCollection" />) from its start until its scope is gone. <see cref="IStateMachineDirectory" />
+///     (<see cref="StateMachineTreeCollection" />) from its start until its scope is gone.
+///     <see cref="IStateMachineDirectory" />
 ///     is told before a machine starts, when it ended and when its tree left the memory. When a machine is suspended,
 ///     its delayed events go to <see cref="ISuspendedEventScheduler" />; when it ended, they are dropped there and its
 ///     storage is removed. A root keeps the permissions it was started with (<see cref="KeptPermissions" />): it is
@@ -93,7 +94,10 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 		}
 	}
 
-	public async ValueTask ReturnDueEvent(SessionId rootSessionId, SessionId sessionId, PersistedScheduledEvent scheduledEvent, CancellationToken token)
+	public async ValueTask ReturnDueEvent(SessionId rootSessionId,
+										  SessionId sessionId,
+										  PersistedScheduledEvent scheduledEvent,
+										  CancellationToken token)
 	{
 		await ResumeTree(rootSessionId).ConfigureAwait(false);
 
@@ -109,6 +113,8 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 #endregion
 
+#region Interface IPersistedStateMachineScopeManager
+
 	public override async ValueTask SuspendAll()
 	{
 		try
@@ -121,6 +127,8 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 			await StateMachineTreeCollection.WhenAllEnded().ConfigureAwait(false);
 		}
 	}
+
+#endregion
 
 	private async ValueTask StartResumedRoot(SessionId rootSessionId)
 	{
@@ -147,7 +155,8 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 			{
 				var duration = ElapsedSince(started);
 
-				await Logger.Write(Level.Info, eventId: TreeResumedEventId, $@"State machine is brought back to memory. RootSessionId: [{rootSessionId:@rootSessionId}], Duration: [{duration:@duration}].").ConfigureAwait(false);
+				await Logger.Write(Level.Info, TreeResumedEventId, $@"State machine is brought back to memory. RootSessionId: [{rootSessionId:@rootSessionId}], Duration: [{duration:@duration}].")
+							.ConfigureAwait(false);
 			}
 		}
 		catch (Exception ex)
@@ -163,12 +172,15 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 			if (Logger.IsEnabled(Level.Debug))
 			{
-				await Logger.Write(Level.Debug, eventId: ResumeLostRaceEventId, $@"Another start of the state machine was first. RootSessionId: [{rootSessionId:@rootSessionId}].").ConfigureAwait(false);
+				await Logger.Write(Level.Debug, ResumeLostRaceEventId, $@"Another start of the state machine was first. RootSessionId: [{rootSessionId:@rootSessionId}].").ConfigureAwait(false);
 			}
 		}
 	}
 
-	/// <summary>The one record of a resume that failed, whatever the step: not let in, nothing kept, the storage, or the start.</summary>
+	/// <summary>
+	///     The one record of a resume that failed, whatever the step: not let in, nothing kept, the storage, or the
+	///     start.
+	/// </summary>
 	private async ValueTask LogResumeFailed(SessionId rootSessionId, Exception exception)
 	{
 		// Nothing kept is told by its own record (RestorePermissions).
@@ -181,7 +193,7 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 		if (Logger.IsEnabled(level))
 		{
-			await Logger.Write(level, eventId: ResumeFailedEventId, $@"Error on resuming state machine. RootSessionId: [{rootSessionId:@rootSessionId}].", exception).ConfigureAwait(false);
+			await Logger.Write(level, ResumeFailedEventId, $@"Error on resuming state machine. RootSessionId: [{rootSessionId:@rootSessionId}].", exception).ConfigureAwait(false);
 		}
 	}
 
@@ -258,7 +270,10 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 		{
 			if (Logger.IsEnabled(Level.Debug))
 			{
-				await Logger.Write(Level.Debug, eventId: PermissionsRestoredEventId, $@"State machine is resumed with the permissions it keeps. SessionId: [{sessionId:@sessionId}], Permissions: [{securityContext.Permissions:@permissions}].").ConfigureAwait(false);
+				await Logger.Write(
+								Level.Debug, PermissionsRestoredEventId,
+								$@"State machine is resumed with the permissions it keeps. SessionId: [{sessionId:@sessionId}], Permissions: [{securityContext.Permissions:@permissions}].")
+							.ConfigureAwait(false);
 			}
 
 			return securityContext;
@@ -268,13 +283,17 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 		if (Logger.IsEnabled(Level.Warning))
 		{
-			await Logger.Write(Level.Warning, eventId: NothingKeptEventId, $@"State machine is not resumed and is removed from the directory: nothing is kept for it. SessionId: [{sessionId:@sessionId}].").ConfigureAwait(false);
+			await Logger.Write(Level.Warning, NothingKeptEventId, $@"State machine is not resumed and is removed from the directory: nothing is kept for it. SessionId: [{sessionId:@sessionId}].")
+						.ConfigureAwait(false);
 		}
 
 		throw new PersistenceException(Resources.Exception_StateMachineIsNotKept);
 	}
 
-	/// <summary>A storage that does not give out what a root keeps says that the tree of the session is in memory of another host.</summary>
+	/// <summary>
+	///     A storage that does not give out what a root keeps says that the tree of the session is in memory of another
+	///     host.
+	/// </summary>
 	/// <exception cref="StateMachineInAnotherHostException">The storage of the session is locked by another host.</exception>
 	private static async ValueTask<T> InThisHost<T>(ValueTask<T> read)
 	{
@@ -347,7 +366,10 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 		{
 			var reason = endedTree.ClosedForIdleness ? @"idle" : @"host";
 
-			await Logger.Write(Level.Info, eventId: TreeSuspendedEventId, $@"State machines left the memory suspended. RootSessionId: [{endedTree.Root:@rootSessionId}], Sessions: [{suspendedSessions.Count:@sessions}], Reason: [{reason:@reason}].").ConfigureAwait(false);
+			await Logger.Write(
+							Level.Info, TreeSuspendedEventId,
+							$@"State machines left the memory suspended. RootSessionId: [{endedTree.Root:@rootSessionId}], Sessions: [{suspendedSessions.Count:@sessions}], Reason: [{reason:@reason}].")
+						.ConfigureAwait(false);
 		}
 	}
 
@@ -370,7 +392,11 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 				// The exception goes into the result of the machine, often unread: its delayed events are not sent until something wakes it.
 				if (Logger.IsEnabled(Level.Error))
 				{
-					await Logger.Write(Level.Error, eventId: HandOverFailedEventId, $@"Error on handing over delayed events of suspended state machine: they may be sent late, not at all, or twice after a resume. SessionId: [{sessionId:@sessionId}].", ex).ConfigureAwait(false);
+					await Logger.Write(
+									Level.Error, HandOverFailedEventId,
+									$@"Error on handing over delayed events of suspended state machine: they may be sent late, not at all, or twice after a resume. SessionId: [{sessionId:@sessionId}].",
+									ex)
+								.ConfigureAwait(false);
 				}
 
 				throw;
@@ -413,7 +439,7 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 			if (Logger.IsEnabled(Level.Debug))
 			{
-				await Logger.Write(Level.Debug, eventId: LeaveEndedEventId, $@"State machine ended and its storage is removed. SessionId: [{sessionId:@sessionId}].").ConfigureAwait(false);
+				await Logger.Write(Level.Debug, LeaveEndedEventId, $@"State machine ended and its storage is removed. SessionId: [{sessionId:@sessionId}].").ConfigureAwait(false);
 			}
 		}
 		catch (Exception ex)
@@ -421,7 +447,7 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 			// The exception goes into the result of the machine, often unread: the data may stay, and the session may stay taken.
 			if (Logger.IsEnabled(Level.Error))
 			{
-				await Logger.Write(Level.Error, eventId: LeaveEndedFailedEventId, $@"Error on removing data of ended state machine. SessionId: [{sessionId:@sessionId}].", ex).ConfigureAwait(false);
+				await Logger.Write(Level.Error, LeaveEndedFailedEventId, $@"Error on removing data of ended state machine. SessionId: [{sessionId:@sessionId}].", ex).ConfigureAwait(false);
 			}
 
 			throw;

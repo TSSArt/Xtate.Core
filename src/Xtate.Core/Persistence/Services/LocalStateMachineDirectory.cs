@@ -1,17 +1,17 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -58,28 +58,31 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 
 	private const int RestoredEventId = 15004;
 
-	/// <summary>A write that keeps failing is repeated each second; it is said at the first failure, and then once in this many attempts.</summary>
+	/// <summary>
+	///     A write that keeps failing is repeated each second; it is said at the first failure, and then once in this
+	///     many attempts.
+	/// </summary>
 	private const int FailureRecordEveryAttempts = 60;
 
 	/// <summary>How long the directory waits before it writes down again what the storage failed to keep.</summary>
 	private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(1);
+
+	/// <summary>Cancelled when the directory is disposed: what is not written down yet is given up.</summary>
+	private readonly CancellationTokenSource _disposed = new();
 
 	private readonly AsyncInit<LocalStateMachineDirectory> _init = new(directory => directory.Init());
 
 	/// <summary>Held by every call: the records are written in the order of the calls.</summary>
 	private readonly SemaphoreSlim _lock = new(initialCount: 1, maxCount: 1);
 
-	/// <summary>Cancelled when the directory is disposed: what is not written down yet is given up.</summary>
-	private readonly CancellationTokenSource _disposed = new();
+	/// <summary>Made with <see cref="Storage" />, which is always set.</summary>
+	private readonly RecordLog _log = null!;
 
 	/// <summary>
 	///     The root of the tree of every state machine that is in memory or suspended. Locked while it is read or
 	///     changed: <see cref="FindRoot" /> does not hold <see cref="_lock" />.
 	/// </summary>
 	private readonly Dictionary<SessionId, SessionId> _roots = [];
-
-	/// <summary>Made with <see cref="Storage" />, which is always set.</summary>
-	private readonly RecordLog _log = null!;
 
 	/// <summary>The trees by their roots.</summary>
 	private readonly Dictionary<SessionId, Tree> _trees = [];
@@ -238,25 +241,30 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 
 		// Only what is known now is written, in place of every record that was written: a claim of each machine of a
 		// tree, and how the tree is suspended.
-		await _log.Compact(_trees.Values.Sum(static tree => tree.Members.Count + 1), () =>
-														{
-															foreach (var pair in _trees)
-															{
-																foreach (var member in pair.Value.Members)
-																{
-																	AppendClaimed(pair.Key, member);
-																}
+		await _log.Compact(
+					  _trees.Values.Sum(static tree => tree.Members.Count + 1), () =>
+																				{
+																					foreach (var pair in _trees)
+																					{
+																						foreach (var member in pair.Value.Members)
+																						{
+																							AppendClaimed(pair.Key, member);
+																						}
 
-																AppendSuspended(pair.Key, pair.Value.Idle);
-															}
-														}).ConfigureAwait(false);
+																						AppendSuspended(pair.Key, pair.Value.Idle);
+																					}
+																				})
+				  .ConfigureAwait(false);
 
 		if (Logger.IsEnabled(Level.Info))
 		{
 			var known = _trees.Count;
 			var suspended = known - resumed.Count;
 
-			await Logger.Write(Level.Info, eventId: RestoredEventId, $@"Directory of state machines is restored. Trees: [{known:@trees}], ResumedAtStart: [{resumed.Count:@resumed}], LeftSuspended: [{suspended:@suspended}].").ConfigureAwait(false);
+			await Logger.Write(
+							Level.Info, RestoredEventId,
+							$@"Directory of state machines is restored. Trees: [{known:@trees}], ResumedAtStart: [{resumed.Count:@resumed}], LeftSuspended: [{suspended:@suspended}].")
+						.ConfigureAwait(false);
 		}
 
 		if (resumed.Count > 0)
@@ -281,7 +289,8 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 				// where it failed (OnDemandStateMachineScopeManager); what is refused there is only noted here.
 				if (Logger.IsEnabled(Level.Debug))
 				{
-					await Logger.Write(Level.Debug, ResumeFailedEventId, $@"Tree stays suspended: it is not resumed at start. RootSessionId: [{rootSessionId:@rootSessionId}].", ex).ConfigureAwait(false);
+					await Logger.Write(Level.Debug, ResumeFailedEventId, $@"Tree stays suspended: it is not resumed at start. RootSessionId: [{rootSessionId:@rootSessionId}].", ex)
+								.ConfigureAwait(false);
 				}
 			}
 		}
@@ -322,7 +331,10 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 
 				if (attempts > 0 && Logger.IsEnabled(Level.Info))
 				{
-					await Logger.Write(Level.Info, eventId: WrittenAtLastEventId, $@"State of state machines is written down at last. Operation: [{operation:@operation}], SessionId: [{sessionId:@sessionId}], Attempts: [{attempts + 1:@attempts}].").ConfigureAwait(false);
+					await Logger.Write(
+									Level.Info, WrittenAtLastEventId,
+									$@"State of state machines is written down at last. Operation: [{operation:@operation}], SessionId: [{sessionId:@sessionId}], Attempts: [{attempts + 1:@attempts}].")
+								.ConfigureAwait(false);
 				}
 
 				return;
@@ -333,10 +345,12 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 
 				if ((attempts == 1 || attempts % FailureRecordEveryAttempts == 0) && Logger.IsEnabled(Level.Warning))
 				{
-					await Logger.Write(Level.Warning,
-									   WriteFailedEventId,
-									   $@"Error on writing down the state of state machines. Trying again. Operation: [{operation:@operation}], SessionId: [{sessionId:@sessionId}], Attempts: [{attempts:@attempts}].",
-									   ex).ConfigureAwait(false);
+					await Logger.Write(
+									Level.Warning,
+									WriteFailedEventId,
+									$@"Error on writing down the state of state machines. Trying again. Operation: [{operation:@operation}], SessionId: [{sessionId:@sessionId}], Attempts: [{attempts:@attempts}].",
+									ex)
+								.ConfigureAwait(false);
 				}
 			}
 

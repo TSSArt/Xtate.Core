@@ -23,6 +23,7 @@ using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC.Tools;
+using Xtate.Logging;
 using Xtate.Scxml;
 using Xtate.Security;
 using Xtate.StateMachine;
@@ -193,7 +194,8 @@ public class StateMachineExternalServiceCoverageTest
 		invokeId ??= InvokeId.FromString(invokeId: "child", uniqueInvokeId: "unique-child");
 
 		return new StateMachineExternalService
-			   { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<StateMachineExternalService>>(),
+			   {
+				   LoggerBase = Mock.Of<ILogger<StateMachineExternalService>>(),
 				   StateMachineScopeManager = () => new ValueTask<IStateMachineScopeManager>(scopeManager),
 				   StateMachineLocation = Mock.Of<IStateMachineLocation>(l => l.Location == new Uri("https://example.test/parent.scxml")),
 				   StateMachineCollection = collection,

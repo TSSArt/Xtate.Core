@@ -18,7 +18,8 @@
 namespace Xtate.StateMachineHost.Services;
 
 /// <summary>
-///     The request of the environment to stop the application, one for the whole application. An I/O processor host that runs
+///     The request of the environment to stop the application, one for the whole application. An I/O processor host that
+///     runs
 ///     inside a server it does not control, such as IIS, raises it; the program waits for it and stops or suspends the
 ///     application.
 /// </summary>

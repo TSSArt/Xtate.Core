@@ -89,7 +89,10 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 				if (Logger.IsEnabled(Level.Warning))
 				{
-					await Logger.Write(Level.Warning, eventId: NotKeptEventId, $@"Registered state machine is not resumed and is unregistered: no permissions are kept for it. SessionId: [{sessionId:@sessionId}].").ConfigureAwait(false);
+					await Logger.Write(
+									Level.Warning, NotKeptEventId,
+									$@"Registered state machine is not resumed and is unregistered: no permissions are kept for it. SessionId: [{sessionId:@sessionId}].")
+								.ConfigureAwait(false);
 				}
 
 				return false;
@@ -97,7 +100,8 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 			if (Logger.IsEnabled(Level.Debug))
 			{
-				await Logger.Write(Level.Debug, eventId: ResumingEventId, $@"Resuming state machine. SessionId: [{sessionId:@sessionId}], Permissions: [{securityContext.Permissions:@permissions}].").ConfigureAwait(false);
+				await Logger.Write(Level.Debug, ResumingEventId, $@"Resuming state machine. SessionId: [{sessionId:@sessionId}], Permissions: [{securityContext.Permissions:@permissions}].")
+							.ConfigureAwait(false);
 			}
 
 			// The permissions are read above: base.Run takes them as they are.
@@ -112,7 +116,7 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 			// The caller sees the first failure only, and not the session.
 			if (Logger.IsEnabled(Level.Error))
 			{
-				await Logger.Write(Level.Error, eventId: ResumeFailedEventId, $@"Error on resuming state machine. SessionId: [{sessionId:@sessionId}].", ex).ConfigureAwait(false);
+				await Logger.Write(Level.Error, ResumeFailedEventId, $@"Error on resuming state machine. SessionId: [{sessionId:@sessionId}].", ex).ConfigureAwait(false);
 			}
 
 			throw;
@@ -203,7 +207,10 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 				// The exception goes into the result of the machine, which often nobody awaits: the data stays.
 				if (Logger.IsEnabled(Level.Error))
 				{
-					await Logger.Write(Level.Error, eventId: CleanupFailedEventId, $@"Error on removing data of ended state machine. SessionId: [{stateMachineClass.SessionId:@sessionId}], Step: [{step:@step}].", ex).ConfigureAwait(false);
+					await Logger.Write(
+									Level.Error, CleanupFailedEventId, $@"Error on removing data of ended state machine. SessionId: [{stateMachineClass.SessionId:@sessionId}], Step: [{step:@step}].",
+									ex)
+								.ConfigureAwait(false);
 				}
 
 				throw;
@@ -211,7 +218,7 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 			if (Logger.IsEnabled(Level.Debug))
 			{
-				await Logger.Write(Level.Debug, eventId: CleanupDoneEventId, $@"State machine ended and its storage is removed. SessionId: [{stateMachineClass.SessionId:@sessionId}].").ConfigureAwait(false);
+				await Logger.Write(Level.Debug, CleanupDoneEventId, $@"State machine ended and its storage is removed. SessionId: [{stateMachineClass.SessionId:@sessionId}].").ConfigureAwait(false);
 			}
 		}
 	}
@@ -219,6 +226,7 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 	private async ValueTask Init()
 	{
 		var sessionIds = new HashSet<SessionId>();
+
 		foreach (var (_, type, record) in _log.Read())
 		{
 			var sessionId = record.GetSessionId(SessionIdKey) ?? throw new PersistenceException(Resources.Exception_IncorrectDataFormat);
@@ -240,13 +248,15 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 			}
 		}
 
-		await _log.Compact(sessionIds.Count, () =>
-											 {
-												 foreach (var sessionId in sessionIds)
-												 {
-													 _log.Append((int)RecordType.Registered).AddId(SessionIdKey, sessionId);
-												 }
-											 }).ConfigureAwait(false);
+		await _log.Compact(
+					  sessionIds.Count, () =>
+										{
+											foreach (var sessionId in sessionIds)
+											{
+												_log.Append((int)RecordType.Registered).AddId(SessionIdKey, sessionId);
+											}
+										})
+				  .ConfigureAwait(false);
 
 		var resumed = await Task.WhenAll(sessionIds.Select(Resume)).ConfigureAwait(false);
 
@@ -254,7 +264,8 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 		{
 			var count = resumed.Count(static isResumed => isResumed);
 
-			await Logger.Write(Level.Info, eventId: ResumedAllEventId, $@"State machines of the host are resumed. Registered: [{sessionIds.Count:@registered}], Resumed: [{count:@resumed}].").ConfigureAwait(false);
+			await Logger.Write(Level.Info, ResumedAllEventId, $@"State machines of the host are resumed. Registered: [{sessionIds.Count:@registered}], Resumed: [{count:@resumed}].")
+						.ConfigureAwait(false);
 		}
 	}
 

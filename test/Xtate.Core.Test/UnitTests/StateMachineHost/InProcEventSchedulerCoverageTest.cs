@@ -95,7 +95,9 @@ public class InProcEventSchedulerCoverageTest
 		var monitor = new CapturingTaskMonitor();
 		await using var scheduler = CreateScheduler([router.Object], monitor, log.CreateLogger<InProcEventScheduler>());
 
-		await scheduler.ScheduleEvent(CreateRouterEvent(delayMs: 0, type, SendId.FromString("send-00000001"), name: "delayed.event", target: new FullUri("https://user:SECRET-VALUE@target.example/path?token=SECRET-VALUE")), CancellationToken.None);
+		await scheduler.ScheduleEvent(
+			CreateRouterEvent(delayMs: 0, type, SendId.FromString("send-00000001"), name: "delayed.event", new FullUri("https://user:SECRET-VALUE@target.example/path?token=SECRET-VALUE")),
+			CancellationToken.None);
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 		await monitor.Tasks.Single().WaitAsync(timeout.Token);
 
@@ -103,10 +105,10 @@ public class InProcEventSchedulerCoverageTest
 
 		Assert.AreEqual(Level.Error, entry.Level);
 		Assert.AreEqual(expected: "InvalidOperationException", entry.ExceptionType);
-		Assert.Contains("EventName: [delayed.event]", entry.Message!);
-		Assert.Contains("Target: [https://target.example/path]", entry.Message!);
-		Assert.Contains("SendId: [send-00000001]", entry.Message!);
-		Assert.DoesNotContain("SECRET-VALUE", entry.Message!);
+		Assert.Contains(substring: "EventName: [delayed.event]", entry.Message!);
+		Assert.Contains(substring: "Target: [https://target.example/path]", entry.Message!);
+		Assert.Contains(substring: "SendId: [send-00000001]", entry.Message!);
+		Assert.DoesNotContain(substring: "SECRET-VALUE", entry.Message!);
 	}
 
 	[TestMethod]
@@ -143,13 +145,13 @@ public class InProcEventSchedulerCoverageTest
 		var cancels = log.Entries.Where(static entry => entry.EventId == CancelEventEventId).ToArray();
 
 		Assert.HasCount(expected: 2, cancels);
-		Assert.Contains("Count: [1]", cancels[0].Message!);
-		Assert.Contains("Count: [0]", cancels[1].Message!);
+		Assert.Contains(substring: "Count: [1]", cancels[0].Message!);
+		Assert.Contains(substring: "Count: [0]", cancels[1].Message!);
 
 		await scheduler.DisposeAsync();
 
 		// The second event was never sent.
-		Assert.Contains("Count: [1]", log.Single(DiscardedEventId).Message!);
+		Assert.Contains(substring: "Count: [1]", log.Single(DiscardedEventId).Message!);
 	}
 
 	[TestMethod]
@@ -260,7 +262,11 @@ public class InProcEventSchedulerCoverageTest
 			   };
 	}
 
-	private static IRouterEvent CreateRouterEvent(int delayMs, FullUri? type, SendId? sendId, string? name = null, FullUri? target = null)
+	private static IRouterEvent CreateRouterEvent(int delayMs,
+												  FullUri? type,
+												  SendId? sendId,
+												  string? name = null,
+												  FullUri? target = null)
 	{
 		var routerEvent = new Mock<IRouterEvent>();
 		routerEvent.SetupGet(static e => e.Name).Returns(name is null ? default : (EventName)name);

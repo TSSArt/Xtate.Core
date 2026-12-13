@@ -42,16 +42,18 @@ public class NamedPipeIoProcessorHost : ResilientIoProcessorHostBase
 	{
 		if (!NamedPipeController.IsNamedPipeIoProcessorEnabled)
 		{
-			await Logger.Write(Level.Info, DisabledEventId, @"Named pipe host is off: Name is not set, no event is received over a pipe.").ConfigureAwait(false);
+			await Logger.Write(Level.Info, DisabledEventId, message: @"Named pipe host is off: Name is not set, no event is received over a pipe.").ConfigureAwait(false);
 
 			return;
 		}
 
 		var options = Options.Value;
 
-		await Logger.Write(Level.Info,
-						   ListeningEventId,
-						   $@"Named pipe host listens. Name: [{options.Name:@name}], MaxMessageSize: [{options.MaxMessageSize:@maxMessageSize}] (0 is no limit), Timeout: [{options.Timeout:@timeout}]").ConfigureAwait(false);
+		await Logger.Write(
+						Level.Info,
+						ListeningEventId,
+						$@"Named pipe host listens. Name: [{options.Name:@name}], MaxMessageSize: [{options.MaxMessageSize:@maxMessageSize}] (0 is no limit), Timeout: [{options.Timeout:@timeout}]")
+					.ConfigureAwait(false);
 
 		while (!Token.IsCancellationRequested)
 		{

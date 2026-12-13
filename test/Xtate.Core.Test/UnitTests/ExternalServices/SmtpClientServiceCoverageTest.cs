@@ -167,14 +167,14 @@ public class SmtpClientServiceCoverageTest
 		var sent = log.Single(SentEventId);
 
 		Assert.AreEqual(Level.Warning, warning.Level);
-		Assert.Contains("Server: [127.0.0.1]", warning.Message!);
+		Assert.Contains(substring: "Server: [127.0.0.1]", warning.Message!);
 		Assert.AreEqual(Level.Info, sent.Level);
 		Assert.Contains($"Port: [{server.Port}]", sent.Message!);
-		Assert.Contains("Tls: [False]", sent.Message!);
+		Assert.Contains(substring: "Tls: [False]", sent.Message!);
 
 		foreach (var entry in log.Entries)
 		{
-			Assert.DoesNotContain("secret", entry.Message!, StringComparison.OrdinalIgnoreCase, $"Record {entry.EventId} holds data that must not be logged.");
+			Assert.DoesNotContain(substring: "secret", entry.Message!, StringComparison.OrdinalIgnoreCase, $"Record {entry.EventId} holds data that must not be logged.");
 		}
 	}
 
@@ -183,7 +183,8 @@ public class SmtpClientServiceCoverageTest
 		var monitor = new PassThroughTaskMonitor();
 
 		return new SmtpClientService
-			   { ExternalServiceInvokeId = Moq.Mock.Of<Xtate.StateMachineHost.IExternalServiceInvokeId>(), Logger = log?.CreateLogger<SmtpClientService>() ?? Moq.Mock.Of<Xtate.Logging.ILogger<SmtpClientService>>(),
+			   {
+				   ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(), Logger = log?.CreateLogger<SmtpClientService>() ?? Mock.Of<ILogger<SmtpClientService>>(),
 				   SecurityContext = securityContext ?? SecurityContext.Standard,
 				   ExternalServiceSourceBase = new ExternalServiceSource(),
 				   ExternalServiceParametersBase = new ExternalServiceParameters(parameters),

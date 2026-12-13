@@ -111,9 +111,9 @@ public class XPathEngineEvaluatorCoverageTest
 
 		var unchangedRoot = new DataModelList { ["target"] = "value" };
 		var unchangedEngine = CreateEngine(unchangedRoot);
-		await Assert.ThrowsExactlyAsync<ExecutionException>(
-			[ExcludeFromCodeCoverage] async () =>
-				await unchangedEngine.Assign(Compile(expression: "1 + 1", unchangedEngine), XPathAssignType.Delete, attributeName: null, new XPathObject("ignored")));
+		await Assert.ThrowsExactlyAsync<ExecutionException>([ExcludeFromCodeCoverage] async () =>
+																await unchangedEngine.Assign(
+																	Compile(expression: "1 + 1", unchangedEngine), XPathAssignType.Delete, attributeName: null, new XPathObject("ignored")));
 		Assert.AreEqual(expected: "value", unchangedRoot["target"].AsString());
 		await Assert.ThrowsExactlyAsync<InvalidOperationException>([ExcludeFromCodeCoverage] async () =>
 																	   await unchangedEngine.Assign(

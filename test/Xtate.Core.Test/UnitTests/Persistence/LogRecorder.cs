@@ -29,6 +29,34 @@ internal sealed class LogRecorder<TSource> : ILogger<TSource>
 
 	public List<(Level Level, int EventId, string? Message, object? Entity)> Records { get; } = [];
 
+#region Interface ILogger
+
+	public bool IsEnabled(Level level) => true;
+
+	public IFormatProvider FormatProvider => CultureInfo.InvariantCulture;
+
+#endregion
+
+#region Interface ILogger<TSource>
+
+	public ValueTask Write(Level level, int eventId, string? message) => Add(level, eventId, message, entity: null);
+
+	public ValueTask Write<TEntity>(Level level,
+									int eventId,
+									string? message,
+									TEntity entity) =>
+		Add(level, eventId, message, entity);
+
+	public ValueTask Write(Level level, int eventId, LoggingInterpolatedStringHandler formattedMessage) => Add(level, eventId, formattedMessage.ToString(out _), entity: null);
+
+	public ValueTask Write<TEntity>(Level level,
+									int eventId,
+									LoggingInterpolatedStringHandler formattedMessage,
+									TEntity entity) =>
+		Add(level, eventId, formattedMessage.ToString(out _), entity);
+
+#endregion
+
 	/// <summary>Completes when a record with the event id is written, or at once when it is written already.</summary>
 	public Task WaitFor(int eventId)
 	{
@@ -49,27 +77,10 @@ internal sealed class LogRecorder<TSource> : ILogger<TSource>
 		}
 	}
 
-#region Interface ILogger
-
-	public IFormatProvider FormatProvider => CultureInfo.InvariantCulture;
-
-	public bool IsEnabled(Level level) => true;
-
-#endregion
-
-#region Interface ILogger<TSource>
-
-	public ValueTask Write(Level level, int eventId, string? message) => Add(level, eventId, message, entity: null);
-
-	public ValueTask Write<TEntity>(Level level, int eventId, string? message, TEntity entity) => Add(level, eventId, message, entity);
-
-	public ValueTask Write(Level level, int eventId, LoggingInterpolatedStringHandler formattedMessage) => Add(level, eventId, formattedMessage.ToString(out _), entity: null);
-
-	public ValueTask Write<TEntity>(Level level, int eventId, LoggingInterpolatedStringHandler formattedMessage, TEntity entity) => Add(level, eventId, formattedMessage.ToString(out _), entity);
-
-#endregion
-
-	private ValueTask Add(Level level, int eventId, string? message, object? entity)
+	private ValueTask Add(Level level,
+						  int eventId,
+						  string? message,
+						  object? entity)
 	{
 		lock (Records)
 		{

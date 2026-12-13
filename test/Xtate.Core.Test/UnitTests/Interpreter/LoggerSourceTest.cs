@@ -15,7 +15,6 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using System.Collections.Concurrent;
 using Xtate.Class;
 using Xtate.Interpreter.Services;
 using Xtate.IoC;
@@ -33,11 +32,12 @@ public class LoggerSourceTest
 	[TestMethod]
 	public async Task LogElementRecordHasLogControllerAsSource()
 	{
-		var records = await Run("""
-								<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
-								  <final id="done"><onentry><log label="marker-text"/></onentry></final>
-								</scxml>
-								""");
+		var records = await Run(
+			"""
+			<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
+			  <final id="done"><onentry><log label="marker-text"/></onentry></final>
+			</scxml>
+			""");
 
 		var record = records.Single(static r => r.Message == "marker-text");
 
@@ -47,21 +47,22 @@ public class LoggerSourceTest
 	[TestMethod]
 	public async Task StartInvokeRecordHasInvokeControllerAsSource()
 	{
-		var records = await Run("""
-								<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
-								  <state id="parent">
-								    <invoke type="scxml">
-								      <content>
-								        <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0"><final id="child"/></scxml>
-								      </content>
-								    </invoke>
-								    <transition event="done.invoke" target="done"/>
-								  </state>
-								  <final id="done"/>
-								</scxml>
-								""");
+		var records = await Run(
+			"""
+			<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
+			  <state id="parent">
+			    <invoke type="scxml">
+			      <content>
+			        <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0"><final id="child"/></scxml>
+			      </content>
+			    </invoke>
+			    <transition event="done.invoke" target="done"/>
+			  </state>
+			  <final id="done"/>
+			</scxml>
+			""");
 
-		var record = records.First(static r => r.Message?.StartsWith("Start invoke", StringComparison.Ordinal) == true);
+		var record = records.First(static r => r.Message?.StartsWith(value: "Start invoke", StringComparison.Ordinal) == true);
 
 		Assert.AreEqual(typeof(InvokeController), record.Source);
 	}
@@ -76,11 +77,12 @@ public class LoggerSourceTest
 	[DataRow("level='Verbose'", Level.Verbose)]
 	public async Task LogElementRecordHasLevelOfElement(string attribute, Level expected)
 	{
-		var records = await Run($"""
-								 <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
-								   <final id="done"><onentry><log {attribute} label="marker-text"/></onentry></final>
-								 </scxml>
-								 """);
+		var records = await Run(
+			$"""
+			 <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
+			   <final id="done"><onentry><log {attribute} label="marker-text"/></onentry></final>
+			 </scxml>
+			 """);
 
 		var record = records.Single(static r => r.Message == "marker-text");
 
@@ -99,7 +101,11 @@ public class LoggerSourceTest
 		return provider.Records.ToArray();
 	}
 
-	private sealed record Record(Type Source, Level Level, int EventId, string? Message);
+	private sealed record Record(
+		Type Source,
+		Level Level,
+		int EventId,
+		string? Message);
 
 	private sealed class RecordingLogProvider : ILogProvider
 	{

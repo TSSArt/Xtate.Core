@@ -33,9 +33,9 @@ public class SuspendSignal : IHostSuspendSignal, IHostSuspendControl
 
 #region Interface ISuspendSignal
 
-	public bool IsSuspendRequested => _signal.IsCancellationRequested;
-
 	public SuspendRegistration Register(Action action) => new(_signal.Token.Register(action));
+
+	public bool IsSuspendRequested => _signal.IsCancellationRequested;
 
 #endregion
 }

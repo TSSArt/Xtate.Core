@@ -47,8 +47,7 @@ public abstract class TraceLogProvider
 	/// </summary>
 	public SourceLevels Levels { init => _traceSource.Switch.Level = value; }
 
-	public virtual bool IsEnabled(Level level) =>
-		level == Level.Verbose ? _traceSource.Switch.Level == SourceLevels.All : _traceSource.Switch.ShouldTrace(GetTraceEventType(level));
+	public virtual bool IsEnabled(Level level) => level == Level.Verbose ? _traceSource.Switch.Level == SourceLevels.All : _traceSource.Switch.ShouldTrace(GetTraceEventType(level));
 
 	private static string GetFormat(int len) => len < Formats.Length ? Formats[len] ??= FormatFactory(len) : FormatFactory(len);
 

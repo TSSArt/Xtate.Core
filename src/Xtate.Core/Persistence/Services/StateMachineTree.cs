@@ -47,10 +47,10 @@ public class StateMachineTree(SessionId root)
 
 	private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-	private readonly SuspendSignal _suspendSignal = new();
-
 	/// <summary>The tree is suspended with the host while it is in memory; disposed when the tree ended.</summary>
-	private SuspendRegistration _hostSuspended;
+	private readonly SuspendRegistration _hostSuspended;
+
+	private readonly SuspendSignal _suspendSignal = new();
 
 	/// <summary>Created when it is started first, and started again each time; disposed when the tree ended.</summary>
 	private ITimer? _idleTimer;
@@ -246,7 +246,8 @@ public class StateMachineTree(SessionId root)
 	///     Gives the delayed events of the machine of the session away: the machine is suspended without the tree having
 	///     settled first.
 	/// </summary>
-	internal ValueTask HandOverDelayedEvents(SessionId sessionId) => InMemory.TryGetValue(sessionId, out var machine) && machine.DelayedEvents is { } delayedEvents ? delayedEvents.HandOver() : default;
+	internal ValueTask HandOverDelayedEvents(SessionId sessionId) =>
+		InMemory.TryGetValue(sessionId, out var machine) && machine.DelayedEvents is { } delayedEvents ? delayedEvents.HandOver() : default;
 
 	/// <summary>
 	///     Gives a delayed event back to the machine of the session that handed it over: its time has come, and the machine
@@ -417,7 +418,10 @@ public class StateMachineTree(SessionId root)
 			// A machine could not answer: the tree works on. Nobody waits for this task, so nothing leaves it.
 			if (Logger.IsEnabled(Level.Error))
 			{
-				await Logger.Write(Level.Error, eventId: MachineCannotAnswerEventId, $@"A state machine could not tell whether it can be suspended: the tree stays in memory. RootSessionId: [{root:@rootSessionId}].", ex).ConfigureAwait(false);
+				await Logger.Write(
+								Level.Error, MachineCannotAnswerEventId,
+								$@"A state machine could not tell whether it can be suspended: the tree stays in memory. RootSessionId: [{root:@rootSessionId}].", ex)
+							.ConfigureAwait(false);
 			}
 
 			return;
@@ -444,7 +448,7 @@ public class StateMachineTree(SessionId root)
 
 			if (Logger.IsEnabled(Level.Debug))
 			{
-				await Logger.Write(Level.Debug, eventId: SuspendGivenUpEventId, $@"Suspend of the idle tree is given up: it got work meanwhile. RootSessionId: [{root:@rootSessionId}].").ConfigureAwait(false);
+				await Logger.Write(Level.Debug, SuspendGivenUpEventId, $@"Suspend of the idle tree is given up: it got work meanwhile. RootSessionId: [{root:@rootSessionId}].").ConfigureAwait(false);
 			}
 		}
 		catch (Exception ex)
@@ -452,7 +456,11 @@ public class StateMachineTree(SessionId root)
 			// The delayed events were not taken over, or a machine could not answer: the tree works on.
 			if (Logger.IsEnabled(Level.Warning))
 			{
-				await Logger.Write(Level.Warning, eventId: HandOverFailedEventId, $@"Delayed events were not handed over (or not removed after it), or a state machine could not answer: the tree stays in memory. RootSessionId: [{root:@rootSessionId}].", ex).ConfigureAwait(false);
+				await Logger.Write(
+								Level.Warning, HandOverFailedEventId,
+								$@"Delayed events were not handed over (or not removed after it), or a state machine could not answer: the tree stays in memory. RootSessionId: [{root:@rootSessionId}].",
+								ex)
+							.ConfigureAwait(false);
 			}
 		}
 

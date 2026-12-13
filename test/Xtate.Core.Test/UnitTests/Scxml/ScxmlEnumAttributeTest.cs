@@ -31,8 +31,7 @@ public class ScxmlEnumAttributeTest
 	[DataRow("Warning,Error")]
 	public async Task InvalidLogLevelIsRejected(string level)
 	{
-		var result = await ScxmlParserHarness.ParseAsync(
-			$"<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'><final><onentry><log level='{level}'/></onentry></final></scxml>");
+		var result = await ScxmlParserHarness.ParseAsync($"<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'><final><onentry><log level='{level}'/></onentry></final></scxml>");
 
 		Assert.IsFalse(result.Accepted);
 	}
@@ -41,8 +40,7 @@ public class ScxmlEnumAttributeTest
 	[Ignore("ScxmlDirector.AsEnum: Enum.TryParse accepts the number of an enum member, so type='1' of <transition> is read as 'internal' instead of being rejected.")]
 	public async Task NumericTransitionTypeIsRejected()
 	{
-		var result = await ScxmlParserHarness.ParseAsync(
-			"<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'><state id='a'><transition event='e' target='a' type='1'/></state></scxml>");
+		var result = await ScxmlParserHarness.ParseAsync("<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'><state id='a'><transition event='e' target='a' type='1'/></state></scxml>");
 
 		Assert.IsFalse(result.Accepted);
 	}

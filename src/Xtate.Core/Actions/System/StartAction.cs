@@ -185,9 +185,11 @@ public class StartAction : AsyncAction
 
 		var logger = await Logger().ConfigureAwait(false);
 
-		await logger.Write(removed != SecurityPermissions.None ? Level.Warning : Level.Info,
-						   StartEventId,
-						   $@"State machine asks to start another one. StartedSessionId: [{sessionId:@startedSessionId}], Location: [{location.ToLogString():@location}], Requested: [{_requested.Permissions:@requested}], Granted: [{securityContext.Permissions:@granted}], Removed: [{removed:@removed}], HostDataReplaced: [{_hostDataValue is not null:@hostDataReplaced}]").ConfigureAwait(false);
+		await logger.Write(
+						removed != SecurityPermissions.None ? Level.Warning : Level.Info,
+						StartEventId,
+						$@"State machine asks to start another one. StartedSessionId: [{sessionId:@startedSessionId}], Location: [{location.ToLogString():@location}], Requested: [{_requested.Permissions:@requested}], Granted: [{securityContext.Permissions:@granted}], Removed: [{removed:@removed}], HostDataReplaced: [{_hostDataValue is not null:@hostDataReplaced}]")
+					.ConfigureAwait(false);
 
 		var locationStateMachine = new LocationStateMachine(StateMachineLocation.Location, location) { SessionId = sessionId, HostData = hostData };
 

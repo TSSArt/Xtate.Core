@@ -52,7 +52,7 @@ public class ControllerInitializationRegressionTest
 		var reported = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
 		logger.Setup(item => item.Write(It.IsAny<Level>(), It.IsAny<int>(), It.IsAny<LoggingInterpolatedStringHandler>(), It.IsAny<Exception>()))
 			  .Callback<Level, int, LoggingInterpolatedStringHandler, Exception>((_, _, _,
-														 exception) => reported.TrySetResult(exception))
+																				  exception) => reported.TrySetResult(exception))
 			  .Returns(ValueTask.CompletedTask);
 		var controller = CreateController(source.GenericValueTask, status, logger.Object);
 		var startup = controller.InitializeAsync().AsTask();

@@ -60,20 +60,20 @@ public class OnDemandLogRecordsTest
 								   """;
 
 	private const string WithDelayedEvent = """
-										<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="s">
-										  <state id="s">
-										    <onentry><send event="late" delay="3600s" /></onentry>
-										    <transition event="late" />
-										  </state>
-										</scxml>
-										""";
+											<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="s">
+											  <state id="s">
+											    <onentry><send event="late" delay="3600s" /></onentry>
+											    <transition event="late" />
+											  </state>
+											</scxml>
+											""";
 
 	[TestMethod]
 	[DoNotParallelize]
 	[Timeout(30000)]
 	public async Task ResumeThatFailsInTheTree_IsLoggedOnceAsAnError()
 	{
-		await using var run = await Suspended(@"log-resume-fails-in-tree", Machine);
+		await using var run = await Suspended(session: @"log-resume-fails-in-tree", Machine);
 		run.Storage.FailRead = (partition, key) => partition == run.Partition && key == @"smd";
 
 		await Assert.ThrowsAsync<Exception>(async () => await run.Trees.ResumeTree(run.SessionId));
@@ -86,7 +86,7 @@ public class OnDemandLogRecordsTest
 	[Timeout(30000)]
 	public async Task ResumeThatFailsBeforeTheTree_IsLoggedOnceAsAnError()
 	{
-		await using var run = await Suspended(@"log-resume-fails-before-tree", Machine);
+		await using var run = await Suspended(session: @"log-resume-fails-before-tree", Machine);
 		run.Storage.FailRead = (partition, key) => partition == run.Partition && key == @"sec";
 
 		await Assert.ThrowsAsync<Exception>(async () => await run.Trees.ResumeTree(run.SessionId));
@@ -99,7 +99,7 @@ public class OnDemandLogRecordsTest
 	[Timeout(30000)]
 	public async Task ResumeOfAMachineThatKeepsNothing_IsLoggedOnceAsAWarning()
 	{
-		await using var run = await Suspended(@"log-resume-nothing-kept", Machine);
+		await using var run = await Suspended(session: @"log-resume-nothing-kept", Machine);
 		await run.Inner.RemoveTransactionalStorage(run.Partition, key: @"sec");
 
 		await Assert.ThrowsExactlyAsync<PersistenceException>(async () => await run.Trees.ResumeTree(run.SessionId));
@@ -112,7 +112,7 @@ public class OnDemandLogRecordsTest
 	[Timeout(30000)]
 	public async Task ResumeOfAMachineInMemoryOfAnotherHost_IsLoggedOnceAsAWarning()
 	{
-		await using var run = await Suspended(@"log-resume-another-host", Machine);
+		await using var run = await Suspended(session: @"log-resume-another-host", Machine);
 		run.Shared.InAnotherHost.Add(run.SessionId);
 
 		await Assert.ThrowsExactlyAsync<StateMachineInAnotherHostException>(async () => await run.Trees.ResumeTree(run.SessionId));
@@ -125,7 +125,7 @@ public class OnDemandLogRecordsTest
 	[Timeout(30000)]
 	public async Task SuspendedMachineWhoseDelayedEventsAreNotTakenOver_IsLoggedAsAnErrorWithItsSession()
 	{
-		var run = await Start(@"log-hand-over-fails", WithDelayedEvent);
+		var run = await Start(session: @"log-hand-over-fails", WithDelayedEvent);
 		await using var _ = run;
 		run.Shared.Refuses = true;
 
@@ -155,7 +155,7 @@ public class OnDemandLogRecordsTest
 	[Timeout(30000)]
 	public async Task EndedMachineWhoseStorageIsNotRemoved_IsLoggedAsAnErrorWithItsSession()
 	{
-		var run = await Start(@"log-leave-ended-fails", Machine);
+		var run = await Start(session: @"log-leave-ended-fails", Machine);
 		await using var _ = run;
 		run.Storage.FailRemoveAll = partition => partition == run.Partition;
 
@@ -173,7 +173,10 @@ public class OnDemandLogRecordsTest
 		AssertOneProblem(run.Recorder, Level.Error, LeaveEndedFailedEventId, run.SessionId);
 	}
 
-	private static void AssertOneProblem(LogRecorder<OnDemandStateMachineScopeManager> recorder, Level level, int eventId, SessionId sessionId)
+	private static void AssertOneProblem(LogRecorder<OnDemandStateMachineScopeManager> recorder,
+										 Level level,
+										 int eventId,
+										 SessionId sessionId)
 	{
 		var problem = recorder.Records.Single(record => record.Level is Level.Warning or Level.Error);
 
@@ -207,20 +210,20 @@ public class OnDemandLogRecordsTest
 		var options = Mock.Of<IPersistenceOptions>(o => o.PersistenceLevel == PersistenceLevel.StableState);
 
 		var container = Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
-																								  {
-																									  services.AddConstant<IStorageProvider>(storage);
-																									  services.AddConstant(options);
-																									  services.AddConstant<ILogController>(labels);
-																									  services.AddConstant<ILogger<OnDemandStateMachineScopeManager>>(recorder);
-																									  shared.AddTo(services);
-																								  });
+																								 {
+																									 services.AddConstant<IStorageProvider>(storage);
+																									 services.AddConstant(options);
+																									 services.AddConstant<ILogController>(labels);
+																									 services.AddConstant<ILogger<OnDemandStateMachineScopeManager>>(recorder);
+																									 shared.AddTo(services);
+																								 });
 
 		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
 		await host.Start();
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 		var started = await scopeManager.Start(new ScxmlStringStateMachine(scxml) { SessionId = sessionId }, SecurityContext.Standard);
-		await labels.WaitFor(label: @"entered", count: scxml == Machine ? 1 : 0);
+		await labels.WaitFor(label: @"entered", scxml == Machine ? 1 : 0);
 
 		return new Run(container, host, sessionId)
 			   {

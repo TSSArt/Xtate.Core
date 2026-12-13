@@ -1,21 +1,20 @@
 // Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using System.Collections.Concurrent;
 using System.Threading;
 using Xtate.Class;
 using Xtate.Interpreter;
@@ -46,20 +45,21 @@ public class MachineLifecycleLogTest
 	[TestMethod]
 	public async Task MachineThatRunsToTheEnd_WritesStartAndEndAtInfo()
 	{
-		var records = await Run("""
-								<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
-								  <final id="done"/>
-								</scxml>
-								""",
-								SessionId.FromString("lifecycle-session"));
+		var records = await Run(
+			scxml: """
+				   <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
+				     <final id="done"/>
+				   </scxml>
+				   """,
+			SessionId.FromString("lifecycle-session"));
 
-		var starting = records.Single(static record => record.Source == typeof(StateMachineScopeManager) && record.Message!.StartsWith("State machine is starting", StringComparison.Ordinal));
-		var ended = records.Single(static record => record.Source == typeof(StateMachineScopeManager) && record.Message!.StartsWith("State machine ended", StringComparison.Ordinal));
+		var starting = records.Single(static record => record.Source == typeof(StateMachineScopeManager) && record.Message!.StartsWith(value: "State machine is starting", StringComparison.Ordinal));
+		var ended = records.Single(static record => record.Source == typeof(StateMachineScopeManager) && record.Message!.StartsWith(value: "State machine ended", StringComparison.Ordinal));
 
 		Assert.AreEqual(Level.Info, starting.Level);
-		Assert.Contains("lifecycle-session", starting.Message!);
+		Assert.Contains(substring: "lifecycle-session", starting.Message!);
 		Assert.AreEqual(Level.Info, ended.Level);
-		Assert.Contains("completed", ended.Message!);
+		Assert.Contains(substring: "completed", ended.Message!);
 	}
 
 	[TestMethod]
@@ -76,14 +76,17 @@ public class MachineLifecycleLogTest
 		await scopeManager.Destroy(sessionId);
 		await Assert.ThrowsAsync<StateMachineDestroyedException>(async () => await result.GetResult());
 
-		var ended = provider.Records.Single(static record => record.Source == typeof(StateMachineScopeManager) && record.Message!.StartsWith("State machine ended", StringComparison.Ordinal));
+		var ended = provider.Records.Single(static record => record.Source == typeof(StateMachineScopeManager) && record.Message!.StartsWith(value: "State machine ended", StringComparison.Ordinal));
 
 		Assert.AreEqual(Level.Info, ended.Level);
-		Assert.Contains("destroyed", ended.Message!);
+		Assert.Contains(substring: "destroyed", ended.Message!);
 		Assert.IsFalse(provider.Records.Any(static record => record.Level == Level.Error));
 	}
 
-	/// <summary>A pending delayed send is dropped by the end of the machine; the scope is disposed while that is written, and the end of the machine must not fail because of it.</summary>
+	/// <summary>
+	///     A pending delayed send is dropped by the end of the machine; the scope is disposed while that is written, and
+	///     the end of the machine must not fail because of it.
+	/// </summary>
 	[TestMethod]
 	public async Task MachineWithADelayedSendPending_EndsWithoutAFailureOfTheDisposal()
 	{
@@ -93,21 +96,25 @@ public class MachineLifecycleLogTest
 		await using var container = Container.Create<StateMachineProcessorModule>(services => services.AddConstant<ILogProvider>(provider));
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 
-		var result = await scopeManager.Start(new ScxmlStringStateMachine("""
-																		   <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
-																		     <state id="waiting">
-																		       <onentry><send event="later" delay="60s"/></onentry>
-																		       <transition event="go" target="done"/>
-																		     </state>
-																		     <final id="done"/>
-																		   </scxml>
-																		   """) { SessionId = sessionId }, SecurityContext.Standard);
+		var result = await scopeManager.Start(
+			new ScxmlStringStateMachine(
+				"""
+				<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
+				  <state id="waiting">
+				    <onentry><send event="later" delay="60s"/></onentry>
+				    <transition event="go" target="done"/>
+				  </state>
+				  <final id="done"/>
+				</scxml>
+				""") { SessionId = sessionId }, SecurityContext.Standard);
 
 		await scopeManager.Destroy(sessionId);
 
 		// The result is the destroy of the machine, not the failure of the disposal of its scope.
 		await Assert.ThrowsAsync<StateMachineDestroyedException>(async () => await result.GetResult());
-		Assert.IsTrue(provider.Records.Any(static record => record.EventId == EventsDiscardedEventId && record.Message!.Contains("Count: [1]", StringComparison.Ordinal)), message: "The dropped event is not recorded.");
+		Assert.IsTrue(
+			provider.Records.Any(static record => record.EventId == EventsDiscardedEventId && record.Message!.Contains(value: "Count: [1]", StringComparison.Ordinal)),
+			message: "The dropped event is not recorded.");
 		Assert.IsFalse(provider.Records.Any(static record => record.Level == Level.Error));
 	}
 
@@ -163,7 +170,11 @@ public class MachineLifecycleLogTest
 		return provider.Records.ToArray();
 	}
 
-	private sealed record Record(Type Source, Level Level, int EventId, string? Message);
+	private sealed record Record(
+		Type Source,
+		Level Level,
+		int EventId,
+		string? Message);
 
 	private sealed class RecordingLogProvider : ILogProvider
 	{

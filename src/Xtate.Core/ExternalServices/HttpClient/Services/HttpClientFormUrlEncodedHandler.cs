@@ -22,7 +22,6 @@ using System.Text;
 using Xtate.DataTypes;
 using Xtate.IoProcessors.Http.Internal;
 using Xtate.Logging;
-using Xtate.Logging.Extensions;
 using Xtate.ResourceLoaders.Extensions;
 using Xtate.TaskMonitor;
 
@@ -90,9 +89,11 @@ public class HttpClientFormUrlEncodedHandler : HttpClientMimeTypeHandler
 		if (skippedNames.Count > 0)
 		{
 			// Names only, never the values.
-			Logger.Write(Level.Debug,
-						 FieldsSkippedEventId,
-						 $@"Form fields without a name or a string value are left out. Count: [{skippedNames.Count:@count}], Names: [{string.Join(separator: @", ", skippedNames):@names}]").Forget(TaskMonitor);
+			Logger.Write(
+					  Level.Debug,
+					  FieldsSkippedEventId,
+					  $@"Form fields without a name or a string value are left out. Count: [{skippedNames.Count:@count}], Names: [{string.Join(separator: @", ", skippedNames):@names}]")
+				  .Forget(TaskMonitor);
 		}
 
 		return new FormUrlEncodedContent(forms);

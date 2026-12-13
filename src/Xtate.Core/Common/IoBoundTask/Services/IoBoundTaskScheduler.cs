@@ -43,9 +43,9 @@ public class IoBoundTaskScheduler : TaskScheduler
 
 	private static long _lastWorkerStartFailureReport;
 
-	private readonly ConcurrentQueue<Task> _taskQueue = new();
-
 	private readonly ILogger<IoBoundTaskScheduler>? _logger;
+
+	private readonly ConcurrentQueue<Task> _taskQueue = new();
 
 	private int _availableWorkerSlots;
 
@@ -91,7 +91,9 @@ public class IoBoundTaskScheduler : TaskScheduler
 			// The attempt is repeated at once, so a worker that cannot start would write one record after another: at most one in a while.
 			if (SchedulerQueue.TryPeek(out var scheduler) && scheduler._logger is { } logger && ShouldReportWorkerStartFailure())
 			{
-				Wait(logger.Write(Level.Error, WorkerStartFailedEventId, $@"IoBoundTaskScheduler cannot start a worker thread, blocking work waits. Waiting: [{scheduler._taskQueue.Count:@queueLength}]", ex));
+				Wait(
+					logger.Write(
+						Level.Error, WorkerStartFailedEventId, $@"IoBoundTaskScheduler cannot start a worker thread, blocking work waits. Waiting: [{scheduler._taskQueue.Count:@queueLength}]", ex));
 			}
 
 			WaitingSemaphore.Release();

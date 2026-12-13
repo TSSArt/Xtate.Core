@@ -40,7 +40,7 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 		if (options.Value.Binding is { } binding)
 		{
 			// A prefix of HttpListener always ends with a slash.
-			Listener.Prefixes.Add(binding.EndsWith(@"/", StringComparison.Ordinal) ? binding : binding + @"/");
+			Listener.Prefixes.Add(binding.EndsWith(value: @"/", StringComparison.Ordinal) ? binding : binding + @"/");
 		}
 	}
 
@@ -76,7 +76,7 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 	protected override async ValueTask Start()
 	{
 		// Once at the start of the host: the options take effect silently, and a restart of the listener does not repeat them.
-		await Logger.WriteHttpOptions(OptionsEventId, _options, listens: Listener.Prefixes.Count > 0).ConfigureAwait(false);
+		await Logger.WriteHttpOptions(OptionsEventId, _options, Listener.Prefixes.Count > 0).ConfigureAwait(false);
 
 		await base.Start().ConfigureAwait(false);
 	}
@@ -98,7 +98,7 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 		}
 		else
 		{
-			await Logger.Write(Level.Info, ListeningEventId, @"HTTP listener has no Binding: no event is received, the application only sends.").ConfigureAwait(false);
+			await Logger.Write(Level.Info, ListeningEventId, message: @"HTTP listener has no Binding: no event is received, the application only sends.").ConfigureAwait(false);
 		}
 
 		try
@@ -128,7 +128,10 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 			{
 				response.StatusCode = (int)HttpStatusCode.BadRequest;
 
-				await Logger.Write(Level.Info, BadRequestEventId, $@"HTTP request without an address is refused. Method: [{request.HttpMethod:@method}], RemoteAddress: [{request.RemoteEndPoint?.Address:@remoteAddress}]").ConfigureAwait(false);
+				await Logger.Write(
+								Level.Info, BadRequestEventId,
+								$@"HTTP request without an address is refused. Method: [{request.HttpMethod:@method}], RemoteAddress: [{request.RemoteEndPoint?.Address:@remoteAddress}]")
+							.ConfigureAwait(false);
 
 				return;
 			}

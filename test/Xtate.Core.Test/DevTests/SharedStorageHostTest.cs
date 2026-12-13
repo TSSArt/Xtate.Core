@@ -278,8 +278,7 @@ public class SharedStorageHostTest
 		Assert.AreEqual(expected: 2, sharedServices.Log.Count);
 
 		// A new state machine does not take the session either.
-		await Assert.ThrowsExactlyAsync<StateMachineInAnotherHostException>(() => scopeManager.Start(
-																								  new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard)
+		await Assert.ThrowsExactlyAsync<StateMachineInAnotherHostException>(() => scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard)
 																							  .AsTask());
 
 		Assert.IsNull(trees.Find(sessionId));
@@ -311,8 +310,7 @@ public class SharedStorageHostTest
 		var scopeManager = await StartHost(container);
 		var trees = await container.GetRequiredService<StateMachineTreeCollection>();
 
-		await Assert.ThrowsExactlyAsync<StateMachineInAnotherHostException>(() => scopeManager.Start(
-																								  new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard)
+		await Assert.ThrowsExactlyAsync<StateMachineInAnotherHostException>(() => scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard)
 																							  .AsTask());
 
 		Assert.IsNull(trees.Find(sessionId));

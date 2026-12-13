@@ -487,8 +487,9 @@ public class HostWithoutSharedServicesTest
 
 		var collection = await container.GetRequiredService<IStateMachineCollection>();
 
-		await Assert.ThrowsExactlyAsync<PersistenceException>(
-			() => collection.Dispatch(childSessionId, new IncomingEvent(new EventEntity("event")) { Type = EventType.External }, CancellationToken.None).AsTask());
+		await Assert.ThrowsExactlyAsync<PersistenceException>(() => collection.Dispatch(
+																				  childSessionId, new IncomingEvent(new EventEntity("event")) { Type = EventType.External }, CancellationToken.None)
+																			  .AsTask());
 
 		// Nothing is kept of the tree: no event resumes it again.
 		Assert.IsNull(await directory.FindRoot(childSessionId));
@@ -507,7 +508,7 @@ public class HostWithoutSharedServicesTest
 
 		await using (var container = CreateContainer(storageProvider, labels, clock))
 		{
-			await StartAndLetSuspend(container, await StartHost(container), clock, sessionId, Machine);
+			await StartAndLetSuspend(container, await StartHost(container), clock, sessionId);
 
 			// The time of the event comes, and the machine that has to send it cannot be resumed.
 			var openFailed = storageProvider.FailNextOpen(@"sm-" + sessionId);
@@ -634,32 +635,6 @@ public class HostWithoutSharedServicesTest
 
 		private string? _openFailsIn;
 
-		/// <summary>The next storage opened in the partition is not opened. The task completes when that happened.</summary>
-		public Task FailNextOpen(string partition)
-		{
-			var openFails = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-			_openFailsIn = partition;
-			Volatile.Write(ref _openFails, openFails);
-
-			return openFails.Task;
-		}
-
-		/// <summary>The next check point of the storage of the suspended events is not written. The task completes when that happened.</summary>
-		public Task FailNextCheckPointOfSuspendedEvents() => FailNextCheckPoint(ref _checkPointOfSuspendedEventsFails);
-
-		/// <summary>The next check point of the storage of the directory is not written. The task completes when that happened.</summary>
-		public Task FailNextCheckPointOfDirectory() => FailNextCheckPoint(ref _checkPointOfDirectoryFails);
-
-		private static Task FailNextCheckPoint(ref TaskCompletionSource? checkPointFails)
-		{
-			var fails = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-			Volatile.Write(ref checkPointFails, fails);
-
-			return fails.Task;
-		}
-
 	#region Interface IStorageProvider
 
 		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key)
@@ -686,6 +661,35 @@ public class HostWithoutSharedServicesTest
 		public ValueTask RemoveAllTransactionalStorage(string? partition) => inner.RemoveAllTransactionalStorage(partition);
 
 	#endregion
+
+		/// <summary>The next storage opened in the partition is not opened. The task completes when that happened.</summary>
+		public Task FailNextOpen(string partition)
+		{
+			var openFails = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			_openFailsIn = partition;
+			Volatile.Write(ref _openFails, openFails);
+
+			return openFails.Task;
+		}
+
+		/// <summary>
+		///     The next check point of the storage of the suspended events is not written. The task completes when that
+		///     happened.
+		/// </summary>
+		public Task FailNextCheckPointOfSuspendedEvents() => FailNextCheckPoint(ref _checkPointOfSuspendedEventsFails);
+
+		/// <summary>The next check point of the storage of the directory is not written. The task completes when that happened.</summary>
+		public Task FailNextCheckPointOfDirectory() => FailNextCheckPoint(ref _checkPointOfDirectoryFails);
+
+		private static Task FailNextCheckPoint(ref TaskCompletionSource? checkPointFails)
+		{
+			var fails = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			Volatile.Write(ref checkPointFails, fails);
+
+			return fails.Task;
+		}
 
 		/// <summary>A storage of the host whose check point fails when <paramref name="takeFailure" /> gives a failure.</summary>
 		private sealed class HostStorage(Func<TaskCompletionSource?> takeFailure, ITransactionalStorage inner) : ITransactionalStorage

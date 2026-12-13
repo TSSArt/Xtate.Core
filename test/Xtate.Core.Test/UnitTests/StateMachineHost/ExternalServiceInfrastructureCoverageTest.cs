@@ -353,7 +353,7 @@ public class ExternalServiceInfrastructureCoverageTest
 
 		Assert.AreEqual(sender, toSession.TargetServiceId);
 		Assert.IsInstanceOfType<InvokeId>(toService.TargetServiceId);
-		Assert.AreEqual(service.Value, ((InvokeId) toService.TargetServiceId).Value);
+		Assert.AreEqual(service.Value, ((InvokeId)toService.TargetServiceId).Value);
 	}
 
 	[TestMethod]

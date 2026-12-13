@@ -104,7 +104,8 @@ public class StateMachineHost : IStateMachineHost
 			failures.Add(ex);
 		}
 
-		await LoggerBase.Write(Level.Info, StoppedEventId, $@"State machine host stopped. Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}], Failures: [{failures.Count:@failures}]").ConfigureAwait(false);
+		await LoggerBase.Write(Level.Info, StoppedEventId, $@"State machine host stopped. Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}], Failures: [{failures.Count:@failures}]")
+						.ConfigureAwait(false);
 
 		switch (failures.Count)
 		{

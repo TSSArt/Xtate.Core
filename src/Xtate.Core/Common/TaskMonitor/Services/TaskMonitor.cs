@@ -15,7 +15,6 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using System.Runtime.CompilerServices;
 using Xtate.Logging;
 
 namespace Xtate.TaskMonitor.Services;
@@ -177,6 +176,5 @@ public class TaskMonitor : ITaskMonitor
 	protected virtual ValueTask TaskCancelled(OperationCanceledException ex, string? operation) =>
 		Logger.Write(Level.Debug, TaskCancelledEventId, $@"Background task was canceled. Operation: '{operation}'", ex);
 
-	protected virtual ValueTask TaskFailed(Exception ex, string? operation) =>
-		Logger.Write(Level.Error, TaskFailedEventId, $@"Background task failed. Operation: '{operation}'", ex);
+	protected virtual ValueTask TaskFailed(Exception ex, string? operation) => Logger.Write(Level.Error, TaskFailedEventId, $@"Background task failed. Operation: '{operation}'", ex);
 }

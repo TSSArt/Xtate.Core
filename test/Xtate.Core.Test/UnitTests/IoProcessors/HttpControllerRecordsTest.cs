@@ -1,24 +1,24 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Collections.Specialized;
 using System.IO;
-using System.Net.Http;
 using System.Net;
+using System.Net.Http;
 using System.Text;
 using System.Threading;
 using Xtate.DataModel;
@@ -26,13 +26,15 @@ using Xtate.IoC.Options;
 using Xtate.IoProcessors.Http;
 using Xtate.IoProcessors.Http.Services;
 using Xtate.Logging;
-using Xtate.Persistence;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 
 namespace Xtate.Core.Test.UnitTests.IoProcessors;
 
-/// <summary>What the HTTP controller writes about the requests it refuses or fails to take: the cause, never the query, headers or body.</summary>
+/// <summary>
+///     What the HTTP controller writes about the requests it refuses or fails to take: the cause, never the query,
+///     headers or body.
+/// </summary>
 [TestClass]
 public class HttpControllerRecordsTest
 {
@@ -67,8 +69,8 @@ public class HttpControllerRecordsTest
 		var entry = log.Single(RequestAddressMismatchEventId);
 
 		Assert.AreEqual(Level.Warning, entry.Level);
-		Assert.Contains("http://other.example/scxml/session/receiver", entry.Message!);
-		Assert.Contains("http://public.example/scxml/", entry.Message!);
+		Assert.Contains(substring: "http://other.example/scxml/session/receiver", entry.Message!);
+		Assert.Contains(substring: "http://public.example/scxml/", entry.Message!);
 		AssertNoSecret(log);
 	}
 
@@ -79,15 +81,15 @@ public class HttpControllerRecordsTest
 		var controller = CreateController(log, Mock.Of<IExternalEventDispatcher<HttpIoProcessor>>());
 		var headers = new NameValueCollection { ["Content-Type"] = $"application/octet-stream; boundary={Secret}", ["Authorization"] = Secret };
 
-		var response = await controller.ReceiveEvent(CreateRequest("http://public.example/scxml/session/receiver", headers, Secret), CancellationToken.None);
+		var response = await controller.ReceiveEvent(CreateRequest(url: "http://public.example/scxml/session/receiver", headers, Secret), CancellationToken.None);
 
 		Assert.AreEqual(HttpStatusCode.UnsupportedMediaType, response.StatusCode);
 
 		var entry = log.Single(RequestRefusedEventId);
 
 		Assert.AreEqual(Level.Warning, entry.Level);
-		Assert.Contains("Status: [415]", entry.Message!);
-		Assert.Contains("MediaType: [application/octet-stream]", entry.Message!);
+		Assert.Contains(substring: "Status: [415]", entry.Message!);
+		Assert.Contains(substring: "MediaType: [application/octet-stream]", entry.Message!);
 		AssertNoSecret(log);
 	}
 
@@ -96,11 +98,12 @@ public class HttpControllerRecordsTest
 	{
 		var log = new RecordingLog();
 		var dispatcher = new Mock<IExternalEventDispatcher<HttpIoProcessor>>();
-		dispatcher.Setup(static value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>())).Throws(new InvalidOperationException(message: "dispatch failed"));
+		dispatcher.Setup(static value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()))
+				  .Throws(new InvalidOperationException(message: "dispatch failed"));
 		var controller = CreateController(log, dispatcher.Object);
 		var headers = new NameValueCollection { ["Content-Type"] = "text/plain" };
 
-		var response = await controller.ReceiveEvent(CreateRequest("http://public.example/scxml/session/receiver?_scxmleventname=go", headers, Secret), CancellationToken.None);
+		var response = await controller.ReceiveEvent(CreateRequest(url: "http://public.example/scxml/session/receiver?_scxmleventname=go", headers, Secret), CancellationToken.None);
 
 		Assert.AreEqual(HttpStatusCode.InternalServerError, response.StatusCode);
 
@@ -108,7 +111,7 @@ public class HttpControllerRecordsTest
 
 		Assert.AreEqual(Level.Error, entry.Level);
 		Assert.AreEqual(expected: "InvalidOperationException", entry.ExceptionType);
-		Assert.Contains("TargetServiceId: [receiver]", entry.Message!);
+		Assert.Contains(substring: "TargetServiceId: [receiver]", entry.Message!);
 		AssertNoSecret(log);
 	}
 
@@ -145,9 +148,9 @@ public class HttpControllerRecordsTest
 		var misdirected = log.Single(MisdirectedEventId);
 
 		Assert.AreEqual(Level.Info, redirected.Level);
-		Assert.Contains("http://other.example:8080/scxml/", redirected.Message!);
+		Assert.Contains(substring: "http://other.example:8080/scxml/", redirected.Message!);
 		Assert.AreEqual(Level.Warning, misdirected.Level);
-		Assert.Contains("EventName: [go]", misdirected.Message!);
+		Assert.Contains(substring: "EventName: [go]", misdirected.Message!);
 		AssertNoSecret(log);
 	}
 
@@ -182,8 +185,8 @@ public class HttpControllerRecordsTest
 		var entry = log.Single(EventSentEventId);
 
 		Assert.AreEqual(Level.Debug, entry.Level);
-		Assert.Contains("http://target.example/scxml/session/receiver", entry.Message!);
-		Assert.Contains("StatusCode: [200]", entry.Message!);
+		Assert.Contains(substring: "http://target.example/scxml/session/receiver", entry.Message!);
+		Assert.Contains(substring: "StatusCode: [200]", entry.Message!);
 		AssertNoSecret(log);
 	}
 
@@ -199,12 +202,13 @@ public class HttpControllerRecordsTest
 							 HttpClientFactory = () => new HttpClient(new StatusHandler(HttpStatusCode.OK))
 						 };
 
-		await Assert.ThrowsAsync<Exception>(async () => await controller.SendEvent(new Uri($"http://target.example/scxml/session/receiver?token={Secret}"), CreateRouterEvent(), CancellationToken.None));
+		await Assert.ThrowsAsync<Exception>(async () => await controller.SendEvent(
+												new Uri($"http://target.example/scxml/session/receiver?token={Secret}"), CreateRouterEvent(), CancellationToken.None));
 
 		var entry = log.Single(SendRefusedEventId);
 
 		Assert.AreEqual(Level.Debug, entry.Level);
-		Assert.Contains("MaxMessageSize: [4]", entry.Message!);
+		Assert.Contains(substring: "MaxMessageSize: [4]", entry.Message!);
 		AssertNoSecret(log);
 	}
 

@@ -74,9 +74,9 @@ public class InterpreterModelBuilderEntityMapCoverageTest
 		var failure = await Assert.ThrowsExactlyAsync<XtateException>(async () => await builder.BuildModel(true));
 
 		Assert.AreSame(cause, failure.InnerException);
-		Assert.Contains("https://example.test/script.js", failure.Message);
-		Assert.DoesNotContain("pass-word", failure.Message);
-		Assert.DoesNotContain("secret-token", failure.Message);
+		Assert.Contains(substring: "https://example.test/script.js", failure.Message);
+		Assert.DoesNotContain(substring: "pass-word", failure.Message);
+		Assert.DoesNotContain(substring: "secret-token", failure.Message);
 		Assert.IsNull(source.ReceivedContent);
 	}
 

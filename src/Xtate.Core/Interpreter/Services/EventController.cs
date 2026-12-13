@@ -44,7 +44,9 @@ public class EventController : IEventController
 	{
 		var sendStatus = await TrySendEvent(outgoingEvent).ConfigureAwait(false);
 
-		await Logger.Write(Level.Debug, SendEventId, $@"Send Event. SendId: [{outgoingEvent.SendId:@sendId}], Name: '{outgoingEvent.Name:@eventName}', Status: [{sendStatus:@sendStatus}]", outgoingEvent).ConfigureAwait(false);
+		await Logger.Write(
+						Level.Debug, SendEventId, $@"Send Event. SendId: [{outgoingEvent.SendId:@sendId}], Name: '{outgoingEvent.Name:@eventName}', Status: [{sendStatus:@sendStatus}]", outgoingEvent)
+					.ConfigureAwait(false);
 
 		if (sendStatus == SendStatus.ToInternalQueue)
 		{

@@ -1,17 +1,17 @@
 // Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -23,6 +23,7 @@ using Xtate.Logging;
 using Xtate.ResourceLoaders;
 using Xtate.ResourceLoaders.Web.Services;
 using Xtate.Security;
+using Xtate.TaskMonitor;
 
 namespace Xtate.Core.Test.UnitTests.ResourceLoaders;
 
@@ -35,7 +36,8 @@ public class WebResourceLoaderStatusTest
 	public async Task Request_AnswerIsNotASuccess_Fails(HttpStatusCode status)
 	{
 		var loader = new WebResourceLoader
-					 { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<WebResourceLoader>>(), TaskMonitor = Moq.Mock.Of<Xtate.TaskMonitor.ITaskMonitor>(),
+					 {
+						 Logger = Mock.Of<ILogger<WebResourceLoader>>(), TaskMonitor = Mock.Of<ITaskMonitor>(),
 						 SecurityContext = SecurityContext.FullAccess,
 						 DisposeToken = new DisposeToken(CancellationToken.None),
 						 HttpClientFactory = () => new HttpClient(new StatusHandler(status), disposeHandler: true),
@@ -79,9 +81,9 @@ public class WebResourceLoaderStatusTest
 		var entry = log.Single(16101);
 
 		Assert.AreEqual(Level.Warning, entry.Level);
-		Assert.Contains("Uri: [https://example.test/machine.scxml]", entry.Message!);
-		Assert.Contains("StatusCode: [404]", entry.Message!);
-		Assert.DoesNotContain("SECRET-VALUE", entry.Message!);
+		Assert.Contains(substring: "Uri: [https://example.test/machine.scxml]", entry.Message!);
+		Assert.Contains(substring: "StatusCode: [404]", entry.Message!);
+		Assert.DoesNotContain(substring: "SECRET-VALUE", entry.Message!);
 	}
 
 	private sealed class StatusHandler(HttpStatusCode status) : HttpMessageHandler

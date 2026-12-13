@@ -68,7 +68,11 @@ public class InvokeController : IInvokeController
 
 	public async ValueTask Forward(InvokeId invokeId, IIncomingEvent incomingEvent)
 	{
-		await Logger.Write(Level.Trace, EventForwardEventId, $@"Forward event. TargetInvokeId: [{invokeId:@targetInvokeId}], SendId: [{incomingEvent.SendId:@sendId}], Name: '{incomingEvent.Name:@eventName}'", incomingEvent).ConfigureAwait(false);
+		await Logger.Write(
+						Level.Trace, EventForwardEventId,
+						$@"Forward event. TargetInvokeId: [{invokeId:@targetInvokeId}], SendId: [{incomingEvent.SendId:@sendId}], Name: '{incomingEvent.Name:@eventName}'",
+						incomingEvent)
+					.ConfigureAwait(false);
 
 		try
 		{

@@ -18,7 +18,8 @@
 namespace Xtate.IoProcessors.Http;
 
 /// <summary>
-///     The options of the HTTP I/O processor, the same for every server that receives its events. What only one server knows
+///     The options of the HTTP I/O processor, the same for every server that receives its events. What only one server
+///     knows
 ///     is in the options of that server.
 /// </summary>
 [InstantiatedByIoC]
@@ -27,7 +28,8 @@ public class HttpIoProcessorOptions
 	private const string DefaultPublicBaseUrl = @"http://notexist.invalid/";
 
 	/// <summary>
-	///     Where the server listens: <c>scheme://host:port/path/</c>, the port and the path optional. The scheme is <c>http</c>
+	///     Where the server listens: <c>scheme://host:port/path/</c>, the port and the path optional. The scheme is
+	///     <c>http</c>
 	///     or <c>https</c>; the host is <c>+</c> or <c>*</c> for every address of the machine, <c>localhost</c>, an IP address
 	///     or a name. Not set, <see cref="System.Net.HttpListener" /> receives nothing and the application only sends.
 	/// </summary>
@@ -62,12 +64,16 @@ public class HttpIoProcessorOptions
 
 	/// <summary>
 	///     Accepts a received event whatever scheme, host and port its request has; the path still must match
-	///     <see cref="PublicBaseUrl" />. For a server behind a proxy that ends TLS or changes the host. Off by default: then the
+	///     <see cref="PublicBaseUrl" />. For a server behind a proxy that ends TLS or changes the host. Off by default: then
+	///     the
 	///     whole address must match, and a web page that points its own host name at this server cannot send events.
 	/// </summary>
 	public bool AcceptAnyHost { get; set; }
 
-	/// <summary>Whether no request can match: <see cref="PublicBaseUrl" /> still names no host, and the host of a request is checked.</summary>
+	/// <summary>
+	///     Whether no request can match: <see cref="PublicBaseUrl" /> still names no host, and the host of a request is
+	///     checked.
+	/// </summary>
 	public bool RefusesEveryRequest => !AcceptAnyHost && PublicBaseUrl == DefaultPublicBaseUrl;
 
 	/// <summary>The largest body of a received or sent event, in bytes; 0 is no limit.</summary>

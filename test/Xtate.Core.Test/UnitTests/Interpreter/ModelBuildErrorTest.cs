@@ -43,7 +43,7 @@ public class ModelBuildErrorTest
 
 		var validation = Flatten(exception).OfType<StateMachineValidationException>().Single();
 
-		StringAssert.Contains(validation.Message, "nowhere");
+		StringAssert.Contains(validation.Message, substring: "nowhere");
 	}
 
 	private static IEnumerable<Exception> Flatten(Exception exception)

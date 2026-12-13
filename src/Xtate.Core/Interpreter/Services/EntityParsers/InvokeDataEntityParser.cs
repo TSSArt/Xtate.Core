@@ -16,7 +16,6 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.DataModel;
-using Xtate.Logging;
 using Xtate.Logging.Extensions;
 using Xtate.Logging.Provider;
 

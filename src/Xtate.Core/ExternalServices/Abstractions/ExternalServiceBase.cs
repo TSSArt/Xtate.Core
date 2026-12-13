@@ -16,7 +16,6 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.ComponentModel;
-using Xtate.DataModel;
 using Xtate.DataModel.Services;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
@@ -27,7 +26,8 @@ using Xtate.TaskMonitor;
 namespace Xtate.ExternalServices;
 
 /// <summary>
-///     A service takes no events of the state machine unless it implements <see cref="IEventDispatcher" />: whoever sends them
+///     A service takes no events of the state machine unless it implements <see cref="IEventDispatcher" />: whoever sends
+///     them
 ///     can then tell that an event is dropped.
 /// </summary>
 public abstract class ExternalServiceBase : IExternalService

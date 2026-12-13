@@ -22,6 +22,7 @@ using Xtate.Interpreter;
 using Xtate.IoC.Options;
 using Xtate.IoProcessors.NamedPipe;
 using Xtate.IoProcessors.NamedPipe.Services;
+using Xtate.Logging;
 using Xtate.Persistence.Extensions;
 using Xtate.Persistence.Internal;
 using Xtate.Persistence.Services;
@@ -39,7 +40,7 @@ public class NamedPipeFramingCoverageTest
 	{
 		var name = Guid.NewGuid().ToString("N");
 		var options = new NamedPipeIoProcessorOptions { Name = name, Timeout = TimeSpan.FromSeconds(10) };
-		var controller = new NamedPipeController(Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(value => value.Value == options)) { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<NamedPipeController>>() };
+		var controller = new NamedPipeController(Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(value => value.Value == options)) { Logger = Mock.Of<ILogger<NamedPipeController>>() };
 		var pipeName = (string)typeof(NamedPipeController).GetMethod(name: "GetPipeName", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(obj: null, [name])!;
 		using var pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, maxNumberOfServerInstances: 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -85,7 +86,7 @@ public class NamedPipeFramingCoverageTest
 	public async Task OversizedOutgoingMessageIsRejectedBeforeWritingToThePipe()
 	{
 		var options = new NamedPipeIoProcessorOptions { Name = "test", MaxMessageSize = 1 };
-		var controller = new NamedPipeController(Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(value => value.Value == options)) { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<NamedPipeController>>() };
+		var controller = new NamedPipeController(Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(value => value.Value == options)) { Logger = Mock.Of<ILogger<NamedPipeController>>() };
 		using var pipe = new ChunkedPipeStream([], chunkSize: 1);
 		var message = new NamedPipeEventMessage(DateTime.UtcNow, SessionId.FromString("target"), new IncomingEvent { Data = "payload" });
 		var method = typeof(NamedPipeController).GetMethod(name: "SendMessage", BindingFlags.Instance | BindingFlags.NonPublic)!.MakeGenericMethod(typeof(NamedPipeEventMessage));
@@ -118,7 +119,7 @@ public class NamedPipeFramingCoverageTest
 	private static async Task<string> Receive(PipeStream pipe, long maximumSize)
 	{
 		var options = new NamedPipeIoProcessorOptions { Name = "test", MaxMessageSize = maximumSize };
-		var controller = new NamedPipeController(Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(value => value.Value == options)) { Logger = Moq.Mock.Of<Xtate.Logging.ILogger<NamedPipeController>>() };
+		var controller = new NamedPipeController(Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(value => value.Value == options)) { Logger = Mock.Of<ILogger<NamedPipeController>>() };
 		var method = typeof(NamedPipeController).GetMethod(name: "ReceiveMessage", BindingFlags.Instance | BindingFlags.NonPublic)!.MakeGenericMethod(typeof(string));
 
 		static string Factory(Bucket bucket) => bucket.GetString("value")!;

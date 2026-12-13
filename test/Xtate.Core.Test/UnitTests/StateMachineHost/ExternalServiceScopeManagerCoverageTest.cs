@@ -22,6 +22,7 @@ using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.Logging;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
@@ -70,8 +71,8 @@ public class ExternalServiceScopeManagerCoverageTest
 
 		var entry = log.Single(EndedEventId);
 
-		Assert.AreEqual(Xtate.Logging.Level.Debug, entry.Level);
-		Assert.StartsWith("Invoke ended. InvokeId: [ended-invoke], ServiceType: [", entry.Message!);
+		Assert.AreEqual(Level.Debug, entry.Level);
+		Assert.StartsWith(expectedPrefix: "Invoke ended. InvokeId: [ended-invoke], ServiceType: [", entry.Message!);
 	}
 
 	[TestMethod]
@@ -149,7 +150,8 @@ public class ExternalServiceScopeManagerCoverageTest
 		var services = new ServiceCollection();
 		var provider = services.BuildProvider();
 		var manager = new ExternalServiceScopeManager
-					  { LoggerBase = Moq.Mock.Of<Xtate.Logging.ILogger<ExternalServiceScopeManager>>(),
+					  {
+						  LoggerBase = Mock.Of<ILogger<ExternalServiceScopeManager>>(),
 						  ServiceScopeFactory = await provider.GetRequiredService<IServiceScopeFactory>(),
 						  ExternalServiceCollection = collection.Object,
 						  TaskMonitor = new CapturingTaskMonitor()
@@ -188,7 +190,7 @@ public class ExternalServiceScopeManagerCoverageTest
 																				  IExternalServiceCollection collection,
 																				  ITaskMonitor taskMonitor,
 																				  IExternalService? service = null,
-																				  Xtate.Logging.ILogger<ExternalServiceScopeManager>? logger = null)
+																				  ILogger<ExternalServiceScopeManager>? logger = null)
 	{
 		var services = new ServiceCollection();
 		services.AddConstant(controller);
@@ -196,7 +198,8 @@ public class ExternalServiceScopeManagerCoverageTest
 		var provider = services.BuildProvider();
 
 		return new TestExternalServiceScopeManager
-			   { LoggerBase = logger ?? Moq.Mock.Of<Xtate.Logging.ILogger<ExternalServiceScopeManager>>(),
+			   {
+				   LoggerBase = logger ?? Mock.Of<ILogger<ExternalServiceScopeManager>>(),
 				   ServiceScopeFactory = await provider.GetRequiredService<IServiceScopeFactory>(),
 				   ExternalServiceCollection = collection,
 				   TaskMonitor = taskMonitor

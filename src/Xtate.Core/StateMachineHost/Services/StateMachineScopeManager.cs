@@ -55,6 +55,9 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
 
+	/// <summary>The number of state machines that are in memory or are being started.</summary>
+	protected int CountInMemory => _scopes?.Count ?? 0;
+
 #region Interface IAsyncDisposable
 
 	public async ValueTask DisposeAsync()
@@ -140,9 +143,6 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 	/// <summary>Whether a state machine of the session is in memory, or is being started.</summary>
 	protected bool IsInMemory(SessionId sessionId) => _scopes?.ContainsKey(sessionId) == true;
 
-	/// <summary>The number of state machines that are in memory or are being started.</summary>
-	protected int CountInMemory => _scopes?.Count ?? 0;
-
 	protected virtual async ValueTask<StateMachineResult> Run(StateMachineClass stateMachineClass, SecurityContext securityContext)
 	{
 		Infra.Requires(stateMachineClass);
@@ -175,7 +175,11 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 			catch (Exception cleanupException)
 			{
 				// The starter gets the failure of the start, which is the cause; the failure of the cleanup is recorded here.
-				await LoggerBase.Write(Level.Error, CleanupAfterFailedStartEventId, $@"Cleanup after the failed start of the state machine failed. SessionId: [{stateMachineClass.SessionId:@sessionId}], StartFailure: [{ex.GetType().Name:@startFailure}]", cleanupException).ConfigureAwait(false);
+				await LoggerBase.Write(
+									Level.Error, CleanupAfterFailedStartEventId,
+									$@"Cleanup after the failed start of the state machine failed. SessionId: [{stateMachineClass.SessionId:@sessionId}], StartFailure: [{ex.GetType().Name:@startFailure}]",
+									cleanupException)
+								.ConfigureAwait(false);
 			}
 			finally
 			{
@@ -193,25 +197,29 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		return new StateMachineResult(resultTcs.Task);
 	}
 
-	/// <summary>Records which state machine starts, from where and with which permissions. Not its arguments, host data or invoke data.</summary>
+	/// <summary>
+	///     Records which state machine starts, from where and with which permissions. Not its arguments, host data or
+	///     invoke data.
+	/// </summary>
 	private ValueTask LogStarting(StateMachineClass stateMachineClass, SecurityContext securityContext)
 	{
 		var location = ((IStateMachineLocation)stateMachineClass).Location;
 		var parentSessionId = (stateMachineClass as IParentStateMachineSessionId)?.ParentSessionId;
 
-		return LoggerBase.Write(Level.Info,
-								StartingEventId,
-								$@"State machine is starting. SessionId: [{stateMachineClass.SessionId:@sessionId}], ParentSessionId: [{parentSessionId:@parentSessionId}], Location: [{location?.ToLogString():@location}], Resumed: [{stateMachineClass is ResumedStateMachine:@resumed}], Permissions: [{securityContext.Permissions:@permissions}]");
+		return LoggerBase.Write(
+			Level.Info,
+			StartingEventId,
+			$@"State machine is starting. SessionId: [{stateMachineClass.SessionId:@sessionId}], ParentSessionId: [{parentSessionId:@parentSessionId}], Location: [{location?.ToLogString():@location}], Resumed: [{stateMachineClass is ResumedStateMachine:@resumed}], Permissions: [{securityContext.Permissions:@permissions}]");
 	}
 
 	private static string GetOutcome(Exception? exception) =>
 		exception switch
 		{
-			null                                                => @"completed",
-			StateMachineSuspendedException                      => @"suspended",
+			null                                                 => @"completed",
+			StateMachineSuspendedException                       => @"suspended",
 			StateMachineDestroyedException { IsRequested: true } => @"destroyed",
-			OperationCanceledException                          => @"cancelled",
-			_                                                   => @"failed"
+			OperationCanceledException                           => @"cancelled",
+			_                                                    => @"failed"
 		};
 
 	private async ValueTask WaitAndCleanup(StateMachineClass stateMachineClass,
@@ -233,7 +241,10 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		}
 
 		// The exception of a failure is logged by the task monitor of the controller; here is only how the state machine ended.
-		await LoggerBase.Write(Level.Info, EndedEventId, $@"State machine ended. SessionId: [{stateMachineClass.SessionId:@sessionId}], Outcome: [{GetOutcome(exception):@outcome}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]").ConfigureAwait(false);
+		await LoggerBase.Write(
+							Level.Info, EndedEventId,
+							$@"State machine ended. SessionId: [{stateMachineClass.SessionId:@sessionId}], Outcome: [{GetOutcome(exception):@outcome}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")
+						.ConfigureAwait(false);
 
 		try
 		{
@@ -244,7 +255,10 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 			cleanupException = ex;
 
 			// The result is read by nobody for a state machine started by the host or by <start>.
-			await LoggerBase.Write(ex is OperationCanceledException ? Level.Debug : Level.Error, CleanupFailedEventId, $@"Cleanup of the state machine failed. SessionId: [{stateMachineClass.SessionId:@sessionId}]", ex).ConfigureAwait(false);
+			await LoggerBase.Write(
+								ex is OperationCanceledException ? Level.Debug : Level.Error, CleanupFailedEventId,
+								$@"Cleanup of the state machine failed. SessionId: [{stateMachineClass.SessionId:@sessionId}]", ex)
+							.ConfigureAwait(false);
 		}
 
 		switch (exception, cleanupException)

@@ -83,6 +83,7 @@ public class PersistedEventScheduler : InProcEventScheduler, IAsyncInitializatio
 	protected virtual async ValueTask Init()
 	{
 		var records = new HashSet<int>();
+
 		foreach (var (number, type, record) in _log.Read())
 		{
 			switch ((RecordType)type)
@@ -109,20 +110,23 @@ public class PersistedEventScheduler : InProcEventScheduler, IAsyncInitializatio
 			events.Add(new PersistedScheduledEvent(_log[number].Nested(EventKey)) { RefId = number });
 		}
 
-		await _log.Compact(events.Count, () =>
-										 {
-											 foreach (var scheduledEvent in events)
-											 {
-												 AppendScheduled(scheduledEvent);
-											 }
-										 }).ConfigureAwait(false);
+		await _log.Compact(
+					  events.Count, () =>
+									{
+										foreach (var scheduledEvent in events)
+										{
+											AppendScheduled(scheduledEvent);
+										}
+									})
+				  .ConfigureAwait(false);
 
 		if (events.Count > 0 && Logger.IsEnabled(Level.Debug))
 		{
 			var now = TimeProvider.GetUtcNow().UtcDateTime;
 			var overdue = events.Count(scheduledEvent => scheduledEvent.FireOn <= now);
 
-			await Logger.Write(Level.Debug, eventId: RestoredEventId, $@"Delayed events of the resumed state machine are started again. Events: [{events.Count:@events}], Overdue: [{overdue:@overdue}].").ConfigureAwait(false);
+			await Logger.Write(Level.Debug, RestoredEventId, $@"Delayed events of the resumed state machine are started again. Events: [{events.Count:@events}], Overdue: [{overdue:@overdue}].")
+						.ConfigureAwait(false);
 		}
 
 		foreach (var scheduledEvent in events)
@@ -146,10 +150,12 @@ public class PersistedEventScheduler : InProcEventScheduler, IAsyncInitializatio
 			// The event is not sent by this process: it stays kept and is sent after the next resume.
 			if (Logger.IsEnabled(Level.Error))
 			{
-				await Logger.Write(Level.Error,
-								   eventId: RemoveFailedEventId,
-								   $@"Due event cannot be removed from the storage and is not sent. SendId: [{persistedEvent.SendId:@sendId}], EventName: [{persistedEvent.Name:@eventName}].",
-								   ex).ConfigureAwait(false);
+				await Logger.Write(
+								Level.Error,
+								RemoveFailedEventId,
+								$@"Due event cannot be removed from the storage and is not sent. SendId: [{persistedEvent.SendId:@sendId}], EventName: [{persistedEvent.Name:@eventName}].",
+								ex)
+							.ConfigureAwait(false);
 			}
 
 			throw;

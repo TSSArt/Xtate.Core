@@ -60,9 +60,9 @@ public class HttpMimeTypeHandlerCoverageTest
 
 		var message = log.Entries.Single().Message!;
 
-		Assert.Contains("Count: [2], Names: [number, flag]", message);
-		Assert.DoesNotContain("170017", message);
-		Assert.DoesNotContain("SECRET-VALUE", message);
+		Assert.Contains(substring: "Count: [2], Names: [number, flag]", message);
+		Assert.DoesNotContain(substring: "170017", message);
+		Assert.DoesNotContain(substring: "SECRET-VALUE", message);
 	}
 
 	[TestMethod]

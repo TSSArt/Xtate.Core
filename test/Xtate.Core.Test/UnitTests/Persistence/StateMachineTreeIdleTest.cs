@@ -20,7 +20,6 @@ using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.Persistence.Services;
 using Xtate.StateMachine;
-using Xtate.StateMachineHost;
 
 namespace Xtate.Core.Test.UnitTests.Persistence;
 
@@ -42,9 +41,9 @@ public class StateMachineTreeIdleTest
 
 	private readonly LogRecorder<StateMachineTree> _recorder = new();
 
-	private ILogger<StateMachineTree> _logger => _recorder;
-
 	private StateMachineTreeCollection _trees = null!;
+
+	private ILogger<StateMachineTree> _logger => _recorder;
 
 	[TestMethod]
 	public async Task MachineHasNothingToDo_TreeIsSuspendedWhenItsIdleTimeIsUp()
@@ -312,7 +311,7 @@ public class StateMachineTreeIdleTest
 
 		var record = _recorder.Records.Single(r => r.Level is Level.Warning or Level.Error);
 		Assert.AreEqual(Level.Warning, record.Level);
-		Assert.AreEqual(expected: HandOverFailedEventId, record.EventId);
+		Assert.AreEqual(HandOverFailedEventId, record.EventId);
 		Assert.Contains(Root.Value, record.Message);
 		Assert.IsInstanceOfType<InvalidOperationException>(record.Entity);
 	}
@@ -328,7 +327,7 @@ public class StateMachineTreeIdleTest
 
 		var record = _recorder.Records.Single(r => r.Level is Level.Warning or Level.Error);
 		Assert.AreEqual(Level.Error, record.Level);
-		Assert.AreEqual(expected: MachineCannotAnswerEventId, record.EventId);
+		Assert.AreEqual(MachineCannotAnswerEventId, record.EventId);
 		Assert.Contains(Root.Value, record.Message);
 		Assert.IsInstanceOfType<InvalidOperationException>(record.Entity);
 	}
@@ -471,7 +470,10 @@ public class StateMachineTreeIdleTest
 	}
 
 	/// <summary>The machine of the session is built, with its readiness and a scheduler whose hand-over is given.</summary>
-	private static void Admit(StateMachineTree tree, SessionId sessionId, ISuspendReadiness machine, Func<ValueTask> handOver)
+	private static void Admit(StateMachineTree tree,
+							  SessionId sessionId,
+							  ISuspendReadiness machine,
+							  Func<ValueTask> handOver)
 	{
 		tree.Join(sessionId, machine);
 		tree.Join(sessionId, new HandingOverScheduler(handOver));
@@ -487,13 +489,22 @@ public class StateMachineTreeIdleTest
 
 		return new StateMachineTreeCollection
 			   {
-				   StateMachineTreeFactory = root => new ValueTask<StateMachineTree>(new StateMachineTree(root) { SuspendOnIdleTimeout = suspendOnIdleTimeout, TimeProvider = timeProvider, Logger = logger ?? Mock.Of<ILogger<StateMachineTree>>(), HostSuspendSignal = hostSignal })
+				   StateMachineTreeFactory = root => new ValueTask<StateMachineTree>(
+												 new StateMachineTree(root)
+												 {
+													 SuspendOnIdleTimeout = suspendOnIdleTimeout, TimeProvider = timeProvider, Logger = logger ?? Mock.Of<ILogger<StateMachineTree>>(),
+													 HostSuspendSignal = hostSignal
+												 })
 			   };
 	}
 
 	private sealed class ThrowingReadiness : ISuspendReadiness
 	{
+	#region Interface ISuspendReadiness
+
 		public bool CanSuspend() => throw new InvalidOperationException("The machine cannot answer.");
+
+	#endregion
 	}
 
 	private sealed class Readiness(bool ready) : ISuspendReadiness

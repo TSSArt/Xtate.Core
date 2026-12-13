@@ -28,7 +28,6 @@ using Xtate.Interpreter.Model;
 using Xtate.Interpreter.Services;
 using Xtate.IoC.Tools;
 using Xtate.Logging;
-using Xtate.Logging.Internal;
 using Xtate.StateMachine;
 
 namespace Xtate.Core.Test.UnitTests.Interpreter;
@@ -385,8 +384,6 @@ public class StateMachineInterpreterCoverageTest
 
 	#region Interface IEventReader
 
-		public int Count => _events.Count;
-
 		public bool TryReadEvent([MaybeNullWhen(false)] out IIncomingEvent incomingEvent)
 		{
 			ReadCount++;
@@ -398,6 +395,8 @@ public class StateMachineInterpreterCoverageTest
 		public ValueTask<bool> WaitToEvent() => new(_events.Count > 0);
 
 		public void Complete() { }
+
+		public int Count => _events.Count;
 
 	#endregion
 	}

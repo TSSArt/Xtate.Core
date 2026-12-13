@@ -64,9 +64,11 @@ public class ResourceLoaderService : IResourceLoader
 
 				// A failure goes to the caller, which logs it. Not the request headers.
 				// The record is not awaited: the state machine itself is loaded here, and the enrichers of the interpreter wait for that state machine.
-				Logger.Write(Level.Debug,
-							 RequestEventId,
-							 $@"Resource is loaded. Uri: [{uri.ToLogString():@uri}], Loader: [{resourceLoader.GetType().Name:@loader}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]").Forget(TaskMonitor);
+				Logger.Write(
+						  Level.Debug,
+						  RequestEventId,
+						  $@"Resource is loaded. Uri: [{uri.ToLogString():@uri}], Loader: [{resourceLoader.GetType().Name:@loader}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")
+					  .Forget(TaskMonitor);
 
 				return resource;
 			}

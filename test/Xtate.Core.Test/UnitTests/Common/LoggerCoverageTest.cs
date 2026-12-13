@@ -58,8 +58,16 @@ public class LoggerCoverageTest
 		switch (failsAt)
 		{
 			case "is-enabled": enabled.Throws(failure); break;
-			case "call":       enabled.Returns(true); write.Throws(failure); break;
-			case "task":       enabled.Returns(true); write.Returns(ValueTask.FromException(failure)); break;
+			case "call":
+				enabled.Returns(true);
+				write.Throws(failure);
+
+				break;
+			case "task":
+				enabled.Returns(true);
+				write.Returns(ValueTask.FromException(failure));
+
+				break;
 		}
 
 		var working = new RecordingLog();
@@ -87,7 +95,10 @@ public class LoggerCoverageTest
 		Assert.AreSame(failure, log.Single(1).Parameters.Single(static parameter => parameter.Name == "Exception").Value);
 	}
 
-	/// <summary>An enricher may read what the state machine changes on another thread: the record is worth more than the enrichment.</summary>
+	/// <summary>
+	///     An enricher may read what the state machine changes on another thread: the record is worth more than the
+	///     enrichment.
+	/// </summary>
 	[TestMethod]
 	public async Task FailingEnricherAndParserCostOnlyTheirOwnProperties()
 	{
@@ -110,7 +121,7 @@ public class LoggerCoverageTest
 
 		static IEnumerable<LoggingParameter> OneThenFails()
 		{
-			yield return new LoggingParameter("first", 1);
+			yield return new LoggingParameter(name: "first", value: 1);
 
 			throw new InvalidOperationException("Collection was modified");
 		}
@@ -327,7 +338,10 @@ public class LoggerCoverageTest
 		Assert.IsNull(entry.Parameters[4].Format);
 	}
 
-	/// <summary>A service shared by the container keeps the logger of the scope that asked for it first, which may be gone at the first record.</summary>
+	/// <summary>
+	///     A service shared by the container keeps the logger of the scope that asked for it first, which may be gone at
+	///     the first record.
+	/// </summary>
 	[TestMethod]
 	public async Task RecordIsWrittenWithItsExceptionWhenTheScopeOfTheLoggerIsGone()
 	{

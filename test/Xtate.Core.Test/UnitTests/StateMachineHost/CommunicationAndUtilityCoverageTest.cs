@@ -197,7 +197,7 @@ public class CommunicationAndUtilityCoverageTest
 
 		var first = await ((IExternalService)service).GetResult();
 		var second = await ((IExternalService)service).GetResult();
-		await ((IEventDispatcher)service).Dispatch(new IncomingEvent { Name = (EventName)"event" }, CancellationToken.None);
+		await service.Dispatch(new IncomingEvent { Name = (EventName)"event" }, CancellationToken.None);
 
 		Assert.AreEqual(expected: "urn:test:raw:content:parameters", first.AsString());
 		Assert.AreEqual(first, second);
@@ -391,18 +391,22 @@ public class CommunicationAndUtilityCoverageTest
 
 		public string? LastDispatchedEventName { get; private set; }
 
-		protected override ValueTask<DataModelValue> Execute()
-		{
-			ExecuteCount++;
-
-			return new ValueTask<DataModelValue>(new DataModelValue($"{Source}:{RawContent}:{Content.AsString()}:{Parameters.AsString()}"));
-		}
+	#region Interface IEventDispatcher
 
 		public ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token)
 		{
 			LastDispatchedEventName = incomingEvent.Name.ToString();
 
 			return ValueTask.CompletedTask;
+		}
+
+	#endregion
+
+		protected override ValueTask<DataModelValue> Execute()
+		{
+			ExecuteCount++;
+
+			return new ValueTask<DataModelValue>(new DataModelValue($"{Source}:{RawContent}:{Content.AsString()}:{Parameters.AsString()}"));
 		}
 	}
 

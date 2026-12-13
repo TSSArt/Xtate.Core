@@ -29,11 +29,11 @@ namespace Xtate.ExternalServices.SmtpClient.Services;
 [InstantiatedByIoC]
 public class SmtpClientService : ExternalServiceBase
 {
+	public class Provider() : ExternalServiceProviderBase<SmtpClientService>(type: @"http://xtate.net/scxml/service/#SMTPClient", alias: @"smtp");
+
 	private const int CredentialsWithoutTlsEventId = 17101;
 
 	private const int SentEventId = 17102;
-
-	public class Provider() : ExternalServiceProviderBase<SmtpClientService>(type: @"http://xtate.net/scxml/service/#SMTPClient", alias: @"smtp");
 
 	public required ILogger<SmtpClientService> Logger { private get; [SetByIoC] init; }
 
@@ -70,9 +70,11 @@ public class SmtpClientService : ExternalServiceBase
 		if (hasCredentials && !client.EnableSsl)
 		{
 			// Never the user name or the password.
-			await Logger.Write(Level.Warning,
-							   CredentialsWithoutTlsEventId,
-							   $@"SMTP credentials are sent without TLS: set enableSsl. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Server: [{client.Host:@server}], Port: [{client.Port:@port}]").ConfigureAwait(false);
+			await Logger.Write(
+							Level.Warning,
+							CredentialsWithoutTlsEventId,
+							$@"SMTP credentials are sent without TLS: set enableSsl. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Server: [{client.Host:@server}], Port: [{client.Port:@port}]")
+						.ConfigureAwait(false);
 		}
 
 		if (parameters["timeout"].AsStringOrDefault() is { Length: > 0 } timeoutString)
@@ -105,9 +107,11 @@ public class SmtpClientService : ExternalServiceBase
 		}
 
 		// Not the addresses, the subject, the body or the credentials.
-		await Logger.Write(Level.Info,
-						   SentEventId,
-						   $@"Mail is sent. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Server: [{client.Host:@server}], Port: [{client.Port:@port}], Tls: [{client.EnableSsl:@tls}], Html: [{message.IsBodyHtml:@html}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]").ConfigureAwait(false);
+		await Logger.Write(
+						Level.Info,
+						SentEventId,
+						$@"Mail is sent. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Server: [{client.Host:@server}], Port: [{client.Port:@port}], Tls: [{client.EnableSsl:@tls}], Html: [{message.IsBodyHtml:@html}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")
+					.ConfigureAwait(false);
 
 		return default;
 	}

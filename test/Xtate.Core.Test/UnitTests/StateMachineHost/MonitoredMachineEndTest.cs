@@ -15,12 +15,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using System.Collections.Concurrent;
 using System.Threading;
-using Xtate.Core.Test.DevTests;
 using Xtate.Class;
+using Xtate.Core.Test.DevTests;
 using Xtate.DataModel;
-using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.Logging;
@@ -92,7 +90,8 @@ public class MonitoredMachineEndTest
 			Container.Create<StateMachineProcessorModule, PersistenceModule>(services =>
 																			 {
 																				 services.AddConstant<IStorageProvider>(new StateMachinePersistenceTest.TestStorage());
-																				 services.AddConstant(Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
+																				 services.AddConstant(
+																					 Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
 																				 services.AddConstant<ILogController>(Labels);
 																				 services.AddConstant<ITaskMonitor>(new ObservingTaskMonitor(_observed));
 																			 });
@@ -100,10 +99,10 @@ public class MonitoredMachineEndTest
 		/// <summary>Gives every task the host handed over to the real task monitor and checks what that writes.</summary>
 		public async Task AssertNoErrorIsLogged()
 		{
-			Assert.IsNotEmpty(_observed, "The controller did not hand its execution to the task monitor.");
+			Assert.IsNotEmpty(_observed, message: "The controller did not hand its execution to the task monitor.");
 
-			var logger = new Mock<ILogger<Xtate.TaskMonitor.Services.TaskMonitor>>();
-			var monitor = new Xtate.TaskMonitor.Services.TaskMonitor { Logger = logger.Object };
+			var logger = new Mock<ILogger<TaskMonitor.Services.TaskMonitor>>();
+			var monitor = new TaskMonitor.Services.TaskMonitor { Logger = logger.Object };
 
 			using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 
@@ -124,7 +123,9 @@ public class MonitoredMachineEndTest
 				}
 			}
 
-			logger.Verify(static value => value.Write<Exception>(Level.Error, 10002, It.IsAny<LoggingInterpolatedStringHandler>(), It.IsAny<Exception>()), Times.Never, "An ordinary end of the machine is logged as a failed task.");
+			logger.Verify(
+				static value => value.Write<Exception>(Level.Error, 10002, It.IsAny<LoggingInterpolatedStringHandler>(), It.IsAny<Exception>()), Times.Never,
+				failMessage: "An ordinary end of the machine is logged as a failed task.");
 		}
 	}
 

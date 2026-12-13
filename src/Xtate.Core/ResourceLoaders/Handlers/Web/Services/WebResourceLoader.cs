@@ -31,10 +31,10 @@ namespace Xtate.ResourceLoaders.Web.Services;
 [InstantiatedByIoC]
 public class WebResourceLoader : IResourceLoader
 {
-	private const int StatusNotSuccessEventId = 16101;
-
 	[InstantiatedByIoC]
 	public class Provider() : ResourceLoaderProviderBase<WebResourceLoader>(uri => uri is { IsAbsoluteUri: true, Scheme: @"http" or @"https" });
+
+	private const int StatusNotSuccessEventId = 16101;
 
 	public required ILogger<WebResourceLoader> Logger { private get; [SetByIoC] init; }
 
@@ -69,9 +69,11 @@ public class WebResourceLoader : IResourceLoader
 		{
 			// The page of a 404 or 500 is not the document: the machine would fail later with a parse error, or run a wrong text.
 			// The record is not awaited: the state machine itself may be loaded here, and the enrichers of the interpreter wait for that state machine.
-			Logger.Write(Level.Warning,
-						 StatusNotSuccessEventId,
-						 $@"Web resource is not loaded, the answer is not a success. Uri: [{uri.ToLogString():@uri}], StatusCode: [{(int)response.StatusCode:@statusCode}], ContentType: [{contentType?.MediaType:@contentType}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]").Forget(TaskMonitor);
+			Logger.Write(
+					  Level.Warning,
+					  StatusNotSuccessEventId,
+					  $@"Web resource is not loaded, the answer is not a success. Uri: [{uri.ToLogString():@uri}], StatusCode: [{(int)response.StatusCode:@statusCode}], ContentType: [{contentType?.MediaType:@contentType}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")
+				  .Forget(TaskMonitor);
 
 			try
 			{

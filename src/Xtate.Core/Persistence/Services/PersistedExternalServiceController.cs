@@ -48,7 +48,10 @@ public class PersistedExternalServiceController : ExternalServiceController
 				{
 					var serviceType = ResumableExternalService.GetType().Name;
 
-					await Logger.Write(Level.Warning, eventId: NotResumableEventId, $@"The service of the invoke cannot be resumed: the invoke ends with an error. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], ServiceType: [{serviceType:@serviceType}].").ConfigureAwait(false);
+					await Logger.Write(
+									Level.Warning, NotResumableEventId,
+									$@"The service of the invoke cannot be resumed: the invoke ends with an error. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], ServiceType: [{serviceType:@serviceType}].")
+								.ConfigureAwait(false);
 				}
 
 				throw new InvalidOperationException(Resources.Exception_TheExternalServiceDoesNotSupportRestoringItsExecutionState);
@@ -80,7 +83,8 @@ public class PersistedExternalServiceController : ExternalServiceController
 	{
 		if (Logger.IsEnabled(Level.Debug))
 		{
-			await Logger.Write(Level.Debug, eventId: SuspendedEventId, $@"The invoke is cancelled by the suspend and is suspended. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}].").ConfigureAwait(false);
+			await Logger.Write(Level.Debug, SuspendedEventId, $@"The invoke is cancelled by the suspend and is suspended. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}].")
+						.ConfigureAwait(false);
 		}
 
 		throw new ExternalServiceSuspendedException(Resources.Exception_ExternalServiceHasBeenSuspended, cancellation) { Owner = this };

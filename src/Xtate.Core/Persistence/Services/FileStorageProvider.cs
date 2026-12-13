@@ -60,10 +60,12 @@ public class FileStorageProvider : IStorageProvider
 			// A damaged file, or a torn last write: nobody else knows which file it is. A file that is locked fails before this.
 			if (ex is PersistenceException && Logger.IsEnabled(Level.Error))
 			{
-				await Logger.Write(Level.Error,
-								   eventId: StorageUnreadableEventId,
-								   $@"Storage cannot be read. Partition: [{partition:@partition}], Key: [{key:@key}], Path: [{stream.Name:@path}], Length: [{stream.Length:@length}].",
-								   ex).ConfigureAwait(false);
+				await Logger.Write(
+								Level.Error,
+								StorageUnreadableEventId,
+								$@"Storage cannot be read. Partition: [{partition:@partition}], Key: [{key:@key}], Path: [{stream.Name:@path}], Length: [{stream.Length:@length}].",
+								ex)
+							.ConfigureAwait(false);
 			}
 
 			await stream.DisposeAsync().ConfigureAwait(false);
@@ -113,7 +115,7 @@ public class FileStorageProvider : IStorageProvider
 
 		if (Logger.IsEnabled(level))
 		{
-			await Logger.Write(level, eventId: StorageRemovedEventId, $@"Persisted data is removed. Partition: [{partition:@partition}], Files: [{count:@files}].").ConfigureAwait(false);
+			await Logger.Write(level, StorageRemovedEventId, $@"Persisted data is removed. Partition: [{partition:@partition}], Files: [{count:@files}].").ConfigureAwait(false);
 		}
 
 		return;
