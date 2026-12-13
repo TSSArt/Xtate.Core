@@ -341,14 +341,14 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 			return;
 		}
 
+		await StateMachineDirectory.TreeSuspended(endedTree.Root, suspendedSessions, endedTree.ClosedForIdleness).ConfigureAwait(false);
+
 		if (Logger.IsEnabled(Level.Info))
 		{
 			var reason = endedTree.ClosedForIdleness ? @"idle" : @"host";
 
 			await Logger.Write(Level.Info, eventId: TreeSuspendedEventId, $@"State machines left the memory suspended. RootSessionId: [{endedTree.Root:@rootSessionId}], Sessions: [{suspendedSessions.Count:@sessions}], Reason: [{reason:@reason}].").ConfigureAwait(false);
 		}
-
-		await StateMachineDirectory.TreeSuspended(endedTree.Root, suspendedSessions, endedTree.ClosedForIdleness).ConfigureAwait(false);
 	}
 
 	/// <summary>The machine stays suspended: its delayed events are given away, and its storage is kept.</summary>

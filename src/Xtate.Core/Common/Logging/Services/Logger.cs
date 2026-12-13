@@ -112,14 +112,20 @@ public class Logger<TSource> : ILogger<TSource>
 										   ImmutableArray<LoggingParameter> messageParameters,
 										   TEntity entity)
 	{
-		if (_logEnrichers.IsDefault)
+		if (_logEnrichers.IsDefault || _entityParserHandlers.IsDefault)
 		{
-			_logEnrichers = await LogEnrichers.ToImmutableArrayAsync().ConfigureAwait(false);
-		}
-
-		if (_entityParserHandlers.IsDefault)
-		{
-			_entityParserHandlers = await EntityParserHandlers.ToImmutableArrayAsync().ConfigureAwait(false);
+			try
+			{
+				_entityParserHandlers = await EntityParserHandlers.ToImmutableArrayAsync().ConfigureAwait(false);
+				_logEnrichers = await LogEnrichers.ToImmutableArrayAsync().ConfigureAwait(false);
+			}
+			catch (ObjectDisposedException)
+			{
+				// A service shared by the container outlives the scope its logger came from. The record is still written: the session
+				// of that scope is over, so there is nothing to add to it but an exception.
+				_entityParserHandlers = [new ExceptionHandler()];
+				_logEnrichers = [];
+			}
 		}
 
 		foreach (var logWriter in LogWriters)
@@ -249,6 +255,14 @@ public class Logger<TSource> : ILogger<TSource>
 					}
 				}
 			}
+		}
+	}
+
+	private sealed class ExceptionHandler : EntityParserBase<Exception>
+	{
+		protected override IEnumerable<LoggingParameter> EnumerateProperties(Exception exception)
+		{
+			yield return new LoggingParameter(name: @"Exception", exception);
 		}
 	}
 }

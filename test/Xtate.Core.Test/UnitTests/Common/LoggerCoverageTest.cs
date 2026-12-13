@@ -235,6 +235,38 @@ public class LoggerCoverageTest
 		Assert.IsNull(entry.Parameters[4].Format);
 	}
 
+	/// <summary>A service shared by the container keeps the logger of the scope that asked for it first, which may be gone at the first record.</summary>
+	[TestMethod]
+	public async Task RecordIsWrittenWithItsExceptionWhenTheScopeOfTheLoggerIsGone()
+	{
+		var provider = new CapturingNonGenericProvider(Level.Info);
+		var logger = new Logger<TestSource>
+					 {
+						 LogWriters = [],
+						 NonGenericLogWriters = [provider],
+						 LogEnrichers = Gone<ILogEnricher<TestSource>>(),
+						 EntityParserHandlers = Gone<IEntityParserHandler>()
+					 };
+		var exception = new InvalidOperationException();
+
+		await logger.Write(Level.Info, eventId: 72, message: "first", exception);
+		await logger.Write(Level.Info, eventId: 73, message: "second");
+
+		CollectionAssert.AreEqual(new[] { "first", "second" }, provider.Entries.Select(entry => entry.Message).ToArray());
+		Assert.AreSame(exception, provider.Entries[0].Parameters.Single(parameter => parameter.Name == "Exception").Value);
+	}
+
+	private static async IAsyncEnumerable<T> Gone<T>()
+	{
+		await Task.Yield();
+
+		ThrowGone();
+
+		yield break;
+
+		static void ThrowGone() => throw new ObjectDisposedException(objectName: "scope");
+	}
+
 	private static Logger<TestSource> CreateLogger(ILogProvider<TestSource> generic, ILogProvider nonGeneric) =>
 		new()
 		{
