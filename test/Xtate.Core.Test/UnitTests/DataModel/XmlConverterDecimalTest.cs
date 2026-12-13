@@ -24,7 +24,6 @@ namespace Xtate.Core.Test.UnitTests.DataModel;
 public class XmlConverterDecimalTest
 {
 	[TestMethod]
-	[Ignore("XmlConverter.WriteValueToSpan: has no case for a decimal and throws 'Unmatched value Decimal' when the navigator reads it, and GetBufferSizeForValue reserves 24 characters, too few for a decimal.")]
 	public void NavigatorReadsDecimalAsString()
 	{
 		var navigator = new DataModelXPathNavigator(new DataModelValue(new DataModelList { ["n"] = 0.1234567890123456789012345678m }));
@@ -33,7 +32,6 @@ public class XmlConverterDecimalTest
 	}
 
 	[TestMethod]
-	[Ignore("XmlConverter.GetBufferSizeForValue: reserves 24 characters for a number, but a decimal needs up to 31, so writing the longest decimal throws 'Destination is too short'.")]
 	public void NavigatorReadsLongestDecimalAsString()
 	{
 		var navigator = new DataModelXPathNavigator(new DataModelValue(new DataModelList { ["n"] = -7.9228162514264337593543950335m }));

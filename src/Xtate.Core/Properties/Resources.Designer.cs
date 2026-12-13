@@ -1479,23 +1479,32 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Failed to parse content body..
+        ///   Looks up a localized string similar to The location expression &apos;{0}&apos; does not select any node..
         /// </summary>
-        internal static string Exception_FailedToParseContentBody {
+        internal static string Exception_AssignLocationDoesNotSelectNodes {
             get {
-                return ResourceManager.GetString("Exception_FailedToParseContentBody", resourceCulture);
+                return ResourceManager.GetString("Exception_AssignLocationDoesNotSelectNodes", resourceCulture);
             }
         }
-        
+
         /// <summary>
-        ///   Looks up a localized string similar to Failed to parse inline content..
+        ///   Looks up a localized string similar to Variable &apos;{0}&apos; is not defined..
         /// </summary>
-        internal static string Exception_FailedToParseInlineContent {
+        internal static string Exception_VariableIsNotDefined {
             get {
-                return ResourceManager.GetString("Exception_FailedToParseInlineContent", resourceCulture);
+                return ResourceManager.GetString("Exception_VariableIsNotDefined", resourceCulture);
             }
         }
-        
+
+        /// <summary>
+        ///   Looks up a localized string similar to Failed to load the external script &apos;{0}&apos;..
+        /// </summary>
+        internal static string Exception_FailedToLoadExternalScript {
+            get {
+                return ResourceManager.GetString("Exception_FailedToLoadExternalScript", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Forward entities required to restore state machine..
         /// </summary>
@@ -3016,24 +3025,6 @@ namespace Xtate {
         internal static string Message_ServiceExecutionError {
             get {
                 return ResourceManager.GetString("Message_ServiceExecutionError", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Task failed..
-        /// </summary>
-        internal static string Message_TaskFailed {
-            get {
-                return ResourceManager.GetString("Message_TaskFailed", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Task was canceled..
-        /// </summary>
-        internal static string Message_TaskWasCanceled {
-            get {
-                return ResourceManager.GetString("Message_TaskWasCanceled", resourceCulture);
             }
         }
         

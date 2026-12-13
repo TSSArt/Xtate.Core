@@ -33,7 +33,6 @@ public class XIncludeReaderLimitsTest
 	private const int RunawayLoads = 200;
 
 	[TestMethod]
-	[Ignore("XIncludeReader.EnsureNestingLevel: MaxNestingLevel of 0 means no limit and there is no check for a cycle, so a document that includes itself is loaded without end")]
 	public void DocumentThatIncludesItself_WithoutNestingLimit_IsStopped()
 	{
 		var resolver = new CountingResolver(static _ => $"<again xmlns:xi='{XIncludeNs}'><xi:include href='self.xml'/></again>", RunawayLoads);
@@ -54,7 +53,6 @@ public class XIncludeReaderLimitsTest
 	[TestMethod]
 	[DataRow("<xi:include href='included.xml'></xi:include>")]
 	[DataRow("<xi:include href='included.xml'><xi:fallback>fallback</xi:fallback></xi:include>")]
-	[Ignore("XIncludeReader.IsIncludeElement: only an empty xi:include element is processed, so a non-empty one is passed on as it is and the document is not included")]
 	public void NonEmptyIncludeElement_IncludesTheDocument(string include)
 	{
 		var resolver = new CountingResolver(static _ => "<included>xml text</included>", RunawayLoads);
@@ -70,6 +68,25 @@ public class XIncludeReaderLimitsTest
 		}
 
 		Assert.AreEqual(expected: "root,included", string.Join(",", elements));
+	}
+
+	[TestMethod]
+	public void FailureToLoadIncludedDocumentNamesTheUriWithoutUserInfoAndQueryAndKeepsTheCause()
+	{
+		var resolver = new CountingResolver(static _ => "<included/>", maxLoads: 1);
+		using var reader = CreateReader(
+			$"<root xmlns:xi='{XIncludeNs}'><xi:include href='https://user:pass-word@example.test/inc.xml?token=secret-token'/></root>", resolver, maxNestingLevel: 10);
+
+		var failure = Assert.ThrowsExactly<XIncludeException>(() =>
+															  {
+																  while (reader.Read()) { }
+															  });
+
+		Assert.IsInstanceOfType<IOException>(failure.InnerException);
+		Assert.Contains("https://example.test/inc.xml", failure.Message);
+		Assert.Contains("IOException", failure.Message);
+		Assert.DoesNotContain("pass-word", failure.Message);
+		Assert.DoesNotContain("secret-token", failure.Message);
 	}
 
 	private static XIncludeReader CreateReader(string source, XmlResolver resolver, int maxNestingLevel)

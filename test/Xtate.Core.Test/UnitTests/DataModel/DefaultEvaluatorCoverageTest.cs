@@ -20,6 +20,7 @@ using Xtate.DataModel;
 using Xtate.DataModel.Services;
 using Xtate.DataTypes;
 using Xtate.Logging;
+using Xtate.Logging.Internal;
 using Xtate.StateMachine;
 
 namespace Xtate.Core.Test.UnitTests.DataModel;
@@ -106,9 +107,12 @@ public class DefaultEvaluatorCoverageTest
 	public async Task DefaultCustomActionEvaluatorForwardsEntityAndCompletesWithoutContainer()
 	{
 		var source = new CustomActionSource();
-		var evaluator = new DefaultCustomActionEvaluator(source);
+		var logger = new Mock<ILogger<DefaultCustomActionEvaluator>>();
+		var evaluator = new DefaultCustomActionEvaluator(source) { Logger = () => ValueTask.FromResult(logger.Object) };
 
 		await evaluator.Execute();
+
+		logger.Verify(value => value.Write(Level.Warning, 12201, It.IsAny<LoggingInterpolatedStringHandler>()), Times.Once);
 
 		Assert.AreSame(source, ((IAncestorProvider)evaluator).Ancestor);
 		Assert.AreEqual(expected: "urn:test", evaluator.XmlNamespace);
@@ -179,7 +183,7 @@ public class DefaultEvaluatorCoverageTest
 	}
 
 	[TestMethod]
-	public async Task DefaultContentEvaluatorsCacheSuccessfulParsesAndRetryLoggedFailures()
+	public async Task DefaultContentEvaluatorsCacheSuccessfulParsesAndFailuresAndLogEachFailureOnce()
 	{
 		var bodyLogger = new Mock<ILogger<DefaultContentBodyEvaluator>>();
 		var bodySuccess = new TestContentBodyEvaluator(new StringContentBody("body"), static () => new DataModelValue("parsed-body"))
@@ -197,8 +201,8 @@ public class DefaultEvaluatorCoverageTest
 		Assert.AreEqual(expected: 1, bodySuccess.ParseCount);
 		Assert.IsTrue(((DataModelValue)await bodyFailure.EvaluateObject()).IsUndefined);
 		Assert.IsTrue(((DataModelValue)await bodyFailure.EvaluateObject()).IsUndefined);
-		Assert.AreEqual(expected: 2, bodyFailure.ParseCount);
-		bodyLogger.Verify(logger => logger.Write(Level.Warning, eventId: 12001, It.IsAny<string>(), It.Is<Exception>(exception => ReferenceEquals(exception, bodyException))), Times.Exactly(2));
+		Assert.AreEqual(expected: 1, bodyFailure.ParseCount);
+		bodyLogger.Verify(logger => logger.Write(Level.Warning, 12001, It.IsAny<LoggingInterpolatedStringHandler>()), Times.Once);
 
 		var inlineLogger = new Mock<ILogger<DefaultInlineContentEvaluator>>();
 		var inlineSuccess = new TestInlineContentEvaluator(new InlineObjectContent("inline"), static () => new DataModelValue("parsed-inline"))
@@ -216,8 +220,8 @@ public class DefaultEvaluatorCoverageTest
 		Assert.AreEqual(expected: 1, inlineSuccess.ParseCount);
 		Assert.IsTrue(((DataModelValue)await inlineFailure.EvaluateObject()).IsUndefined);
 		Assert.IsTrue(((DataModelValue)await inlineFailure.EvaluateObject()).IsUndefined);
-		Assert.AreEqual(expected: 2, inlineFailure.ParseCount);
-		inlineLogger.Verify(logger => logger.Write(Level.Warning, eventId: 12101, It.IsAny<string>(), It.Is<Exception>(exception => ReferenceEquals(exception, inlineException))), Times.Exactly(2));
+		Assert.AreEqual(expected: 1, inlineFailure.ParseCount);
+		inlineLogger.Verify(logger => logger.Write(Level.Warning, 12101, It.IsAny<LoggingInterpolatedStringHandler>()), Times.Once);
 	}
 
 	private static DefaultSendEvaluator CreateSendEvaluator(ISend source, IEventController controller) =>

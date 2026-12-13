@@ -43,7 +43,7 @@ public class XPathEngine(IDataModelController? dataModelController)
 
 		if (!_root.ContainsKey(name, caseInsensitive: false))
 		{
-			_root[name, caseInsensitive: false] = DataModelValue.Undefined;
+			throw new ExecutionException(Res.Format(Resources.Exception_VariableIsNotDefined, name));
 		}
 
 		return CreateIterator(_root, name);
@@ -91,7 +91,7 @@ public class XPathEngine(IDataModelController? dataModelController)
 
 		if (result is not XPathNodeIterator iterator)
 		{
-			return;
+			throw new ExecutionException(Res.Format(Resources.Exception_AssignLocationDoesNotSelectNodes, compiledLeftExpression.Expression));
 		}
 
 		DataModelXPathNavigator? firstNavigator = null;
@@ -113,10 +113,12 @@ public class XPathEngine(IDataModelController? dataModelController)
 			}
 		}
 
-		if (firstNavigator is not null)
+		if (firstNavigator is null)
 		{
-			Assign(firstNavigator, assignType, attributeName, rightValue);
+			throw new ExecutionException(Res.Format(Resources.Exception_AssignLocationDoesNotSelectNodes, compiledLeftExpression.Expression));
 		}
+
+		Assign(firstNavigator, assignType, attributeName, rightValue);
 
 		if (otherNavigators is not null)
 		{
@@ -216,7 +218,10 @@ public class XPathEngine(IDataModelController? dataModelController)
 
 		if (_scopeStack.Count > 0)
 		{
-			_scopeStack.Peek()[compiledExpression.Expression] = DataModelValue.Undefined;
+			// The variable of the location '$name' is looked up by its name, without the sign.
+			var name = compiledExpression.Expression is ['$', .. var variableName] ? variableName : compiledExpression.Expression;
+
+			_scopeStack.Peek()[name] = DataModelValue.Undefined;
 		}
 	}
 }

@@ -81,6 +81,7 @@ public class InvokeTest
 		_loggerMockV = new Mock<ILogProvider<InvokeController>>();
 		_loggerMockV.Setup(s => s.IsEnabled(Level.Info)).Returns(true);
 		_loggerMockV.Setup(s => s.IsEnabled(Level.Trace)).Returns(true);
+		_loggerMockV.Setup(s => s.IsEnabled(Level.Debug)).Returns(true);
 
 		_externalCommunicationMock = new Mock<IExternalServiceManager>();
 	}
@@ -124,11 +125,11 @@ public class InvokeTest
 		_externalCommunicationMock.VerifyNoOtherCalls();
 
 		_loggerMockL.Verify(l => l.Write(Level.Info, 11301, "FinalizeExecuted", It.IsAny<IEnumerable<LoggingParameter>>()));
-		_loggerMockV.Verify(l => l.Write(Level.Trace, 11101, It.Is<string>(v => v.StartsWith("Start")), It.IsAny<IEnumerable<LoggingParameter>>()));
-		_loggerMockV.Verify(l => l.Write(Level.Trace, 11102, It.Is<string>(v => v.StartsWith("Cancel")), It.IsAny<IEnumerable<LoggingParameter>>()));
+		_loggerMockV.Verify(l => l.Write(Level.Debug, 11101, It.Is<string>(v => v.StartsWith("Start")), It.IsAny<IEnumerable<LoggingParameter>>()));
+		_loggerMockV.Verify(l => l.Write(Level.Debug, 11102, It.Is<string>(v => v.StartsWith("Cancel")), It.IsAny<IEnumerable<LoggingParameter>>()));
 		_loggerMockL.Verify(l => l.IsEnabled(It.IsAny<Level>()));
 		_loggerMockV.Verify(l => l.IsEnabled(It.IsAny<Level>()));
-		_loggerMockV.Verify(l => l.Write(Level.Trace, It.IsAny<int>(), It.IsAny<string>(), It.IsAny<IEnumerable<LoggingParameter>>()));
+		_loggerMockV.Verify(l => l.Write(Level.Debug, It.IsAny<int>(), It.IsAny<string>(), It.IsAny<IEnumerable<LoggingParameter>>()));
 		_loggerMockL.VerifyNoOtherCalls();
 		_loggerMockE.VerifyNoOtherCalls();
 		_loggerMockV.VerifyNoOtherCalls();

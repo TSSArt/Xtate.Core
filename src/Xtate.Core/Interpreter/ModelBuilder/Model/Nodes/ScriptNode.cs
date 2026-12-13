@@ -17,15 +17,22 @@
 
 using Xtate.Ancestor;
 using Xtate.StateMachine;
+using Xtate.StateMachine.Internal;
 
 namespace Xtate.Interpreter.Model;
 
 [InstantiatedByIoC]
-public class ScriptNode(DocumentIdNode documentIdNode, IScript script) : ExecutableEntityNode(documentIdNode, script), IScript, IAncestorProvider
+public class ScriptNode(DocumentIdNode documentIdNode, IScript script) : ExecutableEntityNode(documentIdNode, script), IScript, IAncestorProvider, IDebugEntityId
 {
 #region Interface IAncestorProvider
 
 	object IAncestorProvider.Ancestor => script;
+
+#endregion
+
+#region Interface IDebugEntityId
+
+	FormattableString IDebugEntityId.EntityId => @$"(#{DocumentId})";
 
 #endregion
 

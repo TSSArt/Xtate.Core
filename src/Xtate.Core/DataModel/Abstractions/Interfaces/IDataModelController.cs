@@ -22,4 +22,7 @@ namespace Xtate.DataModel;
 public interface IDataModelController
 {
 	DataModelList DataModel { get; }
+
+	/// <summary>Signalled when the machine is destroyed: a data model stops the script it runs at that moment.</summary>
+	CancellationToken DestroyToken { get; }
 }

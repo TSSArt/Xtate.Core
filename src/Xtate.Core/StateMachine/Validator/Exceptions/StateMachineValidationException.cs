@@ -19,12 +19,32 @@ using System.Text;
 
 namespace Xtate.StateMachine.Validator;
 
-public class StateMachineValidationException(ImmutableArray<ErrorItem> validationMessages, SessionId? sessionId = null)
-	: XtateException(GetMessage(validationMessages))
+/// <summary>
+///     The errors found in a state machine. The inner exception is <paramref name="innerException" />, or else the cause of the
+///     first error that has one.
+/// </summary>
+public class StateMachineValidationException(ImmutableArray<ErrorItem> validationMessages, SessionId? sessionId = null, Exception? innerException = null)
+	: XtateException(GetMessage(validationMessages), innerException ?? GetCause(validationMessages))
 {
 	public SessionId? SessionId { get; } = sessionId;
 
 	public ImmutableArray<ErrorItem> ValidationMessages { get; } = validationMessages;
+
+	private static Exception? GetCause(ImmutableArray<ErrorItem> validationMessages)
+	{
+		if (!validationMessages.IsDefaultOrEmpty)
+		{
+			foreach (var error in validationMessages)
+			{
+				if (error.Exception is { } exception)
+				{
+					return exception;
+				}
+			}
+		}
+
+		return null;
+	}
 
 	private static string? GetMessage(ImmutableArray<ErrorItem> validationMessages)
 	{

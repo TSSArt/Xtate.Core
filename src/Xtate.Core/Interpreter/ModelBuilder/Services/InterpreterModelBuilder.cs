@@ -18,6 +18,7 @@
 using Xtate.Ancestor.Extensions;
 using Xtate.DataModel;
 using Xtate.Interpreter.Model;
+using Xtate.Logging.Extensions;
 using Xtate.ResourceLoaders;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Services;
@@ -162,7 +163,13 @@ public class InterpreterModelBuilder : StateMachineVisitor
 		{
 			if (!transition.TryMapTarget(_idMap))
 			{
-				ErrorProcessorService.AddError(entity: null, Resources.ErrorMessage_TargetIdDoesNotExist);
+				foreach (var target in transition.Target.Array)
+				{
+					if (!_idMap.ContainsKey(target))
+					{
+						ErrorProcessorService.AddError(transition, Res.Format(Resources.ErrorMessage_TargetIdDoesNotExist, target));
+					}
+				}
 			}
 		}
 
@@ -210,12 +217,23 @@ public class InterpreterModelBuilder : StateMachineVisitor
 
 	private async ValueTask LoadAndSetContent(Uri uri, IExternalScriptConsumer consumer)
 	{
-		var resource = await ResourceLoader.Request(uri).ConfigureAwait(false);
+		string content;
 
-		await using (resource.ConfigureAwait(false))
+		try
 		{
-			consumer.SetContent(await resource.GetContent().ConfigureAwait(false));
+			var resource = await ResourceLoader.Request(uri).ConfigureAwait(false);
+
+			await using (resource.ConfigureAwait(false))
+			{
+				content = await resource.GetContent().ConfigureAwait(false);
+			}
 		}
+		catch (Exception ex) when (ex is not OperationCanceledException)
+		{
+			throw new XtateException(Res.Format(Resources.Exception_FailedToLoadExternalScript, uri.ToLogString()), ex);
+		}
+
+		consumer.SetContent(content);
 	}
 
 	private void RegisterEntity(IEntity entity) => _entities?.Add(entity);

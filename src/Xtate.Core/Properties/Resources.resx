@@ -445,7 +445,7 @@
     <value>Invalid TypeInfo value.</value>
   </data>
   <data name="ErrorMessage_TargetIdDoesNotExist" xml:space="preserve">
-    <value>Target Id does not exist.</value>
+    <value>Target Id '{0}' does not exist.</value>
   </data>
   <data name="Exception_SourceNotInitialized" xml:space="preserve">
     <value>Source not initialized.</value>
@@ -764,10 +764,10 @@
     <value>Nesting level reached, probably circular inclusion.</value>
   </data>
   <data name="Exception_XmlResolverGetEntity" xml:space="preserve">
-    <value>An exception has occurred during GetEntity call to XmlResolver.</value>
+    <value>An exception has occurred during GetEntity call to XmlResolver for '{0}': {1}.</value>
   </data>
   <data name="Exception_XmlResolverReturnedNull" xml:space="preserve">
-    <value>XmlResolver returned null.</value>
+    <value>XmlResolver returned null for '{0}'.</value>
   </data>
   <data name="Exception_IndocumentReferencesNotSupported" xml:space="preserve">
     <value>XIncludeReader does not support in-document references.</value>
@@ -975,11 +975,14 @@ Exception: {3}</value>
   <data name="Exception_ThereIsNoAnyServiceFactoryRegisteredForPprocessingInvokeType" xml:space="preserve">
     <value>There is no any Service Factory registered for processing invoke type: &lt;{0}&gt;.</value>
   </data>
-  <data name="Exception_FailedToParseContentBody" xml:space="preserve">
-    <value>Failed to parse content body.</value>
+  <data name="Exception_AssignLocationDoesNotSelectNodes" xml:space="preserve">
+    <value>The location expression '{0}' does not select any node.</value>
   </data>
-  <data name="Exception_FailedToParseInlineContent" xml:space="preserve">
-    <value>Failed to parse inline content.</value>
+  <data name="Exception_VariableIsNotDefined" xml:space="preserve">
+    <value>Variable '{0}' is not defined.</value>
+  </data>
+  <data name="Exception_FailedToLoadExternalScript" xml:space="preserve">
+    <value>Failed to load the external script '{0}'.</value>
   </data>
   <data name="Exception_MoreThanOneExternalServicesExecutingWithSameInvokeId" xml:space="preserve">
     <value>More than one external services executing with same InvokeId.</value>
@@ -1001,12 +1004,6 @@ Exception: {3}</value>
   </data>
   <data name="Exception_EventsFromExternalServicesCantBeDelayed" xml:space="preserve">
     <value>Events from external services can't be delayed.</value>
-  </data>
-  <data name="Message_TaskWasCanceled" xml:space="preserve">
-    <value>Task was canceled.</value>
-  </data>
-  <data name="Message_TaskFailed" xml:space="preserve">
-    <value>Task failed.</value>
   </data>
   <data name="Exception_SendIdDoesNotSpecify" xml:space="preserve">
     <value>SendId does not specify.</value>

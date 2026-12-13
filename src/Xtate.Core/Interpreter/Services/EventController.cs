@@ -42,9 +42,11 @@ public class EventController : IEventController
 
 	public virtual async ValueTask Send(IOutgoingEvent outgoingEvent)
 	{
-		await Logger.Write(Level.Trace, SendEventId, $@"Send Event. SendId: [{outgoingEvent.SendId:@sendId}], Name: '{outgoingEvent.Name:@eventName}'", outgoingEvent).ConfigureAwait(false);
+		var sendStatus = await TrySendEvent(outgoingEvent).ConfigureAwait(false);
 
-		if (await TrySendEvent(outgoingEvent).ConfigureAwait(false) == SendStatus.ToInternalQueue)
+		await Logger.Write(Level.Debug, SendEventId, $@"Send Event. SendId: [{outgoingEvent.SendId:@sendId}], Name: '{outgoingEvent.Name:@eventName}', Status: [{sendStatus:@sendStatus}]", outgoingEvent).ConfigureAwait(false);
+
+		if (sendStatus == SendStatus.ToInternalQueue)
 		{
 			if (outgoingEvent.DelayMs != 0)
 			{

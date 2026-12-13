@@ -35,7 +35,8 @@ public class DefaultContentBodyEvaluator(IContentBody contentBody) : ContentBody
 
 	public override async ValueTask<IObject> EvaluateObject()
 	{
-		if (_contentValue.IsUndefined || _parseException is not null)
+		// A failed parse is not repeated: the value stays undefined and the failure is recorded once for the element.
+		if (_contentValue.IsUndefined && _parseException is null)
 		{
 			try
 			{
@@ -46,7 +47,7 @@ public class DefaultContentBodyEvaluator(IContentBody contentBody) : ContentBody
 				_parseException = exception;
 
 				var logger = await Logger().ConfigureAwait(false);
-				await logger.Write(Level.Warning, ParseFailedEventId, Resources.Exception_FailedToParseContentBody, exception).ConfigureAwait(false);
+				await logger.LogContentParseFailure(ParseFailedEventId, this, exception).ConfigureAwait(false);
 			}
 
 			_contentValue.MakeDeepConstant();

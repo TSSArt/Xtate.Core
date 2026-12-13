@@ -25,7 +25,9 @@ public class StateMachineRuntimeError(ScopeObject scopeObject)
 {
 	private readonly object _owner = scopeObject.GetForType<Owner>();
 
-	public bool IsDestroyError(Exception exception) => AsOwnedError<StateMachineDestroyedException>(exception) is not null;
+	public bool IsDestroyError(Exception exception) => GetDestroyError(exception) is not null;
+
+	public StateMachineDestroyedException? GetDestroyError(Exception exception) => AsOwnedError<StateMachineDestroyedException>(exception);
 
 	public bool IsPlatformError(Exception exception) => AsOwnedError<PlatformException>(exception) is not null;
 

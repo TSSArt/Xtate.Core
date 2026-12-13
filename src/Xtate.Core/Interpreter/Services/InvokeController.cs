@@ -40,7 +40,7 @@ public class InvokeController : IInvokeController
 
 	public async ValueTask Start(InvokeData invokeData)
 	{
-		await Logger.Write(Level.Trace, StartInvokeEventId, $@"Start invoke. InvokeId: [{invokeData.InvokeId:@invokeId}]", invokeData).ConfigureAwait(false);
+		await Logger.Write(Level.Debug, StartInvokeEventId, $@"Start invoke. InvokeId: [{invokeData.InvokeId:@invokeId}]", invokeData).ConfigureAwait(false);
 
 		try
 		{
@@ -54,7 +54,7 @@ public class InvokeController : IInvokeController
 
 	public async ValueTask Cancel(InvokeId invokeId, Exception? reason)
 	{
-		await Logger.Write(Level.Trace, CancelInvokeEventId, $@"Cancel invoke. InvokeId: [{invokeId}]", invokeId).ConfigureAwait(false);
+		await Logger.Write(Level.Debug, CancelInvokeEventId, $@"Cancel invoke. InvokeId: [{invokeId:@invokeId}], Reason: [{reason?.GetType().Name:@reasonType}]", invokeId).ConfigureAwait(false);
 
 		try
 		{
@@ -68,7 +68,7 @@ public class InvokeController : IInvokeController
 
 	public async ValueTask Forward(InvokeId invokeId, IIncomingEvent incomingEvent)
 	{
-		await Logger.Write(Level.Trace, EventForwardEventId, $@"Forward event. SendId: [{incomingEvent.SendId:@sendId}], Name: '{incomingEvent.Name:@eventName}'", incomingEvent).ConfigureAwait(false);
+		await Logger.Write(Level.Trace, EventForwardEventId, $@"Forward event. TargetInvokeId: [{invokeId:@targetInvokeId}], SendId: [{incomingEvent.SendId:@sendId}], Name: '{incomingEvent.Name:@eventName}'", incomingEvent).ConfigureAwait(false);
 
 		try
 		{

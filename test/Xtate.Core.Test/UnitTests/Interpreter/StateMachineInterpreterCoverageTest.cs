@@ -49,12 +49,11 @@ public class StateMachineInterpreterCoverageTest
 	}
 
 	[TestMethod]
-	public void UnsupportedUnhandledErrorPolicyIsRejected()
+	public async Task UnsupportedUnhandledErrorPolicyIsRejected()
 	{
 		var interpreter = CreateInterpreter(Mock.Of<IEventReader>(), CancellationToken.None, unhandled: (UnhandledErrorBehaviour)999);
 		var method = typeof(StateMachineInterpreter).GetMethod(name: "ProcessUnhandledError", BindingFlags.Instance | BindingFlags.NonPublic)!;
-		var failure = Assert.ThrowsExactly<TargetInvocationException>(() => method.Invoke(interpreter, [new IncomingEvent { Name = EventName.ErrorExecution }]));
-		Assert.IsInstanceOfType<InvalidOperationException>(failure.InnerException);
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await (ValueTask)method.Invoke(interpreter, [new IncomingEvent { Name = EventName.ErrorExecution }])!);
 	}
 
 	[TestMethod]
@@ -293,14 +292,13 @@ public class StateMachineInterpreterCoverageTest
 	}
 
 	[TestMethod]
-	public void TerminateOnUnhandledErrorPreservesTheOriginalException()
+	public async Task TerminateOnUnhandledErrorPreservesTheOriginalException()
 	{
 		var interpreter = CreateInterpreter(Mock.Of<IEventReader>(), CancellationToken.None, unhandled: UnhandledErrorBehaviour.TerminateStateMachine);
 		var original = new InvalidOperationException("unhandled failure");
 		var message = new IncomingEvent { Name = EventName.ErrorExecution, Ancestor = original };
 		var method = typeof(StateMachineInterpreter).GetMethod(name: "ProcessUnhandledError", BindingFlags.Instance | BindingFlags.NonPublic)!;
-		var wrapped = Assert.ThrowsExactly<TargetInvocationException>(() => method.Invoke(interpreter, [message]));
-		var error = Assert.IsInstanceOfType<StateMachineUnhandledErrorException>(wrapped.InnerException);
+		var error = await Assert.ThrowsExactlyAsync<StateMachineUnhandledErrorException>(async () => await (ValueTask)method.Invoke(interpreter, [message])!);
 		Assert.AreSame(original, error.InnerException);
 	}
 
@@ -368,7 +366,7 @@ public class StateMachineInterpreterCoverageTest
 			Model = model!,
 			NotifyStateChanged = [],
 			UnhandledErrorBehaviour = unhandled is { } behaviour ? Mock.Of<IUnhandledErrorBehaviour>(value => value.Behaviour == behaviour) : null,
-			StateMachineContext = context!,
+			StateMachineContext = context ?? Mock.Of<IStateMachineContext>(),
 			InvokeController = invokeController!,
 			DisposeToken = new DisposeToken(cancellationToken)
 		};

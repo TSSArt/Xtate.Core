@@ -28,13 +28,34 @@ public class InterpreterModelGetter
 	[CalledByIoC]
 	public async ValueTask<IInterpreterModel> GetInterpreterModel()
 	{
+		IInterpreterModel model;
+
 		try
 		{
-			return await InterpreterModelBuilder.BuildModel().ConfigureAwait(false);
+			model = await InterpreterModelBuilder.BuildModel().ConfigureAwait(false);
 		}
-		finally
+		catch (Exception ex)
+		{
+			ThrowIfErrors(ex);
+
+			throw;
+		}
+
+		ErrorProcessor.ThrowIfErrors();
+
+		return model;
+	}
+
+	// The collected validation errors win over a failed build, but the failure stays as their inner exception.
+	private void ThrowIfErrors(Exception buildException)
+	{
+		try
 		{
 			ErrorProcessor.ThrowIfErrors();
+		}
+		catch (StateMachineValidationException validationException) when (!ReferenceEquals(validationException, buildException))
+		{
+			throw new StateMachineValidationException(validationException.ValidationMessages, validationException.SessionId, buildException);
 		}
 	}
 }

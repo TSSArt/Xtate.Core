@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.IO;
 using System.Reflection;
 using Xtate.DataModel;
 using Xtate.Interpreter;
@@ -52,6 +53,34 @@ public class InterpreterModelBuilderEntityMapCoverageTest
 	}
 
 	[TestMethod]
+	public async Task FailureToLoadExternalScriptNamesTheUriWithoutUserInfoAndQueryAndKeepsTheCause()
+	{
+		var cause = new IOException("disk");
+		var source = new RemoteScriptSource(new Uri("https://user:pass-word@example.test/script.js?token=secret-token"));
+		var script = new Mock<IScript>();
+		script.SetupGet(value => value.Source).Returns(source);
+		script.As<IExecEvaluator>();
+		var stateMachine = new StateMachineEntity { Script = script.Object, States = [new FinalEntity()] };
+		var resources = new Mock<IResourceLoader>();
+		resources.Setup(static loader => loader.Request(It.IsAny<Uri>())).ThrowsAsync(cause);
+		var services = new ServiceCollection();
+		services.AddModule<InterpreterModelBuilderModule>();
+		services.AddConstant<IStateMachine>(stateMachine);
+		services.AddConstant(Mock.Of<IDataModelHandler>());
+		services.AddConstant(resources.Object);
+		var provider = services.BuildProvider();
+		var builder = await provider.GetRequiredService<InterpreterModelBuilder>();
+
+		var failure = await Assert.ThrowsExactlyAsync<XtateException>(async () => await builder.BuildModel(true));
+
+		Assert.AreSame(cause, failure.InnerException);
+		Assert.Contains("https://example.test/script.js", failure.Message);
+		Assert.DoesNotContain("pass-word", failure.Message);
+		Assert.DoesNotContain("secret-token", failure.Message);
+		Assert.IsNull(source.ReceivedContent);
+	}
+
+	[TestMethod]
 	public void EntityMapReturnsStoredEntityAndRejectsNullAndOutOfRangeSlots()
 	{
 		var stored = new EntitySource();
@@ -85,6 +114,23 @@ public class InterpreterModelBuilderEntityMapCoverageTest
 	#region Interface IExternalScriptProvider
 
 		public string Content => "embedded script";
+
+	#endregion
+	}
+
+	private sealed class RemoteScriptSource(Uri uri) : IExternalScriptExpression, IExternalScriptConsumer
+	{
+		public string? ReceivedContent { get; private set; }
+
+	#region Interface IExternalScriptConsumer
+
+		public void SetContent(string content) => ReceivedContent = content;
+
+	#endregion
+
+	#region Interface IExternalScriptExpression
+
+		public Uri Uri => uri;
 
 	#endregion
 	}

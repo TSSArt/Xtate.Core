@@ -416,11 +416,14 @@ public class RegisterClassTest
 
 		// Act
 		var interpreterModel = await interpreterModelBuilder.BuildModel();
-		await interpreterModel.Root.States[0].OnEntry[0].ActionEvaluators[0].Execute();
+		var action = interpreterModel.Root.States[0].OnEntry[0].ActionEvaluators[0];
 
 		// Assert
 
 		Assert.IsNotNull(stateMachine);
+
+		// The data model of this test is empty, so the destination of the action selects no node and the assignment is refused.
+		await Assert.ThrowsExactlyAsync<ExecutionException>(async () => await action.Execute());
 	}
 
 	[TestMethod]

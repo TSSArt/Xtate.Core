@@ -29,5 +29,7 @@ public class DataModelController : IDataModelController
 
 	public virtual DataModelList DataModel => StateMachineContext.DataModel;
 
+	public virtual CancellationToken DestroyToken => StateMachineContext.DestroyToken;
+
 #endregion
 }

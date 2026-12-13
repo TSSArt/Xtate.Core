@@ -24,7 +24,6 @@ namespace Xtate.Core.Test.UnitTests.StateMachine.Validator;
 public class ErrorProcessorCauseTest
 {
 	[TestMethod]
-	[Ignore("DefaultErrorProcessor.AddError: the StateMachineValidationException it throws has no InnerException, so the stack and the cause of the error item are lost")]
 	public void DefaultErrorProcessor_ErrorWithCause_ThrowsExceptionWithThatCause()
 	{
 		var cause = new FormatException("invalid expression");
@@ -36,7 +35,6 @@ public class ErrorProcessorCauseTest
 	}
 
 	[TestMethod]
-	[Ignore("DetailedErrorProcessor.ThrowIfErrors: the StateMachineValidationException it throws has no InnerException, so the stack and the cause of the error item are lost")]
 	public void DetailedErrorProcessor_ErrorWithCause_ThrowsExceptionWithThatCause()
 	{
 		var cause = new FormatException("invalid expression");

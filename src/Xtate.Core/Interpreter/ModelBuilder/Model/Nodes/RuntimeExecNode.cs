@@ -18,11 +18,12 @@
 using Xtate.Ancestor;
 using Xtate.Interpreter.Internal;
 using Xtate.StateMachine;
+using Xtate.StateMachine.Internal;
 
 namespace Xtate.Interpreter.Model;
 
 [InstantiatedByIoC]
-public class RuntimeExecNode : IExecutableEntity, IAncestorProvider, IDocumentId
+public class RuntimeExecNode : IExecutableEntity, IAncestorProvider, IDocumentId, IDebugEntityId
 {
 	private readonly IExecutableEntity _entity;
 
@@ -37,6 +38,12 @@ public class RuntimeExecNode : IExecutableEntity, IAncestorProvider, IDocumentId
 #region Interface IAncestorProvider
 
 	public object Ancestor => _entity;
+
+#endregion
+
+#region Interface IDebugEntityId
+
+	FormattableString IDebugEntityId.EntityId => @$"(#{DocumentId})";
 
 #endregion
 

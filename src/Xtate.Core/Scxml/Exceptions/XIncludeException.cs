@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Xml;
+using Xtate.Logging.Extensions;
 
 namespace Xtate.Scxml;
 
@@ -26,6 +27,8 @@ public class XIncludeException : XtateException
 	public XIncludeException(string? message) : base(message) { }
 
 	public XIncludeException(string? message, XmlReader? xmlReader) : base(AddLocationInfo(message, xmlReader)) => Init(xmlReader);
+
+	public XIncludeException(string? message, XmlReader? xmlReader, Exception? innerException) : base(AddLocationInfo(message, xmlReader), innerException) => Init(xmlReader);
 
 	public XIncludeException(string? message, Exception? innerException) : base(message, innerException) { }
 
@@ -42,7 +45,7 @@ public class XIncludeException : XtateException
 			return message;
 		}
 
-		if (xmlReader.BaseURI is { } baseURI && !string.IsNullOrEmpty(baseURI))
+		if (GetLocation(xmlReader) is { Length: > 0 } baseURI)
 		{
 			if (xmlReader is IXmlLineInfo xmlLineInfo && xmlLineInfo.HasLineInfo())
 			{
@@ -62,9 +65,13 @@ public class XIncludeException : XtateException
 		}
 	}
 
+	// The address of a document often carries credentials in the user info or the query: they stay out of the message.
+	private static string? GetLocation(XmlReader? xmlReader) =>
+		xmlReader?.BaseURI is { } baseURI && Uri.TryCreate(baseURI, UriKind.RelativeOrAbsolute, out var uri) ? uri.ToLogString() : xmlReader?.BaseURI;
+
 	private void Init(XmlReader? xmlReader)
 	{
-		if (xmlReader?.BaseURI is { } baseURI)
+		if (GetLocation(xmlReader) is { } baseURI)
 		{
 			Location = baseURI;
 		}

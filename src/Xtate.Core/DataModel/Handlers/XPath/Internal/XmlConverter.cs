@@ -359,7 +359,7 @@ public static class XmlConverter
 			DataModelValueType.Undefined => 0,
 			DataModelValueType.Null      => 0,
 			DataModelValueType.String    => value.AsString().Length,
-			DataModelValueType.Number    => 24, // -1.2345678901234567e+123 (G17)
+			DataModelValueType.Number    => 31, // -7.9228162514264337593543950335 (decimal, the longest); double: -1.2345678901234567e+123 (G17)
 			DataModelValueType.DateTime  => 33, // YYYY-MM-DDThh:mm:ss.1234567+hh:mm (DateTime with Offset)
 			DataModelValueType.Boolean   => 5,  // 'false' - longest value
 			_                            => throw Infra.Unmatched(value.Type)
@@ -381,10 +381,11 @@ public static class XmlConverter
 		static int WriteDataModelNumber(in DataModelNumber value, in Span<char> span) =>
 			value.Type switch
 			{
-				DataModelNumberType.Int32  => WriteString(XmlConvert.ToString(value.ToInt32()), span),
-				DataModelNumberType.Int64  => WriteString(XmlConvert.ToString(value.ToInt64()), span),
-				DataModelNumberType.Double => WriteString(XmlConvert.ToString(value.ToDouble()), span),
-				_                          => throw Infra.Unmatched(value.Type)
+				DataModelNumberType.Int32   => WriteString(XmlConvert.ToString(value.ToInt32()), span),
+				DataModelNumberType.Int64   => WriteString(XmlConvert.ToString(value.ToInt64()), span),
+				DataModelNumberType.Double  => WriteString(XmlConvert.ToString(value.ToDouble()), span),
+				DataModelNumberType.Decimal => WriteString(XmlConvert.ToString(value.ToDecimal()), span),
+				_                           => throw Infra.Unmatched(value.Type)
 			};
 
 		static int WriteDataModelDateTime(in DataModelDateTime value, in Span<char> span) =>

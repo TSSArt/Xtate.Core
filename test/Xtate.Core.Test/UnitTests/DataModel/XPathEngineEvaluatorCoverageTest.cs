@@ -51,8 +51,8 @@ public class XPathEngineEvaluatorCoverageTest
 		var engine = CreateEngine(root);
 
 		Assert.AreEqual(expected: "root", FirstValue(engine.GetVariable("existing")));
-		Assert.AreEqual(string.Empty, FirstValue(engine.GetVariable("created")));
-		Assert.IsTrue(root.ContainsKey(key: "created", caseInsensitive: false));
+		Assert.ThrowsExactly<ExecutionException>([ExcludeFromCodeCoverage]() => engine.GetVariable("created"));
+		Assert.IsFalse(root.ContainsKey(key: "created", caseInsensitive: false));
 
 		engine.EnterScope();
 		var local = Compile(expression: "local", engine);
@@ -111,7 +111,9 @@ public class XPathEngineEvaluatorCoverageTest
 
 		var unchangedRoot = new DataModelList { ["target"] = "value" };
 		var unchangedEngine = CreateEngine(unchangedRoot);
-		await unchangedEngine.Assign(Compile(expression: "1 + 1", unchangedEngine), XPathAssignType.Delete, attributeName: null, new XPathObject("ignored"));
+		await Assert.ThrowsExactlyAsync<ExecutionException>(
+			[ExcludeFromCodeCoverage] async () =>
+				await unchangedEngine.Assign(Compile(expression: "1 + 1", unchangedEngine), XPathAssignType.Delete, attributeName: null, new XPathObject("ignored")));
 		Assert.AreEqual(expected: "value", unchangedRoot["target"].AsString());
 		await Assert.ThrowsExactlyAsync<InvalidOperationException>([ExcludeFromCodeCoverage] async () =>
 																	   await unchangedEngine.Assign(
@@ -323,12 +325,12 @@ public class XPathEngineEvaluatorCoverageTest
 					{
 						EngineFactory = () => new ValueTask<XPathEngine>(engine)
 					};
-		var item = new XPathLocationExpressionEvaluator(Mock.Of<ILocationExpression>(e => e.Expression == "item"), Compile(expression: "item", engine))
+		var item = new XPathLocationExpressionEvaluator(Mock.Of<ILocationExpression>(e => e.Expression == "$item"), Compile(expression: "$item", engine))
 				   {
 					   EngineFactory = () => new ValueTask<XPathEngine>(engine)
 				   };
 		var index = includeIndex
-			? new XPathLocationExpressionEvaluator(Mock.Of<ILocationExpression>(e => e.Expression == "index"), Compile(expression: "index", engine))
+			? new XPathLocationExpressionEvaluator(Mock.Of<ILocationExpression>(e => e.Expression == "$index"), Compile(expression: "$index", engine))
 			  {
 				  EngineFactory = () => new ValueTask<XPathEngine>(engine)
 			  }

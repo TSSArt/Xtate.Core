@@ -28,7 +28,6 @@ namespace Xtate.Core.Test.UnitTests.Scxml;
 public class ScxmlDelayRangeTest
 {
 	[TestMethod]
-	[Ignore("ScxmlDirector.AsMilliseconds: the seconds of delay=\"5000000s\" are multiplied by 1000 unchecked, so the delay is silently read as 705032704 ms instead of being refused")]
 	public async Task SendDelayInSecondsBeyondTheRangeOfMilliseconds_IsRefused()
 	{
 		const string xml = "<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'><state id='work'><onentry><send event='out' delay='5000000s'/></onentry></state></scxml>";

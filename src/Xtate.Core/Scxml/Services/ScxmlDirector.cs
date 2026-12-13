@@ -426,7 +426,7 @@ public class ScxmlDirector : XmlDirector<ScxmlDirector>
 
 		if (value.EndsWith(s, StringComparison.Ordinal))
 		{
-			return int.Parse(value[..^s.Length], NumberFormatInfo.InvariantInfo) * 1000;
+			return checked(int.Parse(value[..^s.Length], NumberFormatInfo.InvariantInfo) * 1000);
 		}
 
 		throw new ArgumentException(Resources.Exception_DelayParsingError);

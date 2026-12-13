@@ -16,7 +16,9 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Xml.XPath;
+using Xtate.DataModel;
 using Xtate.DataModel.XPath.Services;
+using Xtate.DataTypes;
 using Xtate.NameTable;
 
 namespace Xtate.Core.Test.UnitTests.DataModel;
@@ -43,12 +45,19 @@ public class XPathVariableCoverageTest
 	}
 
 	[TestMethod]
-	public async Task InitializedDescriptorDelegatesVariableCreationToEngine()
+	public async Task InitializedDescriptorDelegatesVariableLookupToEngine()
 	{
 		var descriptor = new XPathVarDescriptor { Name = "created" };
 		var engine = new XPathEngine(dataModelController: null);
 
 		await descriptor.Initialize(engine);
+
+		// A variable that is not declared is an error, and the lookup does not declare it.
+		Assert.ThrowsExactly<ExecutionException>([System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]() => descriptor.Evaluate(null!));
+
+		var dataModel = new DataModelList { ["created"] = "value" };
+		var declared = new XPathEngine(Mock.Of<IDataModelController>(controller => controller.DataModel == dataModel));
+		await descriptor.Initialize(declared);
 		var iterator = (XPathNodeIterator)descriptor.Evaluate(null!);
 
 		Assert.IsTrue(iterator.MoveNext());

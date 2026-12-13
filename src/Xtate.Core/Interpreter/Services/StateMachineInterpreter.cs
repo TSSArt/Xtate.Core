@@ -56,6 +56,20 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 	private const int ExecutedTransitionEventId = 11011;
 
+	private const int MachineDestroyedEventId = 11012;
+
+	private const int LiveLockEventId = 11013;
+
+	private const int UnhandledErrorEventId = 11014;
+
+	private const int InternalEventsDroppedEventId = 11015;
+
+	private const int InvokeEventDroppedEventId = 11016;
+
+	private const int NoTransitionEventId = 11017;
+
+	private static int _loggerFailureReported;
+
 	private bool _running = true;
 
 	private StateMachineDestroyedException? _stateMachineDestroyedException;
@@ -90,7 +104,7 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 	{
 		await Interpret().ConfigureAwait(false);
 
-		ProcessRemainingInternalQueue();
+		await ProcessRemainingInternalQueue().ConfigureAwait(false);
 
 		return StateMachineContext.DoneData;
 	}
@@ -100,26 +114,36 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 		_stateMachineDestroyedException = StateMachineRuntimeError.DestroySignalError(reason);
 
 		StopWaitingExternalEvents();
+
+		StateMachineContext.SignalDestroy();
 	}
 
 #endregion
 
 	protected void StopWaitingExternalEvents() => EventReader.Complete();
 
-	private void ProcessRemainingInternalQueue()
+	private async ValueTask ProcessRemainingInternalQueue()
 	{
 		var internalQueue = StateMachineContext.InternalQueue;
+		var droppedNames = new List<string>();
 
 		while (internalQueue.Count > 0)
 		{
 			var internalEvent = internalQueue.Dequeue();
 
+			droppedNames.Add($"{internalEvent.Name}");
+
 			if (internalEvent.Name.IsError())
 			{
-				ProcessUnhandledError(internalEvent);
+				await ProcessUnhandledError(internalEvent).ConfigureAwait(false);
 
 				ThrowIfDestroying();
 			}
+		}
+
+		if (droppedNames.Count > 0)
+		{
+			await Logger.Write(Level.Debug, InternalEventsDroppedEventId, $@"Internal events left in the queue are dropped. Count: [{droppedNames.Count:@count}], Names: [{string.Join(separator: ",", droppedNames):@eventNames}]").ConfigureAwait(false);
 		}
 	}
 
@@ -142,10 +166,17 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 			ThrowIfDestroying();
 		}
-		catch (Exception ex) when (StateMachineRuntimeError.IsDestroyError(ex))
+		catch (Exception ex) when (StateMachineRuntimeError.IsDestroyError(ex) || IsDestroyCancellation(ex))
 		{
+			await LogDestroy(ex).ConfigureAwait(false);
 			await NotifyInterpreterState(StateMachineInterpreterState.Destroying).ConfigureAwait(false);
 			await ExitSteps().ConfigureAwait(false);
+
+			// A script stopped by the destroy ends the machine with the destroy exception.
+			if (!StateMachineRuntimeError.IsDestroyError(ex))
+			{
+				ThrowIfDestroying();
+			}
 
 			throw;
 		}
@@ -157,6 +188,15 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 		}
 
 		await ExitSteps().ConfigureAwait(false);
+	}
+
+	// A live lock is recorded where it is detected, with the numbers behind the decision.
+	private async ValueTask LogDestroy(Exception exception)
+	{
+		if ((StateMachineRuntimeError.GetDestroyError(exception) ?? _stateMachineDestroyedException) is { Reason: not DestroyReason.LiveLock } destroyed)
+		{
+			await Logger.Write(Level.Info, MachineDestroyedEventId, $@"State machine is destroyed. Reason: [{destroyed.Reason:@reason}], Cause: [{destroyed.InnerException?.GetType().Name:@causeType}]").ConfigureAwait(false);
+		}
 	}
 
 	protected virtual ValueTask HandleMainLoopException(Exception ex) => NotifyInterpreterState(StateMachineInterpreterState.Terminated);
@@ -268,6 +308,10 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 		{
 			if (liveLockDetector.IsLiveLockDetected(StateMachineContext.InternalQueue.Count))
 			{
+				var activeStates = string.Join(separator: ",", StateMachineContext.Configuration.ToFilteredSortedList(s => s.IsAtomicState, StateEntityNode.EntryOrder).Select(s => s.Id));
+
+				await Logger.Write(Level.Warning, LiveLockEventId, $@"Live lock detected, state machine is destroyed. ActiveStates: [{activeStates:@activeStates}], InternalQueueLength: [{StateMachineContext.InternalQueue.Count:@internalQueueLength}]").ConfigureAwait(false);
+
 				throw StateMachineRuntimeError.LiveLockError();
 			}
 		}
@@ -313,23 +357,44 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 		var transitions = await SelectTransitions(internalEvent).ConfigureAwait(false);
 
-		if (transitions.Count == 0 && internalEvent.Name.IsError())
+		if (transitions.Count == 0)
 		{
-			ProcessUnhandledError(internalEvent);
+			if (internalEvent.Name.IsError())
+			{
+				await ProcessUnhandledError(internalEvent).ConfigureAwait(false);
+			}
+			else
+			{
+				await Logger.Write(Level.Debug, NoTransitionEventId, $@"No transition is enabled for {internalEvent.Type:@eventType} event '{internalEvent.Name:@eventName}', the event is discarded").ConfigureAwait(false);
+			}
 		}
 
 		return transitions;
 	}
 
-	private void ProcessUnhandledError(IIncomingEvent incomingEvent)
+	private async ValueTask ProcessUnhandledError(IIncomingEvent incomingEvent)
 	{
 		var unhandledErrorBehaviour = UnhandledErrorBehaviour?.Behaviour ?? Interpreter.UnhandledErrorBehaviour.DestroyStateMachine;
 
+		if (unhandledErrorBehaviour is not (Interpreter.UnhandledErrorBehaviour.IgnoreError or Interpreter.UnhandledErrorBehaviour.DestroyStateMachine or Interpreter.UnhandledErrorBehaviour.TerminateStateMachine))
+		{
+			throw Infra.Unmatched(unhandledErrorBehaviour);
+		}
+
+		var logLevel = unhandledErrorBehaviour == Interpreter.UnhandledErrorBehaviour.IgnoreError ? Level.Warning : Level.Error;
+		var exception = incomingEvent.UseAncestor.Is<Exception>(out var ancestor) ? ancestor : null;
+
+		if (exception is null)
+		{
+			await Logger.Write(logLevel, UnhandledErrorEventId, $@"Error event '{incomingEvent.Name:@eventName}' is not handled by any transition. Behaviour: [{unhandledErrorBehaviour:@behaviour}]").ConfigureAwait(false);
+		}
+		else
+		{
+			await Logger.Write(logLevel, UnhandledErrorEventId, $@"Error event '{incomingEvent.Name:@eventName}' is not handled by any transition. Behaviour: [{unhandledErrorBehaviour:@behaviour}]", exception).ConfigureAwait(false);
+		}
+
 		switch (unhandledErrorBehaviour)
 		{
-			case Interpreter.UnhandledErrorBehaviour.IgnoreError:
-				break;
-
 			case Interpreter.UnhandledErrorBehaviour.DestroyStateMachine:
 				TriggerDestroySignal(GetUnhandledErrorException());
 
@@ -337,19 +402,11 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 			case Interpreter.UnhandledErrorBehaviour.TerminateStateMachine:
 				throw GetUnhandledErrorException();
-
-			default:
-				throw Infra.Unmatched(unhandledErrorBehaviour);
 		}
 
 		return;
 
-		StateMachineUnhandledErrorException GetUnhandledErrorException()
-		{
-			incomingEvent.UseAncestor.Is<Exception>(out var exception);
-
-			return new StateMachineUnhandledErrorException(Resources.Exception_UnhandledException, exception);
-		}
+		StateMachineUnhandledErrorException GetUnhandledErrorException() => new(Resources.Exception_UnhandledException, exception);
 	}
 
 	protected virtual async ValueTask<List<TransitionNode>> SelectTransitions(IIncomingEvent? incomingEvent)
@@ -389,7 +446,14 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 			}
 		}
 
-		return await SelectTransitions(externalEvent).ConfigureAwait(false);
+		var transitions = await SelectTransitions(externalEvent).ConfigureAwait(false);
+
+		if (transitions.Count == 0)
+		{
+			await Logger.Write(Level.Debug, NoTransitionEventId, $@"No transition is enabled for {externalEvent.Type:@eventType} event '{externalEvent.Name:@eventName}', the event is discarded").ConfigureAwait(false);
+		}
+
+		return transitions;
 	}
 
 	private async ValueTask<IIncomingEvent> ReadExternalEventFiltered()
@@ -402,6 +466,8 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 			{
 				return incomingEvent;
 			}
+
+			await Logger.Write(Level.Debug, InvokeEventDroppedEventId, $@"Event '{incomingEvent.Name:@eventName}' of an invoke that is not active is dropped. InvokeId: [{incomingEvent.InvokeId:@invokeId}], SendId: [{incomingEvent.SendId:@sendId}]").ConfigureAwait(false);
 		}
 	}
 
@@ -1091,7 +1157,10 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 		}
 	}
 
-	protected virtual bool IsError(Exception ex) => ex is not OperationCanceledException || !DisposeToken.IsCancellationRequested;
+	// A script stopped by the destroy of the machine is not an error of the machine: the destroy goes on.
+	protected virtual bool IsError(Exception ex) => ex is not OperationCanceledException || !(DisposeToken.IsCancellationRequested || IsDestroyCancellation(ex));
+
+	private bool IsDestroyCancellation(Exception ex) => ex is OperationCanceledException && _stateMachineDestroyedException is not null && StateMachineContext.DestroyToken.IsCancellationRequested;
 
 	private async ValueTask Error(object source, Exception exception, bool logLoggerErrors = true)
 	{
@@ -1141,7 +1210,20 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 						// ignored
 					}
 				}
+				else
+				{
+					ReportLoggerFailure(ex);
+				}
 			}
+		}
+	}
+
+	// The logger itself is broken here, so the failure goes to the .NET trace, once per process.
+	private static void ReportLoggerFailure(Exception exception)
+	{
+		if (Interlocked.Exchange(ref _loggerFailureReported, value: 1) == 0)
+		{
+			System.Diagnostics.Trace.TraceError($"Xtate: the logger failed twice while writing an error of a state machine. Exception: {exception.GetType().FullName}");
 		}
 	}
 

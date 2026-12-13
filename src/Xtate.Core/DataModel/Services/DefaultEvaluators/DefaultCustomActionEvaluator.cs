@@ -16,6 +16,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.Ancestor.Extensions;
+using Xtate.IoC.Tools;
+using Xtate.Logging;
 using Xtate.StateMachine;
 
 namespace Xtate.DataModel.Services;
@@ -23,6 +25,8 @@ namespace Xtate.DataModel.Services;
 [InstantiatedByIoC]
 public class DefaultCustomActionEvaluator : CustomActionEvaluator
 {
+	private const int NoHandlerEventId = 12201;
+
 	private readonly CustomActionContainer? _customActionContainer;
 
 	public DefaultCustomActionEvaluator(ICustomAction customAction) : base(customAction)
@@ -33,5 +37,18 @@ public class DefaultCustomActionEvaluator : CustomActionEvaluator
 		}
 	}
 
-	public override ValueTask Execute() => _customActionContainer?.Execute() ?? ValueTask.CompletedTask;
+	public required Deferred<ILogger<DefaultCustomActionEvaluator>> Logger { private get; [SetByIoC] init; }
+
+	public override async ValueTask Execute()
+	{
+		if (_customActionContainer is null)
+		{
+			var logger = await Logger().ConfigureAwait(false);
+			await logger.Write(Level.Warning, NoHandlerEventId, $@"Custom action has no handler and is not executed. Namespace: [{XmlNamespace:@xmlNamespace}], Name: [{XmlName:@xmlName}]").ConfigureAwait(false);
+
+			return;
+		}
+
+		await _customActionContainer.Execute().ConfigureAwait(false);
+	}
 }

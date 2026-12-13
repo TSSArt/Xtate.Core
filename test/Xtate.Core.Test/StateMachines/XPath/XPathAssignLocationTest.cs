@@ -44,10 +44,8 @@ public class XPathAssignLocationTest : ScxmlTestRunnerBase
 		 """;
 
 	[TestMethod]
-	[Ignore("XPathEngine.Assign: a location that selects no node is silently skipped; SCXML 5.4 requires error.execution, the machine ends in the 'silent' state.")]
 	public Task AssignToMissingChildRaisesExecutionError() => ExecuteTestCase(new ScxmlTestCase(Name: "XPath/AssignToMissingChild", Machine("$known/missing"), ExpectedFinalData: "error"));
 
 	[TestMethod]
-	[Ignore("XPathEngine.GetVariable: an unknown variable used as an assign location is created as undefined and assigned; SCXML 5.4 requires error.execution, the machine ends in the 'silent' state.")]
 	public Task AssignToUnknownVariableRaisesExecutionError() => ExecuteTestCase(new ScxmlTestCase(Name: "XPath/AssignToUnknownVariable", Machine("$unknown"), ExpectedFinalData: "error"));
 }

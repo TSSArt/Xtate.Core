@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Threading;
 using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter.Internal;
@@ -43,6 +44,10 @@ public class NoStateMachineContext : IStateMachinePersistenceContext
 	public KeyList<StateEntityNode> HistoryValue { get; } = [];
 
 	public DataModelValue DoneData { get; set; }
+
+	public CancellationToken DestroyToken => CancellationToken.None;
+
+	public void SignalDestroy() { }
 
 #endregion
 

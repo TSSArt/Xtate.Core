@@ -37,4 +37,10 @@ public interface IStateMachineContext
 	KeyList<StateEntityNode> HistoryValue { get; }
 
 	DataModelValue DoneData { get; set; }
+
+	/// <summary>Signalled by <see cref="SignalDestroy" />, when the machine is destroyed.</summary>
+	CancellationToken DestroyToken { get; }
+
+	/// <summary>Tells the data model that the machine is destroyed, so that it stops a running script.</summary>
+	void SignalDestroy();
 }

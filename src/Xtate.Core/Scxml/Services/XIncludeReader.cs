@@ -20,6 +20,7 @@ using System.IO;
 using System.Net.Mime;
 using System.Text;
 using System.Xml;
+using Xtate.Logging.Extensions;
 using Xtate.ResourceLoaders;
 using Xtate.Scxml.Internal;
 
@@ -168,8 +169,7 @@ public class XIncludeReader : DelegatedXmlReader
 			ReferenceEquals(InnerReader.NamespaceURI, _strings.XInclude1Ns) ||
 			ReferenceEquals(InnerReader.NamespaceURI, _strings.XInclude2Ns)
 		)
-		&& ReferenceEquals(InnerReader.LocalName, _strings.Include)
-		&& InnerReader.IsEmptyElement;
+		&& ReferenceEquals(InnerReader.LocalName, _strings.Include);
 
 	private void ExtractIncludeElementAttributes()
 	{
@@ -211,7 +211,17 @@ public class XIncludeReader : DelegatedXmlReader
 
 	private async ValueTask<bool> ProcessIncludeElement(bool useAsync)
 	{
+		var isEmptyElement = InnerReader.IsEmptyElement;
+
 		ExtractIncludeElementAttributes();
+
+		InnerReader.MoveToElement();
+
+		if (!isEmptyElement)
+		{
+			// The content of the element (xi:fallback) is not used; the reader stops on the end tag, so the next read goes behind it.
+			await SkipIncludeContent(useAsync).ConfigureAwait(false);
+		}
 
 		if (string.IsNullOrEmpty(_hrefValue) || _hrefValue[0] == '#')
 		{
@@ -229,6 +239,19 @@ public class XIncludeReader : DelegatedXmlReader
 		}
 
 		throw new XIncludeException(Resources.Exception_UnknownParseAttrValue, InnerReader);
+	}
+
+	private async ValueTask SkipIncludeContent(bool useAsync)
+	{
+		var depth = InnerReader.Depth;
+
+		while (await ReadInnerReader(useAsync).ConfigureAwait(false))
+		{
+			if (InnerReader.NodeType == XmlNodeType.EndElement && InnerReader.Depth == depth)
+			{
+				return;
+			}
+		}
 	}
 
 	private Uri ResolveHref(string href)
@@ -289,12 +312,13 @@ public class XIncludeReader : DelegatedXmlReader
 		}
 		catch (Exception ex)
 		{
-			throw new XIncludeException(Resources.Exception_XmlResolverGetEntity, ex);
+			// The cause stays as the inner exception; its type is in the message, because an error processor keeps only type and message.
+			throw new XIncludeException(Res.Format(Resources.Exception_XmlResolverGetEntity, uri.ToLogString(), ex.GetType().Name), InnerReader, ex);
 		}
 
 		if (resource is null)
 		{
-			throw new XIncludeException(Resources.Exception_XmlResolverReturnedNull);
+			throw new XIncludeException(Res.Format(Resources.Exception_XmlResolverReturnedNull, uri.ToLogString()), InnerReader);
 		}
 
 		if (resource is Stream stream)
@@ -307,7 +331,7 @@ public class XIncludeReader : DelegatedXmlReader
 
 	private async ValueTask<bool> ProcessInterDocXmlInclusion(Uri uri, bool useAsync)
 	{
-		EnsureNestingLevel();
+		EnsureNestingLevel(uri);
 
 		var resource = await LoadAcquiredData(uri, useAsync).ConfigureAwait(false);
 		var stream = await resource.GetStream(true).ConfigureAwait(false);
@@ -330,7 +354,7 @@ public class XIncludeReader : DelegatedXmlReader
 		return settings;
 	}
 
-	private void EnsureNestingLevel()
+	private void EnsureNestingLevel(Uri? uri = null)
 	{
 		var maxNestingLevel = XIncludeOptions?.MaxNestingLevel ?? 0;
 
@@ -338,7 +362,39 @@ public class XIncludeReader : DelegatedXmlReader
 		{
 			throw new XIncludeException(Resources.Exception_NestingReachedLevelInclusion, InnerReader);
 		}
+
+		// Without a limit a document that includes itself would never end: a document that is being read is not included again.
+		if (uri is not null && IsBeingRead(uri))
+		{
+			throw new XIncludeException(Resources.Exception_NestingReachedLevelInclusion, InnerReader);
+		}
 	}
+
+	private bool IsBeingRead(Uri uri)
+	{
+		var target = uri.GetLeftPart(UriPartial.Query);
+
+		if (IsSameDocument(InnerReader, target))
+		{
+			return true;
+		}
+
+		if (_sourceReaders is not null)
+		{
+			foreach (var reader in _sourceReaders)
+			{
+				if (IsSameDocument(reader, target))
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	private static bool IsSameDocument(XmlReader reader, string target) =>
+		reader.BaseURI is { Length: > 0 } baseUri && Uri.TryCreate(baseUri, UriKind.Absolute, out var source) && string.Equals(source.GetLeftPart(UriPartial.Query), target, StringComparison.Ordinal);
 
 	private void PushInnerReader(XmlReader newInnerReader)
 	{

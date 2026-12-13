@@ -28,7 +28,6 @@ namespace Xtate.Core.Test.UnitTests.Interpreter;
 public class ModelBuildErrorTest
 {
 	[TestMethod]
-	[Ignore("InterpreterModelBuilder.BuildModel: the error for an unknown transition target has no entity and does not name the target, so the message is just 'Target Id does not exist.'.")]
 	public async Task UnknownTransitionTargetErrorNamesTheTarget()
 	{
 		await using var container = Container.Create<StateMachineProcessorModule>();

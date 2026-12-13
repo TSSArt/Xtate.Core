@@ -17,11 +17,12 @@
 
 using Xtate.Ancestor;
 using Xtate.StateMachine;
+using Xtate.StateMachine.Internal;
 
 namespace Xtate.Interpreter.Model;
 
 [InstantiatedByIoC]
-public class CustomActionNode : ExecutableEntityNode, ICustomAction, IAncestorProvider
+public class CustomActionNode : ExecutableEntityNode, ICustomAction, IAncestorProvider, IDebugEntityId
 {
 	private readonly ICustomAction _customAction;
 
@@ -35,6 +36,12 @@ public class CustomActionNode : ExecutableEntityNode, ICustomAction, IAncestorPr
 #region Interface IAncestorProvider
 
 	object IAncestorProvider.Ancestor => _customAction;
+
+#endregion
+
+#region Interface IDebugEntityId
+
+	FormattableString IDebugEntityId.EntityId => @$"(#{DocumentId})";
 
 #endregion
 
