@@ -64,7 +64,7 @@ public class DestroyAction : AsyncAction
 
 	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
 
-	public required IStateMachineCollection StateMachineCollection { private get; [SetByIoC] init; }
+	public required IStateMachineDispatcher StateMachineDispatcher { private get; [SetByIoC] init; }
 
 	/// <summary>The security context of the state machine that executes the action.</summary>
 	public required SecurityContext SecurityContext { private get; [SetByIoC] init; }
@@ -85,7 +85,7 @@ public class DestroyAction : AsyncAction
 
 		await logger.Write(Level.Info, DestroyEventId, $@"State machine asks to destroy another one. DestroyedSessionId: [{sessionId:@destroyedSessionId}]").ConfigureAwait(false);
 
-		await StateMachineCollection.Destroy(sessionId).WaitAsync(TaskMonitor, DisposeToken).ConfigureAwait(false);
+		await StateMachineDispatcher.Destroy(sessionId).WaitAsync(TaskMonitor, DisposeToken).ConfigureAwait(false);
 	}
 
 	private async ValueTask<SessionId> GetSessionId()

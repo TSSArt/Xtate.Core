@@ -22,7 +22,7 @@ namespace Xtate.StateMachineHost.Services;
 
 public class ExternalEventDispatcher<TSource> : IExternalEventDispatcher<TSource>
 {
-	public required IStateMachineCollection StateMachineCollection { private get; [SetByIoC] init; }
+	public required IStateMachineDispatcher StateMachineDispatcher { private get; [SetByIoC] init; }
 
 	public required IExternalServiceGlobalCollection ExternalServiceGlobalCollection { private get; [SetByIoC] init; }
 
@@ -35,7 +35,7 @@ public class ExternalEventDispatcher<TSource> : IExternalEventDispatcher<TSource
 		switch (serviceId)
 		{
 			case SessionId sessionId:
-				await StateMachineCollection.Dispatch(sessionId, incomingEvent, token).ConfigureAwait(false);
+				await StateMachineDispatcher.Dispatch(sessionId, incomingEvent, token).ConfigureAwait(false);
 
 				break;
 			case UniqueInvokeId uniqueInvokeId:

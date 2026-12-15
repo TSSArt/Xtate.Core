@@ -84,12 +84,12 @@ public class DestroyWithReasonTest
 		var sessionId = SessionId.FromString("destroy-with-reason");
 		await using var container = Container.Create<StateMachineProcessorModule>(services => services.AddConstant<ILogController>(labels));
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 		await labels.WaitFor(label: "idle", count: 1);
 		var reason = new InvalidOperationException("the limit of the task is spent");
 
-		await collection.Destroy(sessionId, reason);
+		await dispatcher.Destroy(sessionId, reason);
 
 		var destroyed = await Assert.ThrowsExactlyAsync<StateMachineDestroyedException>(async () => await result.GetResult());
 		Assert.AreSame(reason, destroyed.InnerException);
@@ -102,11 +102,11 @@ public class DestroyWithReasonTest
 		var sessionId = SessionId.FromString("destroy-without-reason");
 		await using var container = Container.Create<StateMachineProcessorModule>(services => services.AddConstant<ILogController>(labels));
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 		await labels.WaitFor(label: "idle", count: 1);
 
-		await collection.Destroy(sessionId, reason: null);
+		await dispatcher.Destroy(sessionId, reason: null);
 
 		var destroyed = await Assert.ThrowsExactlyAsync<StateMachineDestroyedException>(async () => await result.GetResult());
 		Assert.IsNull(destroyed.InnerException);
@@ -120,12 +120,12 @@ public class DestroyWithReasonTest
 		var sessionId = SessionId.FromString("destroy-tree-with-reason");
 		await using var container = CreateContainer(invoked, labels);
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var result = await scopeManager.Start(new ScxmlStringStateMachine(Tree) { SessionId = sessionId }, SecurityContext.Standard);
 		await labels.WaitFor(label: "grandchild", count: 1);
 		var reason = new InvalidOperationException("the limit of the task is spent");
 
-		await collection.Destroy(sessionId, reason);
+		await dispatcher.Destroy(sessionId, reason);
 
 		Assert.AreSame(reason, (await Assert.ThrowsExactlyAsync<StateMachineDestroyedException>(async () => await result.GetResult())).InnerException);
 		Assert.HasCount(expected: 2, invoked.Results);

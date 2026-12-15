@@ -21,7 +21,6 @@ using Xtate.Persistence;
 using Xtate.Persistence.Internal;
 using Xtate.Persistence.Services;
 using Xtate.StateMachine;
-using Xtate.TaskMonitor;
 
 namespace Xtate.Core.Test.UnitTests.Persistence;
 
@@ -92,7 +91,7 @@ public class LocalStateMachineDirectoryTest
 	}
 
 	[TestMethod]
-	public async Task IdleTreeWhoseResumeFailed_IsNotResumedWhenTheHostStartsAgain()
+	public async Task IdleTreeWhoseResumeFailed_IsNotUnfinishedWhenTheHostStartsAgain()
 	{
 		var root = SessionId.FromString("root");
 
@@ -106,21 +105,19 @@ public class LocalStateMachineDirectoryTest
 			await directory.ResumeFailed(root);
 		}
 
-		var resumes = 0;
-
 		await using (var storage = await Open())
 		{
-			using var directory = await Create(storage, () => resumes++);
+			using var directory = await Create(storage);
 
 			Assert.AreEqual(root, await directory.FindRoot(root));
-		}
 
-		// Suspended for having nothing to do, as before the resume: an event resumes it, not the start of the host.
-		Assert.AreEqual(expected: 0, resumes);
+			// Suspended for having nothing to do, as before the resume: an event resumes it, not the start of the host.
+			Assert.IsEmpty(await directory.GetUnfinishedTrees());
+		}
 	}
 
 	[TestMethod]
-	public async Task TreeInMemoryWhenTheProcessEnded_IsResumedWhenTheHostStartsAgain()
+	public async Task TreeInMemoryWhenTheProcessEnded_IsUnfinishedUntilTheNextHostClaimsIt()
 	{
 		var root = SessionId.FromString("root");
 
@@ -131,14 +128,29 @@ public class LocalStateMachineDirectoryTest
 			await directory.Claim(root, root);
 		}
 
-		var resumes = 0;
-
 		await using (var storage = await Open())
 		{
-			using var directory = await Create(storage, () => resumes++);
-		}
+			using var directory = await Create(storage);
 
-		Assert.AreEqual(expected: 1, resumes);
+			Assert.AreSequenceEqual([root], await directory.GetUnfinishedTrees());
+
+			await directory.Claim(root, root);
+
+			Assert.IsEmpty(await directory.GetUnfinishedTrees());
+		}
+	}
+
+	[TestMethod]
+	public async Task TreeThatThisHostStarted_IsNotUnfinished()
+	{
+		var root = SessionId.FromString("root");
+
+		await using var storage = await Open();
+		using var directory = await Create(storage);
+
+		await directory.Claim(root, root);
+
+		Assert.IsEmpty(await directory.GetUnfinishedTrees());
 	}
 
 	[TestMethod]
@@ -175,26 +187,12 @@ public class LocalStateMachineDirectoryTest
 		return new RecordLog(storage).Read().Count();
 	}
 
-	/// <param name="storage">The storage of the directory.</param>
-	/// <param name="resuming">Called when the directory resumes the trees that did not finish; without it, none may be.</param>
-	private static async Task<LocalStateMachineDirectory> Create(ITransactionalStorage storage, Action? resuming = null)
+	private static async Task<LocalStateMachineDirectory> Create(ITransactionalStorage storage)
 	{
 		var directory = new LocalStateMachineDirectory
 						{
 							Storage = storage,
-							ScopeManager = () =>
-										   {
-											   if (resuming is null)
-											   {
-												   throw new AssertFailedException("No tree is resumed when the host starts.");
-											   }
-
-											   resuming();
-
-											   return new ValueTask<IOnDemandStateMachineScopeManager>(Mock.Of<IOnDemandStateMachineScopeManager>());
-										   },
 							TimeProvider = TimeProvider.System,
-							TaskMonitor = Mock.Of<ITaskMonitor>(),
 							Logger = Mock.Of<ILogger<LocalStateMachineDirectory>>()
 						};
 

@@ -15,13 +15,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Threading.Channels;
 using Xtate.IoC;
 using Xtate.IoC.Tools;
 using Xtate.Logging;
 using Xtate.Persistence.Extensions;
 using Xtate.Persistence.Internal;
 using Xtate.StateMachine;
-using Xtate.StateMachineHost;
 using Xtate.TaskMonitor;
 
 namespace Xtate.Persistence.Services;
@@ -31,19 +31,14 @@ namespace Xtate.Persistence.Services;
 ///     <see cref="ISuspendedEventScheduler" />. It keeps the delayed events the state machines handed over in the storage
 ///     of the host, so they outlive the process.
 ///     <para>
-///         When the time of a kept event has come, the tree of the state machine that sent it is resumed and the event is
-///         sent through that machine, as it would have been without the hand-over. The root of the tree is asked from
-///         <see cref="IStateMachineDirectory" /> then: when it knows no such machine, the machine ended and the event is
-///         dropped. While the machine is not in memory yet, the scheduler tries again after a second. The event leaves
-///         the storage of the scheduler only when the machine has it: after a failure of the process in between it is
-///         sent twice, never lost. An event that could not be given to its machine for another reason stays kept, and the
-///         host that starts next sends it.
+///         When the time of a kept event has come, the event is one of <see cref="ReadDueEvents" />. It leaves the storage
+///         only when it is completed: an event that the host did not complete is due again when the next host starts.
 ///     </para>
 /// </summary>
 [InstantiatedByIoC]
 public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInitialization, IDisposable
 {
-	private const int SendFailedEventId = 15101;
+	private const int WaitFailedEventId = 15101;
 
 	private const int RemoveFailedEventId = 15102;
 
@@ -53,40 +48,26 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 
 	private const int RecordKey = 3;
 
-	private const int MachineUnknownEventId = 15103;
-
-	private const int RefusedEventId = 15104;
-
-	private const int SentNotRemovedEventId = 15105;
-
 	private const int LoadedEventId = 15106;
-
-	/// <summary>
-	///     An event that is refused again and again is said at each try at Debug, and at Warning at this attempt and then
-	///     once in this many.
-	/// </summary>
-	private const int RefusedWarningEveryAttempts = 60;
-
-	private const int RefusedWarningFirstAttempt = 10;
-
-	/// <summary>How long the scheduler waits before it tries again to send an event whose state machine is not in memory yet.</summary>
-	private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(1);
 
 	/// <summary>Ended before <see cref="_stop" /> is disposed: the host signal does not cancel it after that.</summary>
 	private readonly SuspendRegistration _hostSuspended;
 
+	/// <summary>The events whose time has come and that the host did not read yet.</summary>
+	private readonly Channel<DueEvent> _dueEvents = Channel.CreateUnbounded<DueEvent>();
+
 	private readonly AsyncInit<LocalSuspendedEventScheduler> _init = new(scheduler => scheduler.Init());
 
-	/// <summary>The delayed events that were handed over and are not sent yet, by the record they are kept in.</summary>
+	/// <summary>The delayed events that were handed over and are not completed yet, by the record they are kept in.</summary>
 	private readonly Dictionary<int, KeptEvent> _keptEvents = [];
 
-	/// <summary>Held by every call and by the send of a kept event: the records are written in the order of the calls.</summary>
+	/// <summary>Held by every call that changes what is kept: the records are written in the order of the calls.</summary>
 	private readonly SemaphoreSlim _lock = new(initialCount: 1, maxCount: 1);
 
 	/// <summary>Made with <see cref="Storage" />, which is always set.</summary>
 	private readonly RecordLog _log = null!;
 
-	/// <summary>Cancelled when the host is suspended or gone: no kept event is sent any more, all stay in the storage.</summary>
+	/// <summary>Cancelled when the host is suspended or gone: no kept event is due any more, all stay in the storage.</summary>
 	private readonly CancellationTokenSource _stop = new();
 
 	public required ITransactionalStorage Storage
@@ -94,15 +75,11 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 		[SetByIoC] init => _log = new RecordLog(value);
 	}
 
-	/// <summary>The suspend signal of the host: a host that is suspended sends no kept event.</summary>
+	/// <summary>The suspend signal of the host: for a host that is suspended no kept event is due.</summary>
 	public required IHostSuspendSignal HostSuspendSignal
 	{
-		[SetByIoC] init => _hostSuspended = value.Register(_stop.Cancel);
+		[SetByIoC] init => _hostSuspended = value.Register(Stop);
 	}
-
-	public required IStateMachineDirectory StateMachineDirectory { private get; [SetByIoC] init; }
-
-	public required Deferred<IOnDemandStateMachineScopeManager> ScopeManager { private get; [SetByIoC] init; }
 
 	public required TimeProvider TimeProvider { private get; [SetByIoC] init; }
 
@@ -128,6 +105,22 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 #endregion
 
 #region Interface ISuspendedEventScheduler
+
+	public IAsyncEnumerable<DueEvent> ReadDueEvents() => _dueEvents.Reader.ReadAllAsync();
+
+	public async ValueTask CompleteEvent(DueEvent dueEvent)
+	{
+		await _lock.WaitAsync().ConfigureAwait(false);
+
+		try
+		{
+			await Remove([.. from pair in _keptEvents where pair.Value.DueEvent == dueEvent select pair.Key]).ConfigureAwait(false);
+		}
+		finally
+		{
+			_lock.Release();
+		}
+	}
 
 	public async ValueTask TakeOver(SessionId sessionId, IReadOnlyList<PersistedScheduledEvent> scheduledEvents)
 	{
@@ -162,18 +155,7 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 
 		try
 		{
-			var records = RecordsOf(sessionId, sendId);
-
-			if (records.Length == 0)
-			{
-				return;
-			}
-
-			AppendRemoved(records);
-
-			await _log.Commit().ConfigureAwait(false);
-
-			Drop(records);
+			await Remove(RecordsOf(sessionId, sendId)).ConfigureAwait(false);
 		}
 		finally
 		{
@@ -226,14 +208,20 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 		if (disposing)
 		{
 			_hostSuspended.Dispose();
-			_stop.Cancel();
+			Stop();
 			_stop.Dispose();
 		}
 	}
 
+	private void Stop()
+	{
+		_stop.Cancel();
+		_dueEvents.Writer.TryComplete();
+	}
+
 	/// <summary>The records of the events the machine of the session handed over, all of them or those of the send.</summary>
 	private int[] RecordsOf(SessionId sessionId, SendId? sendId) =>
-		[.. from pair in _keptEvents where pair.Value.SessionId == sessionId && (sendId is null || pair.Value.Event.SendId == sendId) select pair.Key];
+		[.. from pair in _keptEvents where pair.Value.DueEvent.SessionId == sessionId && (sendId is null || pair.Value.DueEvent.Event.SendId == sendId) select pair.Key];
 
 	private void AppendScheduled(SessionId sessionId, PersistedScheduledEvent scheduledEvent)
 	{
@@ -286,7 +274,7 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 											 {
 												 _keptEvents[_log.Count] = pair.Value;
 
-												 AppendScheduled(pair.Value.SessionId, pair.Value.Event);
+												 AppendScheduled(pair.Value.DueEvent.SessionId, pair.Value.DueEvent.Event);
 											 }
 										 })
 				  .ConfigureAwait(false);
@@ -294,145 +282,66 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 		if (Logger.IsEnabled(Level.Info))
 		{
 			var now = TimeProvider.GetUtcNow().UtcDateTime;
-			var overdue = _keptEvents.Values.Count(keptEvent => keptEvent.Event.FireOn <= now);
+			var overdue = _keptEvents.Values.Count(keptEvent => keptEvent.DueEvent.Event.FireOn <= now);
 
 			await Logger.Write(Level.Info, LoadedEventId, $@"Delayed events kept by the previous host are started again. Events: [{_keptEvents.Count:@events}], Overdue: [{overdue:@overdue}].")
 						.ConfigureAwait(false);
 		}
 
-		foreach (var pair in _keptEvents)
+		foreach (var keptEvent in _keptEvents.Values)
 		{
-			SendInTime(pair.Key, pair.Value).Forget(TaskMonitor);
+			WaitUntilDue(keptEvent.DueEvent).Forget(TaskMonitor);
 		}
 	}
 
-	/// <summary>
-	///     Waits for the time of the kept event and gives it to the state machine that sent it, which sends it. An event
-	///     of a machine the directory does not know is not sent: the machine ended.
-	/// </summary>
-	private async Task SendInTime(int record, KeptEvent keptEvent)
+	/// <summary>An event that is dropped before its time, or whose host is suspended, does not become due.</summary>
+	private async Task WaitUntilDue(DueEvent dueEvent)
 	{
-		var token = keptEvent.Token;
+		var delay = dueEvent.Event.FireOn - TimeProvider.GetUtcNow().UtcDateTime;
 
-		try
+		if (delay > TimeSpan.Zero)
 		{
-			var delay = keptEvent.Event.FireOn - TimeProvider.GetUtcNow().UtcDateTime;
-
-			if (delay > TimeSpan.Zero)
+			try
 			{
-				await Task.Delay(delay, TimeProvider, token).ConfigureAwait(false);
+				await Task.Delay(delay, TimeProvider, dueEvent.Token).ConfigureAwait(false);
 			}
-
-			var scopeManager = await ScopeManager().ConfigureAwait(false);
-			var attempts = 0;
-
-			while (true)
-			{
-				token.ThrowIfCancellationRequested();
-
-				if (await StateMachineDirectory.FindRoot(keptEvent.SessionId).ConfigureAwait(false) is not { } rootSessionId)
-				{
-					// The event is dropped as if it had been sent.
-					if (Logger.IsEnabled(Level.Warning))
-					{
-						await Logger.Write(
-										Level.Warning,
-										MachineUnknownEventId,
-										$@"Kept event is dropped: the directory does not know its state machine. SessionId: [{keptEvent.SessionId:@sessionId}], SendId: [{keptEvent.Event.SendId:@sendId}], EventName: [{keptEvent.Event.Name:@eventName}], DueTime: [{keptEvent.Event.FireOn:@dueTime}].")
-									.ConfigureAwait(false);
-					}
-
-					break;
-				}
-
-				try
-				{
-					await scopeManager.ReturnDueEvent(rootSessionId, keptEvent.SessionId, keptEvent.Event, token).ConfigureAwait(false);
-
-					break;
-				}
-				catch (EventRefusedException ex)
-				{
-					attempts++;
-
-					var level = attempts == RefusedWarningFirstAttempt || (attempts > RefusedWarningFirstAttempt && attempts % RefusedWarningEveryAttempts == 0) ? Level.Warning : Level.Debug;
-
-					if (Logger.IsEnabled(level))
-					{
-						await Logger.Write(
-										level,
-										RefusedEventId,
-										$@"Kept event is refused by its state machine. It is tried again. SessionId: [{keptEvent.SessionId:@sessionId}], SendId: [{keptEvent.Event.SendId:@sendId}], Attempts: [{attempts:@attempts}], Reason: [{ex.Message:@reason}].")
-									.ConfigureAwait(false);
-					}
-
-					await Task.Delay(RetryDelay, TimeProvider, token).ConfigureAwait(false);
-				}
-			}
-		}
-		catch (OperationCanceledException) when (token.IsCancellationRequested)
-		{
-			// The event was cancelled, its state machine ended, or the host is suspended and keeps the event.
-			return;
-		}
-		catch (Exception ex)
-		{
-			// The state machine does not have the event: the scheduler keeps it, and the host that starts next sends it.
-			if (Logger.IsEnabled(Level.Error))
-			{
-				await Logger.Write(
-								Level.Error,
-								SendFailedEventId,
-								$@"Error on sending kept event. It is kept until the next start of a host. SessionId: [{keptEvent.SessionId:@sessionId}], SendId: [{keptEvent.Event.SendId:@sendId}], EventName: [{keptEvent.Event.Name:@eventName}], DueTime: [{keptEvent.Event.FireOn:@dueTime}].",
-								ex)
-							.ConfigureAwait(false);
-			}
-
-			return;
-		}
-
-		try
-		{
-			await Remove(record, keptEvent).ConfigureAwait(false);
-		}
-		catch (Exception ex)
-		{
-			// The event is with its machine, but its removal is not written: it is sent again after the next start.
-			if (Logger.IsEnabled(Level.Warning))
-			{
-				await Logger.Write(
-								Level.Warning,
-								SentNotRemovedEventId,
-								$@"Kept event is sent but its removal is not written: it may be sent a second time after the next start. SessionId: [{keptEvent.SessionId:@sessionId}], SendId: [{keptEvent.Event.SendId:@sendId}].",
-								ex)
-							.ConfigureAwait(false);
-			}
-		}
-	}
-
-	/// <summary>The kept event is with its state machine, or the machine ended: the scheduler keeps it no longer.</summary>
-	private async ValueTask Remove(int record, KeptEvent keptEvent)
-	{
-		await _lock.WaitAsync().ConfigureAwait(false);
-
-		try
-		{
-			// The event was dropped meanwhile: it was cancelled, or its state machine ended.
-			if (!_keptEvents.TryGetValue(record, out var current) || current != keptEvent)
+			catch (OperationCanceledException) when (dueEvent.Token.IsCancellationRequested)
 			{
 				return;
 			}
+			catch (Exception ex)
+			{
+				// As when the clock was set back so far that no timer waits that long: the other events are not hindered.
+				if (Logger.IsEnabled(Level.Error))
+				{
+					await Logger.Write(
+									Level.Error,
+									WaitFailedEventId,
+									$@"Error on waiting for the time of kept event. It is kept until the next start of a host. SessionId: [{dueEvent.SessionId:@sessionId}], SendId: [{dueEvent.Event.SendId:@sendId}], DueTime: [{dueEvent.Event.FireOn:@dueTime}].",
+									ex)
+								.ConfigureAwait(false);
+				}
 
-			AppendRemoved([record]);
-
-			await _log.Commit().ConfigureAwait(false);
-
-			Drop(record);
+				return;
+			}
 		}
-		finally
+
+		_dueEvents.Writer.TryWrite(dueEvent);
+	}
+
+	/// <summary>The events are kept no longer, once that is written down. The caller holds the lock.</summary>
+	private async ValueTask Remove(int[] records)
+	{
+		if (records.Length == 0)
 		{
-			_lock.Release();
+			return;
 		}
+
+		AppendRemoved(records);
+
+		await _log.Commit().ConfigureAwait(false);
+
+		Drop(records);
 	}
 
 	private void Keep(int record, SessionId sessionId, PersistedScheduledEvent scheduledEvent)
@@ -441,7 +350,7 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 
 		_keptEvents[record] = keptEvent;
 
-		SendInTime(record, keptEvent).Forget(TaskMonitor);
+		WaitUntilDue(keptEvent.DueEvent).Forget(TaskMonitor);
 	}
 
 	private void Drop(int[] records)
@@ -463,25 +372,19 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 
 	private static SessionId GetSessionId(Bucket record, int key) => record.GetSessionId(key) ?? throw new PersistenceException(Resources.Exception_IncorrectDataFormat);
 
-	/// <summary>A delayed event the scheduler keeps for the state machine of the session, with the end of its wait.</summary>
+	/// <summary>A delayed event the scheduler keeps, with the source of its token.</summary>
 	private sealed class KeptEvent : IDisposable
 	{
 		private readonly CancellationTokenSource _dropped;
 
 		public KeptEvent(SessionId sessionId, PersistedScheduledEvent scheduledEvent, CancellationToken stopToken)
 		{
-			SessionId = sessionId;
-			Event = scheduledEvent;
 			_dropped = CancellationTokenSource.CreateLinkedTokenSource(stopToken);
-			Token = _dropped.Token;
+			DueEvent = new DueEvent(sessionId, scheduledEvent, _dropped.Token);
 		}
 
-		public SessionId SessionId { get; }
-
-		public PersistedScheduledEvent Event { get; }
-
-		/// <summary>Cancelled when the event is dropped or the scheduler stops.</summary>
-		public CancellationToken Token { get; }
+		/// <summary>What the host gets when the time has come. Its token is cancelled when the event is dropped or the scheduler stops.</summary>
+		public DueEvent DueEvent { get; }
 
 	#region Interface IDisposable
 

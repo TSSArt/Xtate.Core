@@ -22,7 +22,6 @@ using Xtate.Logging;
 using Xtate.Logging.Provider;
 using Xtate.Scxml;
 using Xtate.Scxml.DependencyInjection;
-using Xtate.TaskMonitor;
 
 namespace Xtate.Core.Test.UnitTests.Scxml;
 
@@ -54,18 +53,12 @@ public class XIncludeNotAllowedRecordTest
 	private static async Task<RecordingLog> Deserialize(string xml)
 	{
 		var log = new RecordingLog();
-		var monitor = new RecordingTaskMonitor();
-		await using var container = Container.Create<ScxmlModule>(services =>
-																  {
-																	  services.AddConstant<ILogProvider>(log);
-																	  services.AddConstant<ITaskMonitor>(monitor);
-																  });
+		await using var container = Container.Create<ScxmlModule>(services => services.AddConstant<ILogProvider>(log));
 		var deserializer = await container.GetRequiredService<IScxmlDeserializer>();
 		using var text = new StringReader(xml);
 		using var reader = XmlReader.Create(text, new XmlReaderSettings { Async = true }, baseUri: "https://user:SECRET-VALUE@host.example/machine.scxml?token=SECRET-VALUE");
 
 		await deserializer.Deserialize(reader);
-		await monitor.WhenAll();
 
 		return log;
 	}

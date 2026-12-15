@@ -78,15 +78,15 @@ public class ResumeOnDemandKeepsPermissionsDefectTest
 		await host.Start();
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var trees = await container.GetRequiredService<IOnDemandStateMachineScopeManager>();
 
 		await scopeManager.Start(new ScxmlStringStateMachine(Receiver) { SessionId = sessionB }, SecurityContext.Standard);
 
 		// The sender is started without the permission to send events to other sessions.
 		await scopeManager.Start(new ScxmlStringStateMachine(Sender) { SessionId = sessionA }, SecurityContext.Standard);
-		await Send(collection, sessionA, name: @"go");
-		await Send(collection, sessionA, name: @"mark");
+		await Send(dispatcher, sessionA, name: @"go");
+		await Send(dispatcher, sessionA, name: @"mark");
 		await labels.WaitFor(label: @"marked", count: 1);
 
 		Assert.AreEqual(expected: 1, labels.Count(@"a-error"));
@@ -95,14 +95,14 @@ public class ResumeOnDemandKeepsPermissionsDefectTest
 
 		// Resumed by somebody who may send events to other sessions, it still may not.
 		await scopeManager.Start(new ResumedStateMachine(sessionA), SecurityContext.Create(SecurityContext.Standard.Permissions | SecurityPermissions.SendEventsToSessions));
-		await Send(collection, sessionA, name: @"go");
-		await Send(collection, sessionA, name: @"mark");
+		await Send(dispatcher, sessionA, name: @"go");
+		await Send(dispatcher, sessionA, name: @"mark");
 		await labels.WaitFor(label: @"marked", count: 2);
 
 		Assert.AreEqual(expected: 2, labels.Count(@"a-error"));
 		Assert.AreEqual(expected: 0, labels.Count(@"b-hello"));
 	}
 
-	private static ValueTask Send(IStateMachineCollection collection, SessionId sessionId, string name) =>
-		collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
+	private static ValueTask Send(IStateMachineDispatcher dispatcher, SessionId sessionId, string name) =>
+		dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
 }

@@ -17,15 +17,50 @@
 
 namespace Xtate.IoC.Tools.Services;
 
+/// <summary>
+///     Holds the value of one <see cref="Deferred{T}" />. The factory is called once, by the first caller; every other
+///     caller gets the same value or the same failure. Only the first call allocates.
+/// </summary>
 [InstantiatedByIoC]
 public class DeferredFactory<T>
 {
-	private ValueTask<T>? _valueTask;
+	private Task<T>? _task;
 
 	public required Func<ValueTask<T>> Factory { private get; [SetByIoC] init; }
 
-	private ValueTask<T> GetValue() => _valueTask ??= Factory().Preserve();
-
 	[CalledByIoC]
 	public Deferred<T> GetValueFunc() => GetValue;
+
+	private ValueTask<T> GetValue() => new(_task ?? CallFactory());
+
+	private Task<T> CallFactory()
+	{
+		// The task is there before the factory is called: a caller of another thread waits for it and does not call the factory again.
+		var source = new TaskCompletionSource<T>();
+
+		if (Interlocked.CompareExchange(ref _task, source.Task, comparand: null) is { } existing)
+		{
+			return existing;
+		}
+
+		_ = Complete(source);
+
+		return source.Task;
+	}
+
+	private async Task Complete(TaskCompletionSource<T> source)
+	{
+		try
+		{
+			source.SetResult(await Factory().ConfigureAwait(false));
+		}
+		catch (OperationCanceledException ex)
+		{
+			source.SetCanceled(ex.CancellationToken);
+		}
+		catch (Exception ex)
+		{
+			source.SetException(ex);
+		}
+	}
 }

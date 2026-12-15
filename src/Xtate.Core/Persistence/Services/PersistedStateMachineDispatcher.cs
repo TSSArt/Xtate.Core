@@ -23,12 +23,12 @@ using Xtate.StateMachineHost.Services;
 namespace Xtate.Persistence.Services;
 
 /// <summary>
-///     The state machines in memory of a host that keeps them. An event for a session whose machine is not here is
+///     Delivers events in a host that keeps its state machines. An event for a session whose machine is not in memory is
 ///     refused, so the sender learns that it was not taken: the machine may be kept and not resumed yet, or suspended
 ///     already, and the host does not tell that from a session that does not exist.
 /// </summary>
 [InstantiatedByIoC]
-public class PersistedStateMachineCollection : StateMachineCollection
+public class PersistedStateMachineDispatcher : StateMachineDispatcher
 {
 	/// <exception cref="EventRefusedException">No state machine of the session is in memory.</exception>
 	protected override ValueTask DispatchToAbsent(SessionId sessionId, IIncomingEvent incomingEvent, CancellationToken token) =>

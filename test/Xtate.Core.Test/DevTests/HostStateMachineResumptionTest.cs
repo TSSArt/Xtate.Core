@@ -106,7 +106,7 @@ public class HostStateMachineResumptionTest
 			await host.Start().AsTask().WaitAsync(timeout.Token);
 			Assert.IsTrue(storageProvider.ContainsPartition(suspendedInvokedPartition), message: "Invoked state machine completed or was removed during restoration.");
 
-			var stateMachines = await secondContainer.GetRequiredService<IStateMachineCollection>();
+			var stateMachines = await secondContainer.GetRequiredService<IStateMachineDispatcher>();
 			await stateMachines.Dispatch(
 				sessionId,
 				new IncomingEvent(new EventEntity("go")) { Type = EventType.External },
@@ -186,7 +186,7 @@ public class HostStateMachineResumptionTest
 		await using (var firstContainer = CreateContainer(storageProvider, persistenceOptions))
 		{
 			var scopeManager = await firstContainer.GetRequiredService<IStateMachineScopeManager>();
-			var collection = await firstContainer.GetRequiredService<IStateMachineCollection>();
+			var dispatcher = await firstContainer.GetRequiredService<IStateMachineDispatcher>();
 			var stateMachine = new ScxmlStringStateMachine(
 								   """
 								   <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0">
@@ -206,7 +206,7 @@ public class HostStateMachineResumptionTest
 							   };
 			var result = await scopeManager.Start(stateMachine, SecurityContext.Standard);
 
-			await collection.Dispatch(
+			await dispatcher.Dispatch(
 				sessionId,
 				new IncomingEvent(new EventEntity("step")) { Type = EventType.External },
 				CancellationToken.None);
@@ -224,8 +224,8 @@ public class HostStateMachineResumptionTest
 			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
 			await host.Start();
 
-			var collection = await secondContainer.GetRequiredService<IStateMachineCollection>();
-			await collection.Dispatch(
+			var dispatcher = await secondContainer.GetRequiredService<IStateMachineDispatcher>();
+			await dispatcher.Dispatch(
 				sessionId,
 				new IncomingEvent(new EventEntity("complete")) { Type = EventType.External },
 				CancellationToken.None);

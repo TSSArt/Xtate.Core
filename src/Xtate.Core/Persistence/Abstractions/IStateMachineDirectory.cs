@@ -35,6 +35,12 @@ namespace Xtate.Persistence;
 public interface IStateMachineDirectory
 {
 	/// <summary>
+	///     The roots of the trees that this host resumes when it starts: a previous host left them before they finished their
+	///     work. A tree that is suspended for having nothing to do is not among them: an event resumes it.
+	/// </summary>
+	ValueTask<IReadOnlyList<SessionId>> GetUnfinishedTrees();
+
+	/// <summary>
 	///     Claims the state machine of <paramref name="sessionId" />, in the tree of <paramref name="rootSessionId" />, for
 	///     this host before it starts; it takes no event before this call returns. From now on the events for it come to
 	///     this host, until <see cref="MachineEnded" />, <see cref="TreeSuspended" /> or <see cref="ResumeFailed" />. For

@@ -79,12 +79,12 @@ public class HostDispatchAndOptionsCoverageTest
 	[TestMethod]
 	public async Task InternalEventDispatcherRoutesSessionsInvokesAndUnknownServices()
 	{
-		var stateMachines = new Mock<IStateMachineCollection>();
+		var stateMachines = new Mock<IStateMachineDispatcher>();
 		var externalServices = new Mock<IExternalServiceCollection>();
 		var deadLetters = new Mock<IDeadLetterQueue<TestSource>>();
 		var dispatcher = new InternalEventDispatcher<TestSource>
 						 {
-							 StateMachineCollection = stateMachines.Object,
+							 StateMachineDispatcher = stateMachines.Object,
 							 ExternalServiceCollection = externalServices.Object,
 							 DeadLetterQueue = deadLetters.Object
 						 };
@@ -145,12 +145,12 @@ public class HostDispatchAndOptionsCoverageTest
 	[TestMethod]
 	public async Task ExternalEventDispatcherRoutesSessionsHandledAndUnhandledInvokesAndUnknownServices()
 	{
-		var stateMachines = new Mock<IStateMachineCollection>();
+		var stateMachines = new Mock<IStateMachineDispatcher>();
 		var globalServices = new Mock<IExternalServiceGlobalCollection>();
 		var deadLetters = new Mock<IDeadLetterQueue<TestSource>>();
 		var dispatcher = new ExternalEventDispatcher<TestSource>
 						 {
-							 StateMachineCollection = stateMachines.Object,
+							 StateMachineDispatcher = stateMachines.Object,
 							 DeadLetterQueue = deadLetters.Object,
 							 ExternalServiceGlobalCollection = globalServices.Object
 						 };
@@ -208,30 +208,36 @@ public class HostDispatchAndOptionsCoverageTest
 	}
 
 	[TestMethod]
-	public async Task StateMachineCollectionDispatchesWrapsEventsDestroysAndUsesDeadLettersAfterUnregister()
+	public async Task StateMachineDispatcherDispatchesWrapsEventsDestroysAndUsesDeadLettersAfterUnregister()
 	{
-		var deadLetters = new Mock<IDeadLetterQueue<IStateMachineCollection>>();
+		var deadLetters = new Mock<IDeadLetterQueue<IStateMachineDispatcher>>();
 		var controller = new Mock<IStateMachineController>();
-		var collection = new TestStateMachineCollection { LoggerBase = Mock.Of<ILogger<StateMachineCollection>>(), DeadLetterQueue = deadLetters.Object };
+		var collection = new StateMachineCollection();
+		var dispatcher = new TestStateMachineDispatcher
+						 {
+							 LoggerBase = Mock.Of<ILogger<StateMachineDispatcher>>(),
+							 StateMachineCollection = collection,
+							 DeadLetterQueue = deadLetters.Object
+						 };
 		var sessionId = SessionId.FromString("session");
 		var sourceEvent = Mock.Of<IIncomingEvent>();
 		using var cancellation = new CancellationTokenSource();
 
 		collection.Register(sessionId);
 		collection.SetController(sessionId, controller.Object);
-		await collection.Dispatch(sessionId, sourceEvent, cancellation.Token);
+		await dispatcher.Dispatch(sessionId, sourceEvent, cancellation.Token);
 		controller.Verify(c => c.Dispatch(It.Is<IncomingEvent>(e => !ReferenceEquals(e, sourceEvent)), cancellation.Token), Times.Once);
 
 		var incomingEvent = new IncomingEvent { Name = EventName.FromString("event") };
-		await collection.Dispatch(sessionId, incomingEvent, cancellation.Token);
+		await dispatcher.Dispatch(sessionId, incomingEvent, cancellation.Token);
 		controller.Verify(c => c.Dispatch(incomingEvent, cancellation.Token), Times.Once);
-		await collection.Destroy(sessionId, reason: null);
+		await dispatcher.Destroy(sessionId, reason: null);
 		controller.Verify(static c => c.Destroy(null), Times.Once);
 		controller.Setup(static c => c.GetResult()).ReturnsAsync(new DataModelValue("result"));
 
 		collection.Unregister(sessionId);
-		await collection.Dispatch(sessionId, sourceEvent, cancellation.Token);
-		await collection.Destroy(sessionId, reason: null);
+		await dispatcher.Dispatch(sessionId, sourceEvent, cancellation.Token);
+		await dispatcher.Destroy(sessionId, reason: null);
 		deadLetters.Verify(d => d.Enqueue(sessionId, sourceEvent), Times.Once);
 		controller.Verify(static c => c.Destroy(null), Times.Once);
 	}
@@ -241,7 +247,7 @@ public class HostDispatchAndOptionsCoverageTest
 	// ReSharper disable once ClassNeverInstantiated.Global
 	public sealed class TestSource;
 
-	private sealed class TestStateMachineCollection : StateMachineCollection;
+	private sealed class TestStateMachineDispatcher : StateMachineDispatcher;
 
 	[ExcludeFromCodeCoverage]
 	private sealed class OtherServiceId(string id) : ServiceId(id)

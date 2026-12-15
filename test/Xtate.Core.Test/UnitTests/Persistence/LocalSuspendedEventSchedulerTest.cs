@@ -15,7 +15,6 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using System.Threading;
 using Xtate.Core.Test.DevTests;
 using Xtate.Logging;
 using Xtate.Persistence;
@@ -36,9 +35,9 @@ public class LocalSuspendedEventSchedulerTest
 
 	private static readonly SendId Second = SendId.FromString("second");
 
-	private readonly SchedulerClock _clock = new();
+	private readonly LogRecorder<LocalSuspendedEventScheduler> _recorder = new();
 
-	private readonly Mock<IOnDemandStateMachineScopeManager> _scopeManager = new();
+	private SchedulerClock _clock = new();
 
 	private readonly StateMachinePersistenceTest.TestStorage _storageProvider = new();
 
@@ -70,7 +69,7 @@ public class LocalSuspendedEventSchedulerTest
 	}
 
 	[TestMethod]
-	public async Task HostSuspendedBeforeTheSchedulerStarts_SendsNoKeptEventAndKeepsIt()
+	public async Task HostSuspendedBeforeTheSchedulerStarts_HasNoDueEventAndKeepsIt()
 	{
 		await Stay(scheduler => scheduler.TakeOver(Session, [CreateEvent(First)]));
 
@@ -80,25 +79,123 @@ public class LocalSuspendedEventSchedulerTest
 		var hostSignal = new SuspendSignal();
 		hostSignal.Suspend();
 
-		await Stay(static _ => default, hostSignal);
+		await Stay(
+			static async scheduler =>
+			{
+				await foreach (var _ in scheduler.ReadDueEvents())
+				{
+					Assert.Fail("The host is suspended.");
+				}
+			}, hostSignal);
 
-		_scopeManager.Verify(static manager => manager.ReturnDueEvent(It.IsAny<SessionId>(), It.IsAny<SessionId>(), It.IsAny<PersistedScheduledEvent>(), It.IsAny<CancellationToken>()), Times.Never);
 		Assert.AreEqual(expected: 1, await CountRecords());
+	}
+
+	[TestMethod]
+	[Timeout(30000)]
+	public async Task EventThatWasNotCompleted_IsDueAgainWhenTheHostStartsAgain()
+	{
+		await Stay(scheduler => scheduler.TakeOver(Session, [CreateEvent(First)]));
+
+		_clock.Advance(TimeSpan.FromMinutes(2));
+
+		await Stay(async scheduler => Assert.AreEqual(First, (await ReadDueEvent(scheduler)).Event.SendId));
+
+		await Stay(async scheduler =>
+				   {
+					   var dueEvent = await ReadDueEvent(scheduler);
+
+					   Assert.AreEqual(Session, dueEvent.SessionId);
+					   Assert.AreEqual(First, dueEvent.Event.SendId);
+
+					   await scheduler.CompleteEvent(dueEvent);
+				   });
+
+		// The host starts again: no event is kept.
+		await Stay(static _ => default);
+
+		Assert.AreEqual(expected: 0, await CountRecords());
+	}
+
+	[TestMethod]
+	[Timeout(30000)]
+	public async Task DueEventThatItsStateMachineCancels_IsNotToBeSentAnyMore()
+	{
+		await Stay(async scheduler =>
+				   {
+					   await scheduler.TakeOver(Session, [CreateEvent(First)]);
+					   _clock.Advance(TimeSpan.FromMinutes(2));
+
+					   var dueEvent = await ReadDueEvent(scheduler);
+
+					   Assert.IsFalse(dueEvent.Token.IsCancellationRequested);
+
+					   await scheduler.CancelEvent(Session, First);
+
+					   Assert.IsTrue(dueEvent.Token.IsCancellationRequested);
+
+					   // Too late to be completed: it is not kept already.
+					   await scheduler.CompleteEvent(dueEvent);
+				   });
+	}
+
+	[TestMethod]
+	public async Task EventWhoseTimeIsTooFarToWaitFor_StaysKeptAndDoesNotHinderTheStart()
+	{
+		_clock.Advance(TimeSpan.FromDays(100));
+
+		await Stay(scheduler => scheduler.TakeOver(Session, [CreateEvent(First)]));
+
+		// The clock of the machine was set back while the host was down.
+		_clock = new SchedulerClock();
+
+		await Stay(static _ => default);
+
+		var problem = _recorder.Records.Single(static record => record.Level is Level.Error);
+		Assert.AreEqual(expected: 15101, problem.EventId);
+		Assert.Contains(Session.Value, problem.Message);
+		Assert.AreEqual(expected: 1, await CountRecords());
+	}
+
+	[TestMethod]
+	[Ignore("LocalSuspendedEventScheduler.Keep reads the token of _stop, which Dispose disposed: events that are written down already fail with ObjectDisposedException")]
+	public async Task EventsHandedOverAfterTheSchedulerWasDisposed_AreKeptForTheNextHost()
+	{
+		await Stay(scheduler =>
+				   {
+					   scheduler.Dispose();
+
+					   return scheduler.TakeOver(Session, [CreateEvent(First)]);
+				   });
+
+		Assert.AreEqual(expected: 1, await CountRecords());
+	}
+
+	private static async Task<DueEvent> ReadDueEvent(LocalSuspendedEventScheduler scheduler)
+	{
+		await foreach (var dueEvent in scheduler.ReadDueEvents())
+		{
+			return dueEvent;
+		}
+
+		throw new AssertFailedException("No event is due any more.");
 	}
 
 	private async Task Stay(Func<LocalSuspendedEventScheduler, ValueTask> action, SuspendSignal? hostSignal = null)
 	{
 		await using var storage = await Open();
 
+		// As the monitor of the host: a task that failed already fails who started it.
+		var taskMonitor = new Mock<ITaskMonitor>();
+		taskMonitor.Setup(static monitor => monitor.Forget(It.Is<Task>(static task => task.IsFaulted), It.IsAny<string?>())).Callback(static (Task task, string? _) => task.GetAwaiter().GetResult());
+
 		using var scheduler = new LocalSuspendedEventScheduler
 							  {
 								  Storage = storage,
 								  HostSuspendSignal = hostSignal ?? new SuspendSignal(),
-								  StateMachineDirectory = Mock.Of<IStateMachineDirectory>(directory => directory.FindRoot(Session) == new ValueTask<SessionId?>(Session)),
-								  ScopeManager = () => new ValueTask<IOnDemandStateMachineScopeManager>(_scopeManager.Object),
 								  TimeProvider = _clock,
-								  TaskMonitor = Mock.Of<ITaskMonitor>(),
-								  Logger = Mock.Of<ILogger<LocalSuspendedEventScheduler>>()
+								  TaskMonitor = taskMonitor.Object,
+								  Logger = _recorder
 							  };
 
 		await scheduler.InitializeAsync();

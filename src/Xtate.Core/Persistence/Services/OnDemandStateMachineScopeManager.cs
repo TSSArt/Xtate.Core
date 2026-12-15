@@ -203,7 +203,7 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	/// </summary>
 	protected override async ValueTask<StateMachineResult> Run(StateMachineClass stateMachineClass, SecurityContext securityContext)
 	{
-		// The previous stay of the session is waited for here, before the session is known to the collection: an event
+		// The previous stay of the session is waited for here, before the session is registered: an event
 		// that comes meanwhile is refused and does not wait for this start, which waits for a tree that may wait for
 		// the sender of the event. A machine of the session that is still here is not waited for: the start fails.
 		while (!IsInMemory(stateMachineClass.SessionId) && StateMachineTreeCollection.Find(stateMachineClass.SessionId) is { } previousStay)

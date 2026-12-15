@@ -17,28 +17,40 @@
 
 namespace Xtate.IoC.Tools.Services;
 
+/// <summary>
+///     Holds the value of one <see cref="Safe{T}" />. The service is asked for by the first call, not when the delegate is made, and
+///     nobody waits for it: while it is being created, the value is <see langword="null" />. So a log record that is written
+///     during the creation of a service neither waits for that service nor fails.
+/// </summary>
 [InstantiatedByIoC]
 public sealed class SafeFactory<T>
 {
-	private readonly T? _value;
+	private static readonly Task<T?> Creating = new TaskCompletionSource<T?>().Task;
 
-	private SafeFactory(T? value) => _value = value;
+	private Task<T?>? _task;
 
-	private T? GetValue() => _value;
+	public required Func<ValueTask<T?>> Factory { private get; [SetByIoC] init; }
 
 	[CalledByIoC]
 	public Safe<T> GetValueFunc() => GetValue;
 
-	[CalledByIoC]
-	public static async ValueTask<SafeFactory<T>> Constructor(Func<ValueTask<T?>> factory)
+	private T? GetValue()
 	{
-		try
+		// Creating is there before the factory is called: a call that comes from inside the factory gets null and does not call it again.
+		if (Interlocked.CompareExchange(ref _task, Creating, comparand: null) is null)
 		{
-			return new SafeFactory<T>(await factory().ConfigureAwait(false));
+			_task = CallFactory();
 		}
-		catch (DependencyInjectionException ex) when (ex.GetBaseException() is MissedServiceException)
+
+		if (_task is not { IsCompleted: true } task || IsServiceMissed(task))
 		{
-			return new SafeFactory<T>(default);
+			return default;
 		}
+
+		return task.GetAwaiter().GetResult();
 	}
+
+	private async Task<T?> CallFactory() => await Factory().ConfigureAwait(false);
+
+	private static bool IsServiceMissed(Task task) => task.Exception?.InnerException is DependencyInjectionException ex && ex.GetBaseException() is MissedServiceException;
 }

@@ -122,6 +122,8 @@ internal sealed class SharedServicesRecorder : IStateMachineDirectory, ISuspende
 
 #region Interface IStateMachineDirectory
 
+	public ValueTask<IReadOnlyList<SessionId>> GetUnfinishedTrees() => new([]);
+
 	public async ValueTask MachineEnded(SessionId sessionId)
 	{
 		_endedAsked.TrySetResult();
@@ -223,6 +225,15 @@ internal sealed class SharedServicesRecorder : IStateMachineDirectory, ISuspende
 #endregion
 
 #region Interface ISuspendedEventScheduler
+
+	public async IAsyncEnumerable<DueEvent> ReadDueEvents()
+	{
+		await Task.CompletedTask;
+
+		yield break;
+	}
+
+	public ValueTask CompleteEvent(DueEvent dueEvent) => default;
 
 	public async ValueTask TakeOver(SessionId sessionId, IReadOnlyList<PersistedScheduledEvent> scheduledEvents)
 	{

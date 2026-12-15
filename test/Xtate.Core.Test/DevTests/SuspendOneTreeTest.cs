@@ -82,14 +82,14 @@ public class SuspendOneTreeTest
 		await host.Start();
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var trees = await container.GetRequiredService<IOnDemandStateMachineScopeManager>();
 
 		var resultA = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionA }, SecurityContext.Standard);
 		var resultB = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionB }, SecurityContext.Standard);
 
 		// The child of A is in s2 when its tree is suspended.
-		await Send(collection, sessionA, name: @"go");
+		await Send(dispatcher, sessionA, name: @"go");
 		await labels.WaitFor(label: @"s2", count: 1);
 
 		await trees.SuspendTree(sessionA);
@@ -98,15 +98,15 @@ public class SuspendOneTreeTest
 		Assert.IsTrue(storageProvider.ContainsPartition("sm-" + sessionA), message: "The storage of A was removed.");
 
 		// B was not suspended with A.
-		await Send(collection, sessionB, name: @"go");
+		await Send(dispatcher, sessionB, name: @"go");
 		await labels.WaitFor(label: @"s2", count: 2);
-		await Send(collection, sessionB, name: @"next");
+		await Send(dispatcher, sessionB, name: @"next");
 		await resultB.GetResult();
 		Assert.AreEqual(expected: 1, labels.Count(@"fin"));
 
 		// A is resumed in the same host: its child is still in s2.
 		var resumedA = await scopeManager.Start(new ResumedStateMachine(sessionA), SecurityContext.Standard);
-		await Send(collection, sessionA, name: @"next");
+		await Send(dispatcher, sessionA, name: @"next");
 		await resumedA.GetResult();
 
 		Assert.AreEqual(expected: 2, labels.Count(@"fin"));
@@ -131,14 +131,14 @@ public class SuspendOneTreeTest
 		await host.Start();
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var trees = await container.GetRequiredService<IOnDemandStateMachineScopeManager>();
 
 		var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 
 		// The child takes "work" and stays in the middle of that macrostep (its log waits) while its tree is suspended.
 		labels.Hold(@"busy");
-		await Send(collection, sessionId, name: @"go");
+		await Send(dispatcher, sessionId, name: @"go");
 		await labels.WaitFor(label: @"busy", count: 1);
 
 		var suspend = trees.SuspendTree(sessionId).AsTask();
@@ -163,7 +163,7 @@ public class SuspendOneTreeTest
 		await suspend;
 
 		var resumed = await resume;
-		await Send(collection, sessionId, name: @"next");
+		await Send(dispatcher, sessionId, name: @"next");
 		await resumed.GetResult();
 
 		Assert.AreEqual(expected: 1, labels.Count(@"fin"));
@@ -188,10 +188,10 @@ public class SuspendOneTreeTest
 			await host.Start();
 
 			var scopeManager = await firstContainer.GetRequiredService<IStateMachineScopeManager>();
-			var collection = await firstContainer.GetRequiredService<IStateMachineCollection>();
+			var dispatcher = await firstContainer.GetRequiredService<IStateMachineDispatcher>();
 			var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 
-			await Send(collection, sessionId, name: @"go");
+			await Send(dispatcher, sessionId, name: @"go");
 			await labels.WaitFor(label: @"s2", count: 1);
 
 			await host.Suspend();
@@ -206,12 +206,12 @@ public class SuspendOneTreeTest
 
 			// Nothing is resumed when the host starts: the machine is resumed when the host is asked to.
 			var scopeManager = await secondContainer.GetRequiredService<IStateMachineScopeManager>();
-			var collection = await secondContainer.GetRequiredService<IStateMachineCollection>();
+			var dispatcher = await secondContainer.GetRequiredService<IStateMachineDispatcher>();
 
 			Assert.IsNull((await secondContainer.GetRequiredService<StateMachineTreeCollection>()).Find(sessionId));
 
 			await scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard);
-			await Send(collection, sessionId, name: @"next");
+			await Send(dispatcher, sessionId, name: @"next");
 
 			await labels.WaitFor(label: @"fin", count: 1);
 
@@ -230,6 +230,6 @@ public class SuspendOneTreeTest
 																					 new SharedServicesRecorder().AddTo(services);
 																				 });
 
-	private static ValueTask Send(IStateMachineCollection collection, SessionId sessionId, string name) =>
-		collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
+	private static ValueTask Send(IStateMachineDispatcher dispatcher, SessionId sessionId, string name) =>
+		dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
 }

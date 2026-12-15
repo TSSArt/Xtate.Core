@@ -17,45 +17,24 @@
 
 using Xtate.DataModel;
 using Xtate.Interpreter;
-using Xtate.Logging;
 using Xtate.StateMachine;
 
 namespace Xtate.StateMachineHost.Services;
 
-public class StateMachineCollection : IStateMachineCollection
+/// <summary>
+///     The state machines in memory of this host, by session. The scope manager keeps it up to date, and
+///     <see cref="IStateMachineDispatcher" /> reaches a state machine through it. The controllers stay here: they belong to
+///     the scopes of their state machines, and nobody gets one from this class. It starts nothing and asks nobody.
+/// </summary>
+[InstantiatedByIoC]
+public class StateMachineCollection
 {
-	private const int DestroyOfAbsentEventId = 14601;
-
 	private readonly ExtDictionary<SessionId, IStateMachineController> _controllers = [];
 
-	public required ILogger<StateMachineCollection> LoggerBase { private get; [SetByIoC] init; }
-
-	public required IDeadLetterQueue<IStateMachineCollection> DeadLetterQueue { private get; [SetByIoC] init; }
-
-#region Interface IStateMachineCollection
-
-	public virtual async ValueTask Dispatch(SessionId sessionId, IIncomingEvent incomingEvent, CancellationToken token)
-	{
-		if (!await TryDispatch(sessionId, incomingEvent, token).ConfigureAwait(false))
-		{
-			await DispatchToAbsent(sessionId, incomingEvent, token).ConfigureAwait(false);
-		}
-	}
-
-	public virtual async ValueTask Destroy(SessionId sessionId, Exception? reason)
-	{
-		var (found, controller) = await _controllers.TryGetValueAsync(sessionId).ConfigureAwait(false);
-
-		if (found)
-		{
-			await controller.Destroy(reason).ConfigureAwait(false);
-		}
-		else
-		{
-			await LoggerBase.Write(Level.Debug, DestroyOfAbsentEventId, $@"No state machine runs to destroy. SessionId: [{sessionId:@sessionId}]").ConfigureAwait(false);
-		}
-	}
-
+	/// <summary>
+	///     The state machine of the session is about to start: an event or a command for it waits until <see cref="SetController" />
+	///     or <see cref="Unregister" />.
+	/// </summary>
 	public virtual void Register(SessionId sessionId)
 	{
 		var tryAddPending = _controllers.TryAddPending(sessionId);
@@ -63,7 +42,7 @@ public class StateMachineCollection : IStateMachineCollection
 		Infra.Assert(tryAddPending);
 	}
 
-	public virtual void SetController(SessionId sessionId, IStateMachineController controller)
+	public void SetController(SessionId sessionId, IStateMachineController controller)
 	{
 		var tryAdd = _controllers.TryAdd(sessionId, controller);
 
@@ -72,11 +51,9 @@ public class StateMachineCollection : IStateMachineCollection
 
 	public virtual void Unregister(SessionId sessionId) => _controllers.TryRemove(sessionId, out _);
 
-#endregion
-
-	/// <summary>Gives the event to the state machine of the session, when it is in memory.</summary>
+	/// <summary>Gives the event to the state machine of the session. One that is being started is waited for.</summary>
 	/// <returns><see langword="false" /> when no state machine of the session is in memory: nothing was done with the event.</returns>
-	protected async ValueTask<bool> TryDispatch(SessionId sessionId, IIncomingEvent incomingEvent, CancellationToken token)
+	public async ValueTask<bool> TryDispatch(SessionId sessionId, IIncomingEvent incomingEvent, CancellationToken token)
 	{
 		var (found, controller) = await _controllers.TryGetValueAsync(sessionId).ConfigureAwait(false);
 
@@ -95,6 +72,19 @@ public class StateMachineCollection : IStateMachineCollection
 		return true;
 	}
 
-	/// <summary>The event is for a session whose state machine is not in memory: by default it goes to the dead letters.</summary>
-	protected virtual ValueTask DispatchToAbsent(SessionId sessionId, IIncomingEvent incomingEvent, CancellationToken token) => DeadLetterQueue.Enqueue(sessionId, incomingEvent);
+	/// <summary>Destroys the state machine of the session and waits until it ended. One that is being started is waited for.</summary>
+	/// <returns><see langword="false" /> when no state machine of the session is in memory: nothing was destroyed.</returns>
+	public async ValueTask<bool> TryDestroy(SessionId sessionId, Exception? reason)
+	{
+		var (found, controller) = await _controllers.TryGetValueAsync(sessionId).ConfigureAwait(false);
+
+		if (!found)
+		{
+			return false;
+		}
+
+		await controller.Destroy(reason).ConfigureAwait(false);
+
+		return true;
+	}
 }

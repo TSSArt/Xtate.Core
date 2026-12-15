@@ -36,9 +36,9 @@ public class ScxmlSerializerWriterTest
 	}
 
 	[TestMethod]
-	[DataRow("Warning", "<log level=\"Warning\" label=\"a\"")]
-	[DataRow("verbose", "<log level=\"Verbose\" label=\"a\"")]
-	[DataRow("Info", "<log label=\"a\"")]
+	[DataRow("warning", "<log level=\"warning\" label=\"a\"")]
+	[DataRow("verbose", "<log level=\"verbose\" label=\"a\"")]
+	[DataRow("info", "<log label=\"a\"")]
 	public void LogLevelSurvivesSerializationAndDefaultIsOmitted(string level, string expected)
 	{
 		var xml = Serialize($"<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'><final><onentry><log level='{level}' label='a'/></onentry></final></scxml>");

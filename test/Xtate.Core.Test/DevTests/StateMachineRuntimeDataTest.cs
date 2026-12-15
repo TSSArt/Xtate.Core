@@ -97,22 +97,22 @@ public class StateMachineRuntimeDataTest
 		var sessionId = SessionId.FromString("runtime-data-shared");
 		await using var container = Container.Create<StateMachineProcessorModule>(services => AddServices(services, labels, probes));
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 		await labels.WaitFor(label: "child-idle", count: 1);
 		await labels.WaitFor(label: "root-idle", count: 1);
 
-		await Dispatch(collection, sessionId, name: "setRoot");
+		await Dispatch(dispatcher, sessionId, name: "setRoot");
 		await labels.WaitFor(label: "root-idle", count: 2);
-		await Dispatch(collection, sessionId, name: "probeChild");
+		await Dispatch(dispatcher, sessionId, name: "probeChild");
 		await labels.WaitFor(label: "child-idle", count: 2);
 		var childAfterRoot = probes.Seen("child");
 
-		await Dispatch(collection, sessionId, name: "setChild");
+		await Dispatch(dispatcher, sessionId, name: "setChild");
 		await labels.WaitFor(label: "child-idle", count: 3);
-		await Dispatch(collection, sessionId, name: "probeRoot");
+		await Dispatch(dispatcher, sessionId, name: "probeRoot");
 		await labels.WaitFor(label: "root-idle", count: 3);
-		await Dispatch(collection, sessionId, name: "finish");
+		await Dispatch(dispatcher, sessionId, name: "finish");
 		await result.GetResult();
 
 		Assert.AreEqual(expected: "root", childAfterRoot, message: "a service of the root sets the object of a child started before it");
@@ -132,11 +132,11 @@ public class StateMachineRuntimeDataTest
 		await using (var firstContainer = CreateContainer(storageProvider, labels, probes))
 		{
 			var scopeManager = await firstContainer.GetRequiredService<IStateMachineScopeManager>();
-			var collection = await firstContainer.GetRequiredService<IStateMachineCollection>();
+			var dispatcher = await firstContainer.GetRequiredService<IStateMachineDispatcher>();
 			var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 			await labels.WaitFor(label: "child-idle", count: 1);
 			await labels.WaitFor(label: "root-idle", count: 1);
-			await Dispatch(collection, sessionId, name: "setRoot");
+			await Dispatch(dispatcher, sessionId, name: "setRoot");
 			await labels.WaitFor(label: "root-idle", count: 2);
 			var suspendControl = await firstContainer.GetRequiredService<IHostSuspendControl>();
 			suspendControl.Suspend();
@@ -147,13 +147,13 @@ public class StateMachineRuntimeDataTest
 		{
 			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
 			await host.Start();
-			var collection = await secondContainer.GetRequiredService<IStateMachineCollection>();
+			var dispatcher = await secondContainer.GetRequiredService<IStateMachineDispatcher>();
 
-			await Dispatch(collection, sessionId, name: "probeChild");
+			await Dispatch(dispatcher, sessionId, name: "probeChild");
 			await labels.WaitFor(label: "child-idle", count: 2);
-			await Dispatch(collection, sessionId, name: "probeRoot");
+			await Dispatch(dispatcher, sessionId, name: "probeRoot");
 			await labels.WaitFor(label: "root-idle", count: 3);
-			await Dispatch(collection, sessionId, name: "finish");
+			await Dispatch(dispatcher, sessionId, name: "finish");
 			await labels.WaitFor(label: "fin", count: 1);
 			await host.Stop();
 		}
@@ -214,8 +214,8 @@ public class StateMachineRuntimeDataTest
 		Assert.AreEqual(expected: "write", runtimeData.RuntimeData["grants"].AsString());
 	}
 
-	private static ValueTask Dispatch(IStateMachineCollection collection, SessionId sessionId, string name) =>
-		collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
+	private static ValueTask Dispatch(IStateMachineDispatcher dispatcher, SessionId sessionId, string name) =>
+		dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
 
 	private static Container CreateContainer(IStorageProvider storageProvider, Labels labels, Probes probes) =>
 		Container.Create<StateMachineProcessorModule, PersistenceModule>(services =>

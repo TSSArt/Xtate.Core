@@ -69,12 +69,12 @@ public class LoggerSourceTest
 
 	[TestMethod]
 	[DataRow("", Level.Info)]
-	[DataRow("level='Info'", Level.Info)]
-	[DataRow("level='Warning'", Level.Warning)]
-	[DataRow("level='Error'", Level.Error)]
-	[DataRow("level='Debug'", Level.Debug)]
-	[DataRow("level='Trace'", Level.Trace)]
-	[DataRow("level='Verbose'", Level.Verbose)]
+	[DataRow("level='info'", Level.Info)]
+	[DataRow("level='warning'", Level.Warning)]
+	[DataRow("level='error'", Level.Error)]
+	[DataRow("level='debug'", Level.Debug)]
+	[DataRow("level='trace'", Level.Trace)]
+	[DataRow("level='verbose'", Level.Verbose)]
 	public async Task LogElementRecordHasLevelOfElement(string attribute, Level expected)
 	{
 		var records = await Run(

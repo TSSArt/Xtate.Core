@@ -20,6 +20,7 @@ using Xtate.Class;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.IoC.Tools;
 using Xtate.Logging;
 using Xtate.Logging.Extensions;
 using Xtate.Persistence;
@@ -45,15 +46,26 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 	private const int DestroyAllEventId = 14906;
 
+	private const int HostDisposedEventId = 14907;
+
 	private ConcurrentDictionary<SessionId, (IServiceScope Scope, Task<IStateMachineController?> Controller, Task<DataModelValue> Result)>? _scopes = new();
 
 	public required ILogger<StateMachineScopeManager> LoggerBase { private get; [SetByIoC] init; }
 
 	public required IServiceScopeFactory ServiceScopeFactory { private get; [SetByIoC] init; }
 
-	public required IStateMachineCollection StateMachineCollection { private get; [SetByIoC] init; }
+	public required StateMachineCollection StateMachineCollection { private get; [SetByIoC] init; }
 
 	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
+
+	/// <summary>
+	///     The host that is disposed tells it here: the container disposes this manager only after the scope of the last state
+	///     machine, and a state machine that runs does not give its scope up by itself.
+	/// </summary>
+	public required DisposeToken DisposeToken
+	{
+		[SetByIoC] init => value.Token.Register(HostDisposed);
+	}
 
 	/// <summary>The number of state machines that are in memory or are being started.</summary>
 	protected int CountInMemory => _scopes?.Count ?? 0;
@@ -139,6 +151,20 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 	public virtual ValueTask WaitAll() => new(Task.WhenAll(WaitTasks()));
 
 #endregion
+
+	private void HostDisposed()
+	{
+		if (_scopes is { IsEmpty: false } scopes)
+		{
+			LoggerBase.Write(Level.Warning, HostDisposedEventId, $@"The host is disposed without a stop while state machines are in memory. Count: [{scopes.Count:@count}]").Forget(TaskMonitor);
+		}
+
+		// Also without a state machine in memory: one may be about to start.
+		EndAll();
+	}
+
+	/// <summary>Ends the state machines of a host that is disposed without a stop: without their exit handlers.</summary>
+	protected virtual void EndAll() => DisposeAsyncCore().Forget(TaskMonitor);
 
 	/// <summary>Whether a state machine of the session is in memory, or is being started.</summary>
 	protected bool IsInMemory(SessionId sessionId) => _scopes?.ContainsKey(sessionId) == true;
@@ -329,6 +355,14 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 		if (scopes.TryAdd(stateMachineClass.SessionId, (serviceScope, controllerTask, resultTask)))
 		{
+			// Disposed meanwhile: nobody looks into these scopes any more, so nobody would end the state machine.
+			if (_scopes is null && scopes.TryRemove(stateMachineClass.SessionId, out _))
+			{
+				serviceScope.Dispose();
+
+				Infra.EnsureNotDisposed(condition: false, this);
+			}
+
 			return serviceScope;
 		}
 

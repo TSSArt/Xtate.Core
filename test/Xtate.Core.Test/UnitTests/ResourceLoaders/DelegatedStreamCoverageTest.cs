@@ -66,7 +66,6 @@ public class DelegatedStreamCoverageTest
 		stream.Position = 0;
 		stream.CopyTo(copied, bufferSize: 16);
 		CollectionAssert.AreEqual(new byte[] { 9, 8, 3 }, copied.ToArray());
-		Assert.IsTrue(stream.CopyToCalled);
 
 		stream.Position = 0;
 		var spanBuffer = new byte[2];
@@ -148,15 +147,7 @@ public class DelegatedStreamCoverageTest
 
 	private sealed class TestDelegatedStream(Stream innerStream) : DelegatedStream(innerStream)
 	{
-		public bool CopyToCalled { get; private set; }
-
 		public void DisposeCore(bool disposing) => Dispose(disposing);
-
-		public override void CopyTo(Stream destination, int bufferSize)
-		{
-			CopyToCalled = true;
-			base.CopyTo(destination, bufferSize);
-		}
 	}
 
 	private sealed class ProbeStream : MemoryStream

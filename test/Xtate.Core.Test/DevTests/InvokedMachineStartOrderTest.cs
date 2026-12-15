@@ -85,7 +85,7 @@ public class InvokedMachineStartOrderTest
 																												 services.AddConstant<ILogController>(labels);
 																												 new SharedServicesRecorder { AnswersLater = serviceAnswersLater }.AddTo(services);
 																												 services.AddSharedImplementation<StartOrder>(SharedWithin.Container)
-																														 .For<IStateMachineCollection>()
+																														 .For<StateMachineCollection>()
 																														 .For<IExternalServiceGlobalCollection>();
 																											 });
 
@@ -93,12 +93,13 @@ public class InvokedMachineStartOrderTest
 		await host.Start();
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var startOrder = (StartOrder)await container.GetRequiredService<IStateMachineCollection>();
+		var startOrder = (StartOrder)await container.GetRequiredService<StateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var trees = await container.GetRequiredService<IOnDemandStateMachineScopeManager>();
 
 		// The invoke is started.
 		var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
-		await Send(startOrder, sessionId, name: @"go");
+		await Send(dispatcher, sessionId, name: @"go");
 		await labels.WaitFor(label: @"s2", count: 1);
 
 		Assert.AreEqual(expected: 1, startOrder.ReachableInvokes);
@@ -109,7 +110,7 @@ public class InvokedMachineStartOrderTest
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => result.GetResult().AsTask());
 
 		var resumed = await scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard);
-		await Send(startOrder, sessionId, name: @"next");
+		await Send(dispatcher, sessionId, name: @"next");
 		await resumed.GetResult();
 
 		Assert.AreEqual(expected: 2, startOrder.ReachableInvokes);
@@ -120,8 +121,8 @@ public class InvokedMachineStartOrderTest
 		await host.Stop();
 	}
 
-	private static ValueTask Send(IStateMachineCollection collection, SessionId sessionId, string name) =>
-		collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
+	private static ValueTask Send(IStateMachineDispatcher dispatcher, SessionId sessionId, string name) =>
+		dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
 
 	/// <summary>
 	///     Sees both moments: the session of a machine becomes known, and an invoke becomes reachable. The session of an

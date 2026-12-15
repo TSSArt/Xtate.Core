@@ -85,7 +85,7 @@ public class SendToSuspendedMachineDefectTest
 		await host.Start();
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		StateMachineClass machineB = invoked
 			? new ScxmlStringInvokedStateMachine(MachineB)
 			  {
@@ -98,7 +98,7 @@ public class SendToSuspendedMachineDefectTest
 
 		// A stays in the middle of its macrostep (its first log waits) while the host is suspended.
 		labels.Hold(@"busy");
-		await collection.Dispatch(sessionA, new IncomingEvent(new EventEntity(@"go")) { Type = EventType.External }, CancellationToken.None);
+		await dispatcher.Dispatch(sessionA, new IncomingEvent(new EventEntity(@"go")) { Type = EventType.External }, CancellationToken.None);
 		await labels.WaitFor(label: @"busy", count: 1);
 
 		var suspend = host.Suspend().AsTask();
@@ -136,10 +136,10 @@ public class SendToSuspendedMachineDefectTest
 		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
 		await host.Start();
 
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var incomingEvent = new IncomingEvent(new EventEntity(@"hello")) { Type = EventType.External };
 
-		await Assert.ThrowsExactlyAsync<EventRefusedException>(() => collection.Dispatch(SessionId.FromString(@"send-to-nobody"), incomingEvent, CancellationToken.None).AsTask());
+		await Assert.ThrowsExactlyAsync<EventRefusedException>(() => dispatcher.Dispatch(SessionId.FromString(@"send-to-nobody"), incomingEvent, CancellationToken.None).AsTask());
 	}
 
 	private static Container CreateContainer(IStorageProvider storageProvider, IPersistenceOptions persistenceOptions, Labels labels) =>

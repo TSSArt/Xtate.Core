@@ -71,15 +71,15 @@ public class InvokeRestartedWithSameIdDefectTest
 																					  services.AddSharedImplementation<EndingSlowlyController>(SharedWithin.Scope).For<IExternalServiceController>();
 																				  });
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		_ = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 		await runs.WaitFor(count: 1, labels);
 
 		try
 		{
-			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("leave")) { Type = EventType.External }, CancellationToken.None);
+			await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("leave")) { Type = EventType.External }, CancellationToken.None);
 			await labels.WaitFor(label: "resting", count: 1);
-			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("enter")) { Type = EventType.External }, CancellationToken.None);
+			await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("enter")) { Type = EventType.External }, CancellationToken.None);
 
 			await runs.WaitFor(count: 2, labels);
 		}
@@ -89,7 +89,7 @@ public class InvokeRestartedWithSameIdDefectTest
 		}
 
 		// The machine still works with the new invoke: it leaves its state again. A failed machine has ended and would not.
-		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("leave")) { Type = EventType.External }, CancellationToken.None);
+		await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("leave")) { Type = EventType.External }, CancellationToken.None);
 		await labels.WaitFor(label: "resting", count: 2);
 
 		Assert.AreEqual(expected: 0, labels.Count("failed"));

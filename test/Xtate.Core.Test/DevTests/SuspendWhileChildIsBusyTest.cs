@@ -81,12 +81,12 @@ public class SuspendWhileChildIsBusyTest
 			await host.Start();
 
 			var scopeManager = await firstContainer.GetRequiredService<IStateMachineScopeManager>();
-			var collection = await firstContainer.GetRequiredService<IStateMachineCollection>();
+			var dispatcher = await firstContainer.GetRequiredService<IStateMachineDispatcher>();
 			var parent = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 
 			// The child takes "work" and stays in the middle of that macrostep (its log waits) while the host is suspended.
 			labels.Hold(@"busy");
-			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"go")) { Type = EventType.External }, CancellationToken.None);
+			await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"go")) { Type = EventType.External }, CancellationToken.None);
 			await labels.WaitFor(label: @"busy", count: 1);
 
 			var suspend = host.Suspend().AsTask();
@@ -111,8 +111,8 @@ public class SuspendWhileChildIsBusyTest
 			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
 			await host.Start();
 
-			var collection = await secondContainer.GetRequiredService<IStateMachineCollection>();
-			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"next")) { Type = EventType.External }, CancellationToken.None);
+			var dispatcher = await secondContainer.GetRequiredService<IStateMachineDispatcher>();
+			await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"next")) { Type = EventType.External }, CancellationToken.None);
 
 			await labels.WaitFor(label: @"fin", count: 1);
 

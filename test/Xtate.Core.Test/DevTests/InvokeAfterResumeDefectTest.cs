@@ -126,14 +126,14 @@ public class InvokeAfterResumeDefectTest
 			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
 			await host.Start();
 
-			var collection = await secondContainer.GetRequiredService<IStateMachineCollection>();
+			var dispatcher = await secondContainer.GetRequiredService<IStateMachineDispatcher>();
 
-			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("again")) { Type = EventType.External }, CancellationToken.None);
+			await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("again")) { Type = EventType.External }, CancellationToken.None);
 
 			// `a` again: its invoke runs and ends, so the machine is in `b` once more.
 			await labels.WaitFor(label: "b", count: 2);
 
-			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
+			await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
 
 			await labels.WaitFor(label: "fin", count: 1);
 
@@ -155,13 +155,13 @@ public class InvokeAfterResumeDefectTest
 		await using var container = CreateContainer(storageProvider, persistenceOptions, labels);
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 
 		await labels.WaitFor(label: "b", count: 1);
-		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("again")) { Type = EventType.External }, CancellationToken.None);
+		await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("again")) { Type = EventType.External }, CancellationToken.None);
 		await labels.WaitFor(label: "b", count: 2);
-		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
+		await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
 
 		await result.GetResult();
 

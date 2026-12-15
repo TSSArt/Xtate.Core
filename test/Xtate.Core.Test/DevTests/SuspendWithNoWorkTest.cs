@@ -123,7 +123,7 @@ public class SuspendWithNoWorkTest
 		await host.Start();
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
 		// Started: the parent and the child it invokes wait for an event, so the tree is suspended after its idle time.
 		var started = await scopeManager.Start(new ScxmlStringStateMachine(ParentWithChild) { SessionId = sessionId }, SecurityContext.Standard);
@@ -145,7 +145,7 @@ public class SuspendWithNoWorkTest
 
 		// Resumed for "go": the parent passes the work to the child, the child does it, and the tree is suspended again.
 		var resumed = await scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard);
-		await Send(collection, sessionId, name: @"go");
+		await Send(dispatcher, sessionId, name: @"go");
 		await labels.WaitFor(label: @"s2", count: 1);
 
 		await SuspendedAfterIdleTime(clock, resumed);
@@ -153,7 +153,7 @@ public class SuspendWithNoWorkTest
 
 		// Resumed for "next": the child ends, then the parent; nothing of the machine is left.
 		var last = await scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard);
-		await Send(collection, sessionId, name: @"next");
+		await Send(dispatcher, sessionId, name: @"next");
 		await last.GetResult();
 
 		Assert.AreEqual(expected: 1, labels.Count(@"fin"));
@@ -180,7 +180,7 @@ public class SuspendWithNoWorkTest
 		await host.Start();
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
 		var startedAt = clock.GetUtcNow().UtcDateTime;
 		var started = await scopeManager.Start(new ScxmlStringStateMachine(WithDelayedEvent) { SessionId = sessionId }, SecurityContext.Standard);
@@ -200,7 +200,7 @@ public class SuspendWithNoWorkTest
 
 		// The event left the machine: suspended once more, the machine has nothing to hand over.
 		var resumedForPing = await scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard);
-		await Send(collection, sessionId, name: @"ping");
+		await Send(dispatcher, sessionId, name: @"ping");
 		await labels.WaitFor(label: @"ping", count: 1);
 
 		await SuspendedAfterIdleTime(clock, resumedForPing);
@@ -212,7 +212,7 @@ public class SuspendWithNoWorkTest
 		clock.Advance(TimeSpan.FromHours(2));
 
 		var resumed = await scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard);
-		await Send(collection, sessionId, name: @"finish");
+		await Send(dispatcher, sessionId, name: @"finish");
 		await resumed.GetResult();
 
 		Assert.AreEqual(expected: 0, labels.Count(@"late"));
@@ -241,7 +241,7 @@ public class SuspendWithNoWorkTest
 		await host.Start();
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
 		var started = await scopeManager.Start(new ScxmlStringStateMachine(WithDelayedEvent) { SessionId = sessionId }, SecurityContext.Standard);
 
@@ -257,7 +257,7 @@ public class SuspendWithNoWorkTest
 		// While the tree settles it takes the events of state machines only, so this one is sent as one of them.
 		suspendedEvents.Refuses = false;
 
-		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"ping")) { Type = EventType.External, OriginType = Const.ScxmlIoProcessorId }, CancellationToken.None);
+		await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"ping")) { Type = EventType.External, OriginType = Const.ScxmlIoProcessorId }, CancellationToken.None);
 		await labels.WaitFor(label: @"ping", count: 1);
 
 		await clock.AdvanceUntil(result, IdleTimeout);
@@ -289,7 +289,7 @@ public class SuspendWithNoWorkTest
 		await host.Start();
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
 		// The tree settles and stays so while its delayed event is being taken over.
 		suspendedEvents.Hold();
@@ -300,17 +300,17 @@ public class SuspendWithNoWorkTest
 		await clock.AdvanceUntil(suspendedEvents.Asked, IdleTimeout);
 
 		// The sender of an event from outside is told at once, and sends it again later.
-		await Assert.ThrowsExactlyAsync<EventRefusedException>(() => Send(collection, sessionId, name: @"ping").AsTask());
+		await Assert.ThrowsExactlyAsync<EventRefusedException>(() => Send(dispatcher, sessionId, name: @"ping").AsTask());
 		Assert.AreEqual(expected: 0, labels.Count(@"ping"));
 
 		// An event of a state machine is taken; with it something happened in the tree, so the tree is not suspended.
-		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"ping")) { Type = EventType.External, OriginType = Const.ScxmlIoProcessorId }, CancellationToken.None);
+		await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"ping")) { Type = EventType.External, OriginType = Const.ScxmlIoProcessorId }, CancellationToken.None);
 		await labels.WaitFor(label: @"ping", count: 1);
 
 		suspendedEvents.Release();
 
 		// It works on, and every event is let in again; the delayed event stays handed over.
-		await Send(collection, sessionId, name: @"ping", untilLetIn: true);
+		await Send(dispatcher, sessionId, name: @"ping", untilLetIn: true);
 		await labels.WaitFor(label: @"ping", count: 2);
 
 		Assert.IsFalse(result.IsCompleted);
@@ -371,7 +371,7 @@ public class SuspendWithNoWorkTest
 		await host.Start();
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
 		var started = await scopeManager.Start(new ScxmlStringStateMachine(WithCancelledEvent) { SessionId = sessionId }, SecurityContext.Standard);
 
@@ -382,7 +382,7 @@ public class SuspendWithNoWorkTest
 
 		// The resumed machine cancels the event it does not have any more.
 		var resumed = await scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard);
-		await Send(collection, sessionId, name: @"stop");
+		await Send(dispatcher, sessionId, name: @"stop");
 		await resumed.GetResult();
 
 		CollectionAssert.AreEqual(new[] { "late-send" }, suspendedEvents.SendsCancelledBy(sessionId).Select(sendId => sendId.Value).ToArray());
@@ -450,11 +450,11 @@ public class SuspendWithNoWorkTest
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => result);
 	}
 
-	private static ValueTask Send(IStateMachineCollection collection, SessionId sessionId, string name) =>
-		collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
+	private static ValueTask Send(IStateMachineDispatcher dispatcher, SessionId sessionId, string name) =>
+		dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
 
 	/// <summary>Sends the event as its sender does: again, as long as it is refused.</summary>
-	private static async Task Send(IStateMachineCollection collection,
+	private static async Task Send(IStateMachineDispatcher dispatcher,
 								   SessionId sessionId,
 								   string name,
 								   bool untilLetIn)
@@ -463,7 +463,7 @@ public class SuspendWithNoWorkTest
 		{
 			try
 			{
-				await Send(collection, sessionId, name);
+				await Send(dispatcher, sessionId, name);
 
 				return;
 			}

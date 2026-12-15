@@ -59,7 +59,7 @@ public class StateMachineExternalService : ExternalServiceBase, IEventDispatcher
 
 	public required IStateMachineLocation StateMachineLocation { private get; [SetByIoC] init; }
 
-	public required IStateMachineCollection StateMachineCollection { private get; [SetByIoC] init; }
+	public required IStateMachineDispatcher StateMachineDispatcher { private get; [SetByIoC] init; }
 
 	public required IStateMachineSessionId ParentStateMachineSessionId { private get; [SetByIoC] init; }
 
@@ -125,7 +125,7 @@ public class StateMachineExternalService : ExternalServiceBase, IEventDispatcher
 		{
 			using var combinedToken = CancellationTokenSource.CreateLinkedTokenSource(token, DestroyToken);
 
-			await StateMachineCollection.Dispatch(SessionId, incomingEvent, combinedToken.Token).ConfigureAwait(false);
+			await StateMachineDispatcher.Dispatch(SessionId, incomingEvent, combinedToken.Token).ConfigureAwait(false);
 		}
 		else
 		{
@@ -238,7 +238,7 @@ public class StateMachineExternalService : ExternalServiceBase, IEventDispatcher
 		{
 			_disposed = true;
 
-			await StateMachineCollection.Destroy(SessionId, reason).ConfigureAwait(false);
+			await StateMachineDispatcher.Destroy(SessionId, reason).ConfigureAwait(false);
 		}
 	}
 
@@ -248,7 +248,7 @@ public class StateMachineExternalService : ExternalServiceBase, IEventDispatcher
 		{
 			_disposed = true;
 
-			StateMachineCollection.Destroy(SessionId, reason: null).Forget(TaskMonitor);
+			StateMachineDispatcher.Destroy(SessionId, reason: null).Forget(TaskMonitor);
 		}
 	}
 
@@ -258,7 +258,7 @@ public class StateMachineExternalService : ExternalServiceBase, IEventDispatcher
 		{
 			_disposed = true;
 
-			await StateMachineCollection.Destroy(SessionId, reason: null).ConfigureAwait(false);
+			await StateMachineDispatcher.Destroy(SessionId, reason: null).ConfigureAwait(false);
 		}
 	}
 

@@ -134,7 +134,6 @@ public class MachineLifecycleLogTest
 	}
 
 	[TestMethod]
-	[Ignore("The scope of a running machine keeps the shared services of the container alive, so StateMachineScopeManager is not disposed and the machine runs on")]
 	public async Task HostDisposedWhileAMachineRuns_EndsTheMachine()
 	{
 		var container = Container.Create<StateMachineProcessorModule>();

@@ -237,11 +237,11 @@ public class SystemActionCoverageTest
 	[TestMethod]
 	public async Task DestroyActionNeedsThePermission()
 	{
-		var collection = new Mock<IStateMachineCollection>(MockBehavior.Strict);
+		var dispatcher = new Mock<IStateMachineDispatcher>(MockBehavior.Strict);
 
 		foreach (var securityContext in new[] { SecurityContext.Restricted, SecurityContext.Standard })
 		{
-			var denied = CreateDestroy(xml: "<destroy sessionId='victim' />", new ErrorCollector<DestroyAction>(), collection.Object, new MonitoredTask { Logger = null! }, securityContext);
+			var denied = CreateDestroy(xml: "<destroy sessionId='victim' />", new ErrorCollector<DestroyAction>(), dispatcher.Object, new MonitoredTask { Logger = null! }, securityContext);
 
 			await Assert.ThrowsExactlyAsync<StateMachineSecurityException>(async () => await ((IAction)denied).Execute());
 		}
@@ -268,13 +268,13 @@ public class SystemActionCoverageTest
 		_ = CreateDestroy(xml: "<destroy sessionId='' sessionIdExpr='expr' />", conflictErrors);
 		Assert.HasCount(expected: 2, conflictErrors.Messages);
 
-		var collection = new Mock<IStateMachineCollection>();
+		var dispatcher = new Mock<IStateMachineDispatcher>();
 		SessionId? destroyed = null;
-		collection.Setup(static value => value.Destroy(It.IsAny<SessionId>(), null))
+		dispatcher.Setup(static value => value.Destroy(It.IsAny<SessionId>(), null))
 				  .Callback<SessionId, Exception?>((sessionId, _) => destroyed = sessionId)
 				  .Returns(ValueTask.CompletedTask);
 		var action = CreateDestroy(
-			xml: "<destroy sessionId='child-session' />", new ErrorCollector<DestroyAction>(), collection.Object,
+			xml: "<destroy sessionId='child-session' />", new ErrorCollector<DestroyAction>(), dispatcher.Object,
 			new MonitoredTask { Logger = null! });
 
 		Assert.HasCount(expected: 1, [.. ((IAction)action).GetValues()]);
@@ -319,7 +319,7 @@ public class SystemActionCoverageTest
 
 	private static DestroyAction CreateDestroy(string xml,
 											   ErrorCollector<DestroyAction> errors,
-											   IStateMachineCollection? collection = null,
+											   IStateMachineDispatcher? dispatcher = null,
 											   ITaskMonitor? taskMonitor = null,
 											   SecurityContext? securityContext = null)
 	{
@@ -331,7 +331,7 @@ public class SystemActionCoverageTest
 				   SecurityContext = securityContext ?? SecurityContext.FullAccess,
 				   DisposeToken = default,
 				   TaskMonitor = taskMonitor!,
-				   StateMachineCollection = collection!
+				   StateMachineDispatcher = dispatcher!
 			   };
 	}
 

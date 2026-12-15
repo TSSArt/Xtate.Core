@@ -20,7 +20,6 @@ using Xtate.Logging;
 using Xtate.Logging.Extensions;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Validator;
-using Xtate.TaskMonitor;
 
 namespace Xtate.Scxml.Services;
 
@@ -29,8 +28,6 @@ public class ScxmlDeserializer : IScxmlDeserializer
 	private const int XIncludeNotAllowedEventId = 16501;
 
 	public required ILogger<ScxmlDeserializer> Logger { private get; [SetByIoC] init; }
-
-	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
 
 	public required Func<XmlReader, ValueTask<ScxmlDirector>> ScxmlDirectorFactory { private get; [SetByIoC] init; }
 
@@ -61,12 +58,11 @@ public class ScxmlDeserializer : IScxmlDeserializer
 		{
 			var location = Uri.TryCreate(baseUri, UriKind.Absolute, out var uri) ? uri.ToLogString() : null;
 
-			// Not awaited: the state machine itself is made here, and the enrichers of the interpreter wait for that state machine.
-			Logger.Write(
-					  Level.Debug,
-					  XIncludeNotAllowedEventId,
-					  $@"The document declares the XInclude namespace, but XInclude is not allowed: its include elements are not processed. Location: [{location:@location}]")
-				  .Forget(TaskMonitor);
+			await Logger.Write(
+							Level.Debug,
+							XIncludeNotAllowedEventId,
+							$@"The document declares the XInclude namespace, but XInclude is not allowed: its include elements are not processed. Location: [{location:@location}]")
+						.ConfigureAwait(false);
 		}
 
 		StateMachineValidator.Validate(stateMachine);

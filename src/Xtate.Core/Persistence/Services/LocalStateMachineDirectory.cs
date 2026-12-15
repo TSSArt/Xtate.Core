@@ -16,12 +16,10 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.IoC;
-using Xtate.IoC.Tools;
 using Xtate.Logging;
 using Xtate.Persistence.Extensions;
 using Xtate.Persistence.Internal;
 using Xtate.StateMachine;
-using Xtate.TaskMonitor;
 
 namespace Xtate.Persistence.Services;
 
@@ -30,9 +28,9 @@ namespace Xtate.Persistence.Services;
 ///     <see cref="IStateMachineDirectory" />. It keeps in the storage of the host which state machines there are and
 ///     which trees are suspended, so that outlives the process.
 ///     <para>
-///         When the host starts, the trees that were not suspended for having nothing to do are resumed: they were told
-///         to suspend, ready or not, or were in memory when the process ended. A tree that was idle is resumed by an
-///         event for one of its state machines.
+///         The trees that were not suspended for having nothing to do are unfinished (<see cref="GetUnfinishedTrees" />):
+///         they were told to suspend, ready or not, or were in memory when the process ended. The host resumes them when
+///         it starts. A tree that was idle is resumed by an event for one of its state machines.
 ///     </para>
 ///     <para>
 ///         What has happened already (<see cref="MachineEnded" />, <see cref="TreeSuspended" />,
@@ -44,8 +42,6 @@ namespace Xtate.Persistence.Services;
 [InstantiatedByIoC]
 public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitialization, IDisposable
 {
-	private const int ResumeFailedEventId = 15001;
-
 	private const int WriteFailedEventId = 15002;
 
 	private const int RootKey = 1;
@@ -87,16 +83,15 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 	/// <summary>The trees by their roots.</summary>
 	private readonly Dictionary<SessionId, Tree> _trees = [];
 
+	/// <summary>The roots of the trees a previous host left unfinished and that this host did not start to resume yet.</summary>
+	private readonly HashSet<SessionId> _unfinishedTrees = [];
+
 	public required ITransactionalStorage Storage
 	{
 		[SetByIoC] init => _log = new RecordLog(value);
 	}
 
-	public required Deferred<IOnDemandStateMachineScopeManager> ScopeManager { private get; [SetByIoC] init; }
-
 	public required TimeProvider TimeProvider { private get; [SetByIoC] init; }
-
-	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
 
 	public required ILogger<LocalStateMachineDirectory> Logger { private get; [SetByIoC] init; }
 
@@ -119,6 +114,20 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 
 #region Interface IStateMachineDirectory
 
+	public async ValueTask<IReadOnlyList<SessionId>> GetUnfinishedTrees()
+	{
+		await _lock.WaitAsync().ConfigureAwait(false);
+
+		try
+		{
+			return [.. _unfinishedTrees];
+		}
+		finally
+		{
+			_lock.Release();
+		}
+	}
+
 	public async ValueTask Claim(SessionId rootSessionId, SessionId sessionId)
 	{
 		await _lock.WaitAsync().ConfigureAwait(false);
@@ -130,6 +139,8 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 			await _log.Commit().ConfigureAwait(false);
 
 			ApplyClaimed(rootSessionId, sessionId);
+
+			_unfinishedTrees.Remove(sessionId);
 		}
 		finally
 		{
@@ -154,6 +165,8 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 			await CommitUntilKept(operation: @"machine ended", sessionId, () => NewRecord(RecordType.Ended).AddId(SessionKey, sessionId)).ConfigureAwait(false);
 
 			ApplyEnded(sessionId);
+
+			_unfinishedTrees.Remove(sessionId);
 		}
 		finally
 		{
@@ -236,8 +249,7 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 			}
 		}
 
-		// A tree that was in memory when the process ended did not finish its work, as one that was told to suspend.
-		List<SessionId> resumed = [.. from pair in _trees where pair.Value.ResumesAtStart select pair.Key];
+		_unfinishedTrees.UnionWith(from pair in _trees where pair.Value.ResumesAtStart select pair.Key);
 
 		// Only what is known now is written, in place of every record that was written: a claim of each machine of a
 		// tree, and how the tree is suspended.
@@ -259,40 +271,11 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 		if (Logger.IsEnabled(Level.Info))
 		{
 			var known = _trees.Count;
-			var suspended = known - resumed.Count;
 
 			await Logger.Write(
 							Level.Info, RestoredEventId,
-							$@"Directory of state machines is restored. Trees: [{known:@trees}], ResumedAtStart: [{resumed.Count:@resumed}], LeftSuspended: [{suspended:@suspended}].")
+							$@"Directory of state machines is restored. Trees: [{known:@trees}], ResumedAtStart: [{_unfinishedTrees.Count:@resumed}], LeftSuspended: [{known - _unfinishedTrees.Count:@suspended}].")
 						.ConfigureAwait(false);
-		}
-
-		if (resumed.Count > 0)
-		{
-			Resume(resumed).Forget(TaskMonitor);
-		}
-	}
-
-	private async Task Resume(List<SessionId> rootSessionIds)
-	{
-		var scopeManager = await ScopeManager().ConfigureAwait(false);
-
-		foreach (var rootSessionId in rootSessionIds)
-		{
-			try
-			{
-				await scopeManager.ResumeTree(rootSessionId).ConfigureAwait(false);
-			}
-			catch (Exception ex)
-			{
-				// The tree stays suspended: an event for one of its state machines tries again. A failed resume is reported
-				// where it failed (OnDemandStateMachineScopeManager); what is refused there is only noted here.
-				if (Logger.IsEnabled(Level.Debug))
-				{
-					await Logger.Write(Level.Debug, ResumeFailedEventId, $@"Tree stays suspended: it is not resumed at start. RootSessionId: [{rootSessionId:@rootSessionId}].", ex)
-								.ConfigureAwait(false);
-				}
-			}
 		}
 	}
 

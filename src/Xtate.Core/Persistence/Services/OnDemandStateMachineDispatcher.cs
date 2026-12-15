@@ -16,7 +16,6 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.DataModel;
-using Xtate.IoC.Tools;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
@@ -24,15 +23,15 @@ using Xtate.StateMachineHost.Services;
 namespace Xtate.Persistence.Services;
 
 /// <summary>
-///     The state machines in memory of a host that keeps them only while they have work. An event for a state machine
-///     that is not here resumes the tree of the machine first: the directory (<see cref="IStateMachineDirectory" />)
+///     Delivers events in a host that keeps its state machines in memory only while they have work. An event for a state
+///     machine that is not in memory resumes the tree of the machine first: the directory (<see cref="IStateMachineDirectory" />)
 ///     says which root that is. An event for a session the directory does not
 ///     know goes to the dead letters, as an event for a session that never was.
 /// </summary>
 [InstantiatedByIoC]
-public class OnDemandStateMachineCollection : StateMachineCollection
+public class OnDemandStateMachineDispatcher : StateMachineDispatcher
 {
-	public required Deferred<IOnDemandStateMachineScopeManager> ScopeManager { private get; [SetByIoC] init; }
+	public required IOnDemandStateMachineScopeManager ScopeManager { private get; [SetByIoC] init; }
 
 	public required IStateMachineDirectory StateMachineDirectory { private get; [SetByIoC] init; }
 
@@ -52,11 +51,9 @@ public class OnDemandStateMachineCollection : StateMachineCollection
 			return;
 		}
 
-		var scopeManager = await ScopeManager().ConfigureAwait(false);
+		await ScopeManager.ResumeTree(rootSessionId).ConfigureAwait(false);
 
-		await scopeManager.ResumeTree(rootSessionId).ConfigureAwait(false);
-
-		if (!await TryDispatch(sessionId, incomingEvent, token).ConfigureAwait(false))
+		if (!await StateMachineCollection.TryDispatch(sessionId, incomingEvent, token).ConfigureAwait(false))
 		{
 			throw new EventRefusedException(Resources.Exception_StateMachineIsNotInMemory);
 		}

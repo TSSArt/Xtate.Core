@@ -39,8 +39,11 @@ public class StateMachineInterpreterModule : Module<InterpreterModelBuilderModul
 		Services.AddImplementation<NoExternalConnections>().For<IExternalCommunication>(Option.IfNotRegistered).For<IExternalServiceManager>(Option.IfNotRegistered);
 
 		Services.AddImplementation<InterpreterInfoLogEnricher<Any>>().For<ILogEnricher<Any>>();
-		Services.AddImplementation<InterpreterDebugLogEnricher<Any>>().For<ILogEnricher<Any>>();
-		Services.AddImplementation<InterpreterVerboseLogEnricher<Any>>().For<ILogEnricher<Any>>();
+
+		// Switched off: both ask for the state machine (IStateMachine, IStateMachineContext). A record written while the state machine is
+		// being loaded creates them, and the state machine is loaded a second time (StateMachineLoadedOnceTest).
+		//Services.AddImplementation<InterpreterDebugLogEnricher<Any>>().For<ILogEnricher<Any>>();
+		//Services.AddImplementation<InterpreterVerboseLogEnricher<Any>>().For<ILogEnricher<Any>>();
 
 		Services.AddImplementation<ExceptionEntityParser>().For<IEntityParserHandler>();
 		Services.AddImplementation<StateEntityParser>().For<IEntityParserHandler>();

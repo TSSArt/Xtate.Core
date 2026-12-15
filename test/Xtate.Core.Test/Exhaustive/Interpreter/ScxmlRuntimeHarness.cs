@@ -60,13 +60,13 @@ internal static class ScxmlRuntimeHarness
 																					  if (logger is not null) services.AddConstant(logger);
 																				  });
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var stateMachine = new ScxmlStringStateMachine(scxml);
 		var result = await scopeManager.Start(stateMachine, SecurityContext.FullAccess);
 
 		foreach (var eventName in eventNames)
 		{
-			await collection.Dispatch(stateMachine.SessionId, new IncomingEvent { Name = EventName.FromString(eventName), Type = EventType.External }, CancellationToken.None);
+			await dispatcher.Dispatch(stateMachine.SessionId, new IncomingEvent { Name = EventName.FromString(eventName), Type = EventType.External }, CancellationToken.None);
 		}
 
 		return await result.GetResult();

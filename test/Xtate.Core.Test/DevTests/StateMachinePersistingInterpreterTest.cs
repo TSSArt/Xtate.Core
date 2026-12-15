@@ -136,10 +136,10 @@ public class StateMachinePersistingInterpreterTest
 		await using (var firstContainer = CreateContainer())
 		{
 			var stateMachineScopeManager = await firstContainer.GetRequiredService<IStateMachineScopeManager>();
-			var stateMachineCollection = await firstContainer.GetRequiredService<IStateMachineCollection>();
+			var stateMachineDispatcher = await firstContainer.GetRequiredService<IStateMachineDispatcher>();
 			var stateMachineResult = await stateMachineScopeManager.Start(stateMachine, SecurityContext.Standard);
 
-			await stateMachineCollection.Dispatch(stateMachine.SessionId, new IncomingEvent(new EventEntity("step")) { Type = EventType.External }, CancellationToken.None);
+			await stateMachineDispatcher.Dispatch(stateMachine.SessionId, new IncomingEvent(new EventEntity("step")) { Type = EventType.External }, CancellationToken.None);
 
 			var suspendControl = await firstContainer.GetRequiredService<IHostSuspendControl>();
 			suspendControl.Suspend();
@@ -151,9 +151,9 @@ public class StateMachinePersistingInterpreterTest
 		await using (var secondContainer = CreateContainer())
 		{
 			await secondContainer.GetRequiredService<IPersistedStateMachineScopeManager>();
-			var stateMachineCollection = await secondContainer.GetRequiredService<IStateMachineCollection>();
+			var stateMachineDispatcher = await secondContainer.GetRequiredService<IStateMachineDispatcher>();
 
-			await stateMachineCollection.Dispatch(stateMachine.SessionId, new IncomingEvent(new EventEntity("complete")) { Type = EventType.External }, CancellationToken.None);
+			await stateMachineDispatcher.Dispatch(stateMachine.SessionId, new IncomingEvent(new EventEntity("complete")) { Type = EventType.External }, CancellationToken.None);
 
 			await storageProvider.WaitForRemoval("sm-" + stateMachine.SessionId);
 		}
@@ -223,12 +223,12 @@ public class StateMachinePersistingInterpreterTest
 																									 });
 
 		var stateMachineScopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var stateMachineCollection = await container.GetRequiredService<IStateMachineCollection>();
+		var stateMachineDispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var result = await stateMachineScopeManager.Start(stateMachine, SecurityContext.Standard);
 
 		var suspendControl = await container.GetRequiredService<IHostSuspendControl>();
 
-		await stateMachineCollection.Dispatch(stateMachine.SessionId, new IncomingEvent(new EventEntity("step")) { Type = EventType.External }, CancellationToken.None);
+		await stateMachineDispatcher.Dispatch(stateMachine.SessionId, new IncomingEvent(new EventEntity("step")) { Type = EventType.External }, CancellationToken.None);
 
 		suspendControl.Suspend();
 

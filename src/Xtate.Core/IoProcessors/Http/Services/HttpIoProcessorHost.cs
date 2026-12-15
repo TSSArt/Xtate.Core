@@ -17,6 +17,7 @@
 
 using System.Net;
 using Xtate.IoC.Options;
+using Xtate.IoProcessors.Http.Internal;
 using Xtate.Logging;
 
 namespace Xtate.IoProcessors.Http.Services;
@@ -136,18 +137,25 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 				return;
 			}
 
+			var body = request.HasEntityBody ? new HttpListenerBodyStream(context, Token) : null;
+
 			var eventRequest = new HttpEventRequest
 							   {
 								   Method = request.HttpMethod,
 								   Url = url,
 								   Headers = request.Headers,
-								   Body = request.HasEntityBody ? request.InputStream : null
+								   Body = body
 							   };
 
 			// The answer when the event is not known to be taken: the default of the listener is 200.
 			response.StatusCode = (int)HttpStatusCode.InternalServerError;
 
 			var eventResponse = await HttpController.ReceiveEvent(eventRequest, Token).ConfigureAwait(false);
+
+			if (body is { IsAborted: true })
+			{
+				return;
+			}
 
 			response.StatusCode = (int)eventResponse.StatusCode;
 

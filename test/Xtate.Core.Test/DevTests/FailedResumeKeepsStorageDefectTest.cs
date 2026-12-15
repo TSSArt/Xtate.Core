@@ -114,8 +114,8 @@ public class FailedResumeKeepsStorageDefectTest
 			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
 			await host.Start();
 
-			var collection = await secondContainer.GetRequiredService<IStateMachineCollection>();
-			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"go")) { Type = EventType.External }, CancellationToken.None);
+			var dispatcher = await secondContainer.GetRequiredService<IStateMachineDispatcher>();
+			await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"go")) { Type = EventType.External }, CancellationToken.None);
 
 			await labels.WaitFor(label: @"fin", count: 1);
 
@@ -148,7 +148,7 @@ public class FailedResumeKeepsStorageDefectTest
 		await host.Start();
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var trees = await container.GetRequiredService<StateMachineTreeCollection>();
 
 		var started = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
@@ -165,7 +165,7 @@ public class FailedResumeKeepsStorageDefectTest
 		Assert.IsNull(trees.Find(sessionId), message: "The machine that did not start is still in its tree.");
 
 		var resumed = await scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard);
-		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"go")) { Type = EventType.External }, CancellationToken.None);
+		await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"go")) { Type = EventType.External }, CancellationToken.None);
 		await resumed.GetResult();
 
 		Assert.AreEqual(expected: 1, labels.Count(@"fin"));

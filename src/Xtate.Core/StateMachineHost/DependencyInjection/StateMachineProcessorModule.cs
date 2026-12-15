@@ -33,7 +33,8 @@ public class StateMachineProcessorModule : Module<ExternalServiceModule, EventSc
 		Services.AddImplementation<ExternalCommunication>().For<IExternalCommunication>();
 
 		Services.AddSharedImplementation<StateMachineScopeManager>(SharedWithin.Container).For<IStateMachineScopeManager>();
-		Services.AddSharedImplementation<StateMachineCollection>(SharedWithin.Container).For<IStateMachineCollection>();
+		Services.AddSharedType<StateMachineCollection>(SharedWithin.Container);
+		Services.AddSharedImplementation<StateMachineDispatcher>(SharedWithin.Container).For<IStateMachineDispatcher>();
 
 		Services.AddFactory<StateMachineDestroyOnIdle>().For<INotifyStateChanged>();
 		Services.AddSharedImplementation<StateMachineRuntimeController>(SharedWithin.Scope).For<IStateMachineController>();

@@ -21,6 +21,7 @@ using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.IoC.Tools;
 using Xtate.Logging;
 using Xtate.Security;
 using Xtate.StateMachine;
@@ -45,8 +46,9 @@ public class ScopeManagerCleanupFailureTest
 		await using var manager = new FailingStateMachineScopeManager(startFailure, new InvalidOperationException("cleanup failed"))
 								  {
 									  LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
+									  DisposeToken = new DisposeToken(),
 									  ServiceScopeFactory = await new ServiceCollection().BuildProvider().GetRequiredService<IServiceScopeFactory>(),
-									  StateMachineCollection = Mock.Of<IStateMachineCollection>(),
+									  StateMachineCollection = new StateMachineCollection(),
 									  TaskMonitor = new PassThroughTaskMonitor()
 								  };
 		var stateMachine = new RuntimeStateMachine(Mock.Of<IStateMachine>()) { SessionId = SessionId.FromString("failing-start-and-cleanup") };
@@ -109,8 +111,9 @@ public class ScopeManagerCleanupFailureTest
 		await using var manager = new StateMachineScopeManager
 								  {
 									  LoggerBase = log.CreateLogger<StateMachineScopeManager>(),
+									  DisposeToken = new DisposeToken(),
 									  ServiceScopeFactory = await services.BuildProvider().GetRequiredService<IServiceScopeFactory>(),
-									  StateMachineCollection = Mock.Of<IStateMachineCollection>(),
+									  StateMachineCollection = new StateMachineCollection(),
 									  TaskMonitor = new PassThroughTaskMonitor()
 								  };
 		var stateMachine = new RuntimeStateMachine(Mock.Of<IStateMachine>()) { SessionId = SessionId.FromString("ends-without-a-log") };

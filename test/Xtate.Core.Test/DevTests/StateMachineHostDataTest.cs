@@ -78,12 +78,12 @@ public class StateMachineHostDataTest
 		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, probes);
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId, HostData = HostData("instance-1") }, SecurityContext.Standard);
 
 		await labels.WaitFor(label: "probed", count: 1);
 		await probes.WaitFor(count: 2);
-		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
+		await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
 		await result.GetResult();
 
 		CollectionAssert.AreEqual(new[] { "instance-1", "instance-1" }, probes.InstanceIds);
@@ -100,12 +100,12 @@ public class StateMachineHostDataTest
 		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, probes);
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 
 		await labels.WaitFor(label: "probed", count: 1);
 		await probes.WaitFor(count: 2);
-		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
+		await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
 		await result.GetResult();
 
 		CollectionAssert.AreEqual(new[] { Probes.None, Probes.None }, probes.InstanceIds);
@@ -139,13 +139,13 @@ public class StateMachineHostDataTest
 			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
 			await host.Start();
 
-			var collection = await secondContainer.GetRequiredService<IStateMachineCollection>();
+			var dispatcher = await secondContainer.GetRequiredService<IStateMachineDispatcher>();
 
 			// The resumed child runs its probe again: the probe reads the host data restored for the child.
-			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("again")) { Type = EventType.External }, CancellationToken.None);
+			await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("again")) { Type = EventType.External }, CancellationToken.None);
 			await labels.WaitFor(label: "probed", count: 2);
 
-			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
+			await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
 			await labels.WaitFor(label: "fin", count: 1);
 
 			await host.Stop();

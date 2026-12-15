@@ -19,6 +19,7 @@ using System.Threading;
 using Xtate.IoC;
 using Xtate.IoC.AncestorTracker.Internal;
 using Xtate.IoC.AncestorTracker.Services;
+using Xtate.IoC.Tools;
 using Xtate.IoC.Tools.Services;
 
 namespace Xtate.Core.Test.UnitTests.Common;
@@ -51,7 +52,6 @@ public class FactoryUtilitiesCoverageTest
 	}
 
 	[TestMethod]
-	[Ignore("DeferredFactory.GetValue keeps its ValueTask in a nullable struct without synchronization: a caller on another thread sees it half written and gets null")]
 	[DoNotParallelize]
 	public async Task DeferredFactory_TwoCallersAtOnce_BothGetTheValue()
 	{
@@ -84,6 +84,119 @@ public class FactoryUtilitiesCoverageTest
 					return wrong;
 				}, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 	}
+
+	[TestMethod]
+	[DataRow("value")]
+	[DataRow("task")]
+	[DataRow("failure")]
+	[DataRow("failed task")]
+	public async Task DeferredFactory_CallersWhileTheFactoryRuns_GetItsResult(string outcome)
+	{
+		var token = CancellationToken.None;
+		var calls = 0;
+		var value = new object();
+		var later = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+		using var entered = new ManualResetEventSlim();
+		using var release = new ManualResetEventSlim();
+		var deferred = new DeferredFactory<object> { Factory = Create }.GetValueFunc();
+
+		var first = Task.Run(() => deferred().AsTask(), token);
+		Assert.IsTrue(entered.Wait(TimeSpan.FromSeconds(10), token));
+
+		// The factory is held, so both callers come while it runs.
+		var second = deferred().AsTask();
+		var third = deferred().AsTask();
+		Assert.IsFalse(second.IsCompleted);
+		Assert.IsFalse(third.IsCompleted);
+
+		release.Set();
+
+		if (outcome == "task")
+		{
+			later.SetResult(value);
+		}
+		else
+		{
+			later.TrySetException(new InvalidOperationException("later"));
+		}
+
+		foreach (var task in new[] { first, second, third, deferred().AsTask() })
+		{
+			if (outcome is "value" or "task")
+			{
+				Assert.AreSame(value, await task);
+			}
+			else
+			{
+				await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => task);
+			}
+		}
+
+		Assert.AreEqual(expected: 1, calls);
+
+		ValueTask<object> Create()
+		{
+			calls ++;
+			entered.Set();
+			release.Wait(token);
+
+			return outcome switch
+				   {
+					   "value"   => new ValueTask<object>(value),
+					   "failure" => throw new InvalidOperationException("at once"),
+					   _         => new ValueTask<object>(later.Task)
+				   };
+		}
+	}
+
+	[TestMethod]
+	[DataRow(true, DisplayName = "DeferredFactory cancelled at once")]
+	[DataRow(false, DisplayName = "DeferredFactory cancelled later")]
+	public async Task DeferredFactory_CancelledFactory_GivesACancelledTask(bool atOnce)
+	{
+		using var source = new CancellationTokenSource();
+		source.Cancel();
+
+		var deferred = new DeferredFactory<object> { Factory = Create }.GetValueFunc();
+		var task = deferred().AsTask();
+
+		var exception = await Assert.ThrowsAsync<OperationCanceledException>(() => task);
+
+		Assert.IsTrue(task.IsCanceled);
+		Assert.AreEqual(source.Token, exception.CancellationToken);
+
+		ValueTask<object> Create() => atOnce ? throw new OperationCanceledException(source.Token) : CreateLater();
+
+		async ValueTask<object> CreateLater()
+		{
+			await Task.Yield();
+
+			throw new OperationCanceledException(source.Token);
+		}
+	}
+
+#if NET
+	[TestMethod]
+	public void DeferredFactory_OnlyTheFirstCallAllocates()
+	{
+		var value = new object();
+
+		// The first round makes what belongs to the type.
+		Assert.AreSame(value, Create()().Result);
+
+		var deferred = Create();
+		var first = deferred();
+		var before = GC.GetAllocatedBytesForCurrentThread();
+		var second = deferred();
+		var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+		Assert.AreEqual(expected: 0, allocated);
+		Assert.AreSame(value, first.Result);
+		Assert.AreSame(value, second.Result);
+
+		Deferred<object> Create() => new DeferredFactory<object> { Factory = () => new ValueTask<object>(value) }.GetValueFunc();
+	}
+#endif
 
 	[TestMethod]
 	public void AncestorFactoryExposesCapturedValueAndRejectsNullCapture()

@@ -21,9 +21,9 @@ using Xtate.StateMachineHost;
 namespace Xtate.Persistence;
 
 /// <summary>
-///     The trees of state machines of a host whose machines are in memory only while they have work: what
-///     <see cref="IStateMachineDirectory" />, <see cref="ISuspendedEventScheduler" /> and the collection of the
-///     machines in memory (<see cref="Services.OnDemandStateMachineCollection" />) ask of this host. A tree is
+///     The trees of state machines of a host whose machines are in memory only while they have work: what the host
+///     (<see cref="Services.OnDemandStateMachineHost" />) and the delivery of events
+///     (<see cref="Services.OnDemandStateMachineDispatcher" />) ask to bring a machine back to memory. A tree is
 ///     resumed by its root (<see cref="IStateMachineDirectory.FindRoot" /> tells which that is).
 /// </summary>
 public interface IOnDemandStateMachineScopeManager : IPersistedStateMachineScopeManager

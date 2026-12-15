@@ -22,6 +22,6 @@ namespace Xtate.IoC.Tools;
 /// <summary>
 ///     Delegate created by the <see cref="SafeFactory{T}" /> class.
 ///     This delegate is utilized to get a reference to a service or null if the service itself or any dependent services
-///     are not registered.
+///     are not registered, or while the service is still being created.
 /// </summary>
 public delegate T? Safe<out T>();

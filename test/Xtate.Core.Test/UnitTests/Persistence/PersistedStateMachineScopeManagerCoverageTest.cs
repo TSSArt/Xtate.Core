@@ -23,6 +23,7 @@ using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.IoC.Tools;
 using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
@@ -321,6 +322,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		return new TestPersistedStateMachineScopeManager
 			   {
 				   LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
+				   DisposeToken = new DisposeToken(),
 				   Storage = storage,
 				   StorageManager = storageManager,
 				   KeptPermissions = new KeptPermissions { StorageManager = storageManager },
@@ -329,7 +331,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 				   LoggerPersistence = Mock.Of<ILogger<PersistedStateMachineScopeManagerBase>>(),
 				   HostSuspendControl = new SuspendSignal(),
 				   ServiceScopeFactory = await serviceProvider.GetRequiredService<IServiceScopeFactory>(),
-				   StateMachineCollection = Mock.Of<IStateMachineCollection>(),
+				   StateMachineCollection = new StateMachineCollection(),
 				   TaskMonitor = taskMonitor
 			   };
 	}

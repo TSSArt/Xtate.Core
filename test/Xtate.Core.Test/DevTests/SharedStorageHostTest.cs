@@ -165,8 +165,8 @@ public class SharedStorageHostTest
 		CollectionAssert.AreEqual(new[] { true }, sharedServices.IdleOfSuspended(sessionId).ToArray());
 
 		var resumed = await scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard);
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
-		await Send(collection, sessionId, name: @"finish");
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
+		await Send(dispatcher, sessionId, name: @"finish");
 		await resumed.GetResult();
 
 		CollectionAssert.AreEqual(new[] { "claimed:shared-claimed", "suspended:shared-claimed", "claimed:shared-claimed" }, sharedServices.Log.ToArray());
@@ -209,7 +209,7 @@ public class SharedStorageHostTest
 
 		await using var container = CreateContainer(storageProvider, labels, sharedServices, clock);
 		var scopeManager = await StartHost(container);
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var trees = await container.GetRequiredService<StateMachineTreeCollection>();
 
 		var started = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
@@ -224,13 +224,13 @@ public class SharedStorageHostTest
 		Assert.IsTrue(storageProvider.ContainsPartition("sm-" + sessionId.Value));
 		Assert.AreEqual(expected: 0, sharedServices.MachineEndedCount(sessionId));
 		Assert.AreEqual(expected: 1, sharedServices.TreesSuspendedWith(sessionId).Count);
-		await Assert.ThrowsExactlyAsync<StateMachineInAnotherHostException>(() => Send(collection, sessionId, name: @"ping").AsTask());
+		await Assert.ThrowsExactlyAsync<StateMachineInAnotherHostException>(() => Send(dispatcher, sessionId, name: @"ping").AsTask());
 
 		// Once the other host gave it up, it is resumed here and goes on.
 		sharedServices.InAnotherHost.Clear();
 
 		var resumed = await scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard);
-		await Send(collection, sessionId, name: @"finish");
+		await Send(dispatcher, sessionId, name: @"finish");
 		await resumed.GetResult();
 
 		Assert.AreEqual(expected: 1, labels.Count(@"fin"));
@@ -250,7 +250,7 @@ public class SharedStorageHostTest
 
 		await using var container = CreateContainer(storageProvider, labels, sharedServices, clock);
 		var scopeManager = await StartHost(container);
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var trees = await container.GetRequiredService<StateMachineTreeCollection>();
 
 		var started = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
@@ -272,7 +272,7 @@ public class SharedStorageHostTest
 		// When the storage tells which host has the machine, the one who brought the event learns it too.
 		storageProvider.LockedBy = new Uri("http://other.example/");
 
-		var elsewhere = await Assert.ThrowsExactlyAsync<StateMachineInAnotherHostException>(() => Send(collection, sessionId, name: @"ping").AsTask());
+		var elsewhere = await Assert.ThrowsExactlyAsync<StateMachineInAnotherHostException>(() => Send(dispatcher, sessionId, name: @"ping").AsTask());
 
 		Assert.AreEqual(expected: "http://other.example/", elsewhere.HostUri?.AbsoluteUri);
 		Assert.AreEqual(expected: 2, sharedServices.Log.Count);
@@ -288,7 +288,7 @@ public class SharedStorageHostTest
 		storageProvider.LockedPartition = null;
 
 		var resumed = await scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard);
-		await Send(collection, sessionId, name: @"finish");
+		await Send(dispatcher, sessionId, name: @"finish");
 		await resumed.GetResult();
 
 		Assert.AreEqual(expected: 1, labels.Count(@"fin"));
@@ -362,7 +362,7 @@ public class SharedStorageHostTest
 
 		await using var container = CreateContainer(storageProvider, labels, sharedServices, clock);
 		var scopeManager = await StartHost(container);
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var trees = await container.GetRequiredService<StateMachineTreeCollection>();
 
 		var started = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
@@ -383,7 +383,7 @@ public class SharedStorageHostTest
 		storageProvider.FailingKey = null;
 
 		var resumed = await scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard);
-		await Send(collection, sessionId, name: @"finish");
+		await Send(dispatcher, sessionId, name: @"finish");
 		await resumed.GetResult();
 
 		Assert.AreEqual(expected: 1, labels.Count(@"fin"));
@@ -419,24 +419,24 @@ public class SharedStorageHostTest
 
 		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, sharedServices, new SchedulerClock());
 		var scopeManager = await StartHost(container);
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
 		sharedServices.HoldEnded();
 
 		var stay = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 		await labels.WaitFor(label: @"entered", count: 1);
-		await Send(collection, sessionId, name: @"finish");
+		await Send(dispatcher, sessionId, name: @"finish");
 		await sharedServices.EndedAsked;
 
 		// The machine is gone from memory, and the directory does not know yet that it ended: it still tells its root.
 		// The event does not wait for the end of the stay, which may wait for the event: the sender is told at once.
-		await Assert.ThrowsExactlyAsync<EventRefusedException>(() => Send(collection, sessionId, name: @"ping").AsTask());
+		await Assert.ThrowsExactlyAsync<EventRefusedException>(() => Send(dispatcher, sessionId, name: @"ping").AsTask());
 
 		sharedServices.ReleaseEnded();
 		await stay.GetResult();
 
 		// Now the directory knows no such state machine: the event resumes nothing.
-		await Send(collection, sessionId, name: @"ping");
+		await Send(dispatcher, sessionId, name: @"ping");
 
 		CollectionAssert.AreEqual(new[] { "claimed:shared-event-at-the-end" }, sharedServices.Log.ToArray());
 		Assert.AreEqual(expected: 1, sharedServices.MachineEndedCount(sessionId));
@@ -454,7 +454,7 @@ public class SharedStorageHostTest
 
 		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, sharedServices, new SchedulerClock());
 		var scopeManager = await StartHost(container);
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var trees = await container.GetRequiredService<IOnDemandStateMachineScopeManager>();
 
 		var stay = await scopeManager.Start(new ScxmlStringStateMachine(ParentWithReportingChild) { SessionId = sessionId }, SecurityContext.Standard);
@@ -464,7 +464,7 @@ public class SharedStorageHostTest
 
 		// The invoked machine is in the middle of its work when the tree is told to suspend: the parent leaves first.
 		labels.Hold(@"child-busy");
-		await Send(collection, child, name: @"work");
+		await Send(dispatcher, child, name: @"work");
 		await labels.WaitFor(label: @"child-busy", count: 1);
 
 		var suspend = trees.SuspendTree(sessionId).AsTask();
@@ -491,7 +491,7 @@ public class SharedStorageHostTest
 
 		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, sharedServices, new SchedulerClock());
 		var scopeManager = await StartHost(container);
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var trees = await container.GetRequiredService<IOnDemandStateMachineScopeManager>();
 
 		var stay = await scopeManager.Start(new ScxmlStringStateMachine(ParentWithReportingChild) { SessionId = sessionId }, SecurityContext.Standard);
@@ -500,7 +500,7 @@ public class SharedStorageHostTest
 		var child = sharedServices.ClaimedInTreeOf(sessionId)[1];
 
 		labels.Hold(@"child-busy");
-		await Send(collection, child, name: @"work");
+		await Send(dispatcher, child, name: @"work");
 		await labels.WaitFor(label: @"child-busy", count: 1);
 
 		var suspend = trees.SuspendTree(sessionId).AsTask();
@@ -566,7 +566,7 @@ public class SharedStorageHostTest
 		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, sharedServices, clock);
 		var scopeManager = await StartHost(container);
 		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
 		var started = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 		await SuspendedAfterIdleTime(clock, started);
@@ -575,7 +575,7 @@ public class SharedStorageHostTest
 		sharedServices.HoldRoot();
 
 		var asked = sharedServices.RootAsked(times: 1);
-		var send = Send(collection, sessionId, name: @"ping").AsTask();
+		var send = Send(dispatcher, sessionId, name: @"ping").AsTask();
 
 		await asked;
 		await host.Suspend();
@@ -601,7 +601,7 @@ public class SharedStorageHostTest
 
 		await using var container = CreateContainer(storageProvider, labels, sharedServices, clock);
 		var scopeManager = await StartHost(container);
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
 		var started = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 		await SuspendedAfterIdleTime(clock, started);
@@ -616,7 +616,7 @@ public class SharedStorageHostTest
 
 		// The suspended one is still there, and goes on when it is resumed.
 		var resumed = await scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard);
-		await Send(collection, sessionId, name: @"finish");
+		await Send(dispatcher, sessionId, name: @"finish");
 		await resumed.GetResult();
 
 		Assert.AreEqual(expected: 1, labels.Count(@"fin"));
@@ -632,10 +632,10 @@ public class SharedStorageHostTest
 
 		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), new Labels(), sharedServices, new SchedulerClock());
 		await StartHost(container);
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
 		// As an event for a session that never was: it is not refused, the sender has nothing to send again.
-		await Send(collection, sessionId, name: @"ping");
+		await Send(dispatcher, sessionId, name: @"ping");
 
 		Assert.AreEqual(expected: 0, sharedServices.Log.Count);
 		Assert.IsNull((await container.GetRequiredService<StateMachineTreeCollection>()).Find(sessionId));
@@ -653,19 +653,19 @@ public class SharedStorageHostTest
 
 		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, sharedServices, clock);
 		var scopeManager = await StartHost(container);
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
 		var started = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 		await SuspendedAfterIdleTime(clock, started);
 
-		await Send(collection, sessionId, name: @"ping");
+		await Send(dispatcher, sessionId, name: @"ping");
 		await labels.WaitFor(label: @"ping", count: 1);
 
 		// It went on in its state, and the directory was told that it is in this host again.
 		Assert.AreEqual(expected: 1, labels.Count(@"entered"));
 		CollectionAssert.AreEqual(new[] { "claimed:shared-event-resumes", "suspended:shared-event-resumes", "claimed:shared-event-resumes" }, sharedServices.Log.ToArray());
 
-		await Send(collection, sessionId, name: @"finish");
+		await Send(dispatcher, sessionId, name: @"finish");
 		await labels.WaitFor(label: @"fin", count: 1);
 	}
 
@@ -684,7 +684,7 @@ public class SharedStorageHostTest
 
 		await using var container = CreateContainer(storageProvider, labels, sharedServices, clock);
 		var scopeManager = await StartHost(container);
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
 		var started = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 		await SuspendedAfterIdleTime(clock, started);
@@ -695,7 +695,7 @@ public class SharedStorageHostTest
 
 		sharedServices.HoldRoot();
 
-		var sends = Enumerable.Range(start: 0, events).Select(_ => Task.Run(() => Send(collection, sessionId, name: @"ping").AsTask())).ToArray();
+		var sends = Enumerable.Range(start: 0, events).Select(_ => Task.Run(() => Send(dispatcher, sessionId, name: @"ping").AsTask())).ToArray();
 
 		await allAsked;
 		sharedServices.ReleaseRoot();
@@ -720,7 +720,7 @@ public class SharedStorageHostTest
 
 		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, sharedServices, clock);
 		var scopeManager = await StartHost(container);
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
 		var started = await scopeManager.Start(new ScxmlStringStateMachine(ParentWithListeningChild) { SessionId = sessionId }, SecurityContext.Standard);
 		await labels.WaitFor(label: @"child-entered", count: 1);
@@ -735,7 +735,7 @@ public class SharedStorageHostTest
 		await tree.Ended;
 
 		// Only the root can be resumed: the directory says which one it is, and the invoked machine comes with it.
-		await Send(collection, child, name: @"ping");
+		await Send(dispatcher, child, name: @"ping");
 		await labels.WaitFor(label: @"child-ping", count: 1);
 
 		Assert.AreEqual(expected: 1, labels.Count(@"child-entered"));
@@ -754,7 +754,7 @@ public class SharedStorageHostTest
 
 		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, sharedServices, clock);
 		var scopeManager = await StartHost(container);
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
 		sharedServices.HoldSuspended();
 
@@ -770,7 +770,7 @@ public class SharedStorageHostTest
 
 		CollectionAssert.AreEqual(new[] { "claimed:shared-order", "suspended:shared-order", "claimed:shared-order" }, sharedServices.Log.ToArray());
 
-		await Send(collection, sessionId, name: @"finish");
+		await Send(dispatcher, sessionId, name: @"finish");
 		await resumed.GetResult();
 	}
 
@@ -788,7 +788,7 @@ public class SharedStorageHostTest
 		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, sharedServices, clock);
 		var scopeManager = await StartHost(container);
 		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
 		var laterStay = await scopeManager.Start(new ScxmlStringStateMachine(WithEventLater) { SessionId = later }, SecurityContext.Standard);
 		var soonStay = await scopeManager.Start(new ScxmlStringStateMachine(WithEventSoon) { SessionId = soon }, SecurityContext.Standard);
@@ -805,13 +805,13 @@ public class SharedStorageHostTest
 		CollectionAssert.AreEqual(new[] { false }, sharedServices.IdleOfSuspended(later).ToArray());
 		CollectionAssert.AreEqual(new[] { false }, sharedServices.IdleOfSuspended(soon).ToArray());
 
-		// The events are sent by the scheduler now: the time that passes sends none of them here.
+		// The events are with the scheduler now: the time that passes sends none of them here.
 		clock.Advance(TimeSpan.FromHours(2));
 
 		Assert.AreEqual(expected: 0, labels.Count(@"soon"));
 		Assert.AreEqual(expected: 0, labels.Count(@"late"));
 		Assert.AreEqual(expected: 0, labels.Count(@"failed"));
-		await Assert.ThrowsExactlyAsync<EventRefusedException>(() => Send(collection, soon, name: @"ping").AsTask());
+		await Assert.ThrowsExactlyAsync<EventRefusedException>(() => Send(dispatcher, soon, name: @"ping").AsTask());
 	}
 
 	[TestMethod]
@@ -828,16 +828,16 @@ public class SharedStorageHostTest
 		{
 			var scopeManager = await StartHost(container);
 			var host = await container.GetRequiredService<IPersistedStateMachineHost>();
-			var collection = await container.GetRequiredService<IStateMachineCollection>();
+			var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
 			var stay = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 			await labels.WaitFor(label: @"entered", count: 1);
 
 			// The machine is in the middle of an event when the next one comes and the host is suspended.
 			labels.Hold(@"busy");
-			await Send(collection, sessionId, name: @"busy");
+			await Send(dispatcher, sessionId, name: @"busy");
 			await labels.WaitFor(label: @"busy", count: 1);
-			await Send(collection, sessionId, name: @"ping");
+			await Send(dispatcher, sessionId, name: @"ping");
 
 			var suspend = host.Suspend().AsTask();
 
@@ -895,8 +895,8 @@ public class SharedStorageHostTest
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => result);
 	}
 
-	private static ValueTask Send(IStateMachineCollection collection, SessionId sessionId, string name) =>
-		collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
+	private static ValueTask Send(IStateMachineDispatcher dispatcher, SessionId sessionId, string name) =>
+		dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
 
 	/// <summary>A storage that several hosts share: it does not give out what a state machine in another host keeps.</summary>
 	private sealed class LockingStorage(StateMachinePersistenceTest.TestStorage inner) : IStorageProvider

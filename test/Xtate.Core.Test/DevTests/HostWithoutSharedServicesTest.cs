@@ -16,11 +16,14 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Xtate.Class;
 using Xtate.DataModel;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.Logging;
+using Xtate.Logging.Provider;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
 using Xtate.Persistence.Services;
@@ -137,7 +140,7 @@ public class HostWithoutSharedServicesTest
 		Assert.AreEqual(expected: 0, labels.Count(@"late"));
 
 		// The scheduler keeps the event: when its hour has passed, the machine is resumed and gets it.
-		await clock.AdvanceUntil(labels.WaitFor(label: @"late", count: 1), TimeSpan.FromHours(1));
+		await AdvanceBy(clock, TimeSpan.FromHours(1), labels.WaitFor(label: @"late", count: 1));
 
 		Assert.AreEqual(expected: 1, labels.Count(@"late"));
 		Assert.AreEqual(expected: 1, labels.Count(@"entered"));
@@ -165,7 +168,7 @@ public class HostWithoutSharedServicesTest
 		await trees.SuspendTree(sessionId);
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => stay.GetResult().AsTask());
 
-		await clock.AdvanceUntil(labels.WaitFor(label: @"late", count: 1), TimeSpan.FromHours(1));
+		await AdvanceBy(clock, TimeSpan.FromHours(1), labels.WaitFor(label: @"late", count: 1));
 
 		Assert.AreEqual(expected: 1, labels.Count(@"late"));
 		Assert.AreEqual(expected: 1, labels.Count(@"entered"));
@@ -227,7 +230,7 @@ public class HostWithoutSharedServicesTest
 			await StartHost(container);
 			await labels.WaitFor(label: @"late", count: 1);
 
-			// The machine the directory resumed is the machine of the host: an event from outside reaches it.
+			// The machine that was resumed is the machine of the host: an event from outside reaches it.
 			await Send(container, sessionId, name: @"ping");
 			await labels.WaitFor(label: @"ping", count: 1);
 
@@ -276,7 +279,7 @@ public class HostWithoutSharedServicesTest
 			await StartHost(container);
 			await labels.WaitFor(label: @"ping", count: 1);
 
-			// The machine the directory resumed is the machine of the host: an event from outside reaches it.
+			// The machine that was resumed is the machine of the host: an event from outside reaches it.
 			await Send(container, sessionId, name: @"busy");
 			await labels.WaitFor(label: @"busy", count: 2);
 
@@ -320,7 +323,7 @@ public class HostWithoutSharedServicesTest
 			// The scheduler waits for the time of one event only: the one that was not cancelled, an hour after the other.
 			Assert.AreEqual(expected: 1, clock.PendingTimers);
 
-			await clock.AdvanceUntil(labels.WaitFor(label: @"later", count: 1), TimeSpan.FromHours(2));
+			await AdvanceBy(clock, TimeSpan.FromHours(2), labels.WaitFor(label: @"later", count: 1));
 
 			Assert.AreEqual(expected: 0, labels.Count(@"late"));
 
@@ -345,8 +348,8 @@ public class HostWithoutSharedServicesTest
 
 		await StartAndLetSuspend(container, await StartHost(container), clock, sessionId, ParentWithChild);
 
-		// The scheduler resumes the tree of the root and gives the event to the invoked machine that sent it.
-		await clock.AdvanceUntil(labels.WaitFor(label: @"late", count: 1), TimeSpan.FromHours(1));
+		// The host resumes the tree of the root and gives the event to the invoked machine that sent it.
+		await AdvanceBy(clock, TimeSpan.FromHours(1), labels.WaitFor(label: @"late", count: 1));
 
 		Assert.AreEqual(expected: 1, labels.Count(@"late"));
 		Assert.AreEqual(expected: 1, labels.Count(@"child"));
@@ -387,7 +390,7 @@ public class HostWithoutSharedServicesTest
 			// The scheduler waits for the time of one event only: the event of the root.
 			Assert.AreEqual(expected: 1, clock.PendingTimers);
 
-			await clock.AdvanceUntil(labels.WaitFor(label: @"later", count: 1), TimeSpan.FromHours(2));
+			await AdvanceBy(clock, TimeSpan.FromHours(2), labels.WaitFor(label: @"later", count: 1));
 
 			Assert.AreEqual(expected: 0, labels.Count(@"late"));
 
@@ -420,13 +423,9 @@ public class HostWithoutSharedServicesTest
 		await dropFailed;
 		await LetSuspend(container, clock, sessionId);
 
-		await clock.AdvanceUntil(labels.WaitFor(label: @"later", count: 1), TimeSpan.FromHours(2));
+		await AdvanceBy(clock, TimeSpan.FromHours(2), labels.WaitFor(label: @"later", count: 1));
 
-		// A step of the clock is longer than the idle time: the tree may have been suspended by the same step that sent the event.
-		if ((await container.GetRequiredService<StateMachineTreeCollection>()).Find(sessionId) is { } tree)
-		{
-			await clock.AdvanceUntil(tree.Ended, IdleTimeout);
-		}
+		await LetSuspend(container, clock, sessionId);
 
 		// The event of the machine that ended is not sent, and nothing waits to send it again.
 		Assert.AreEqual(expected: 0, labels.Count(@"late"));
@@ -485,9 +484,9 @@ public class HostWithoutSharedServicesTest
 		await directory.Claim(rootSessionId, childSessionId);
 		await directory.TreeSuspended(rootSessionId, [rootSessionId, childSessionId], idle: true);
 
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
-		await Assert.ThrowsExactlyAsync<PersistenceException>(() => collection.Dispatch(
+		await Assert.ThrowsExactlyAsync<PersistenceException>(() => dispatcher.Dispatch(
 																				  childSessionId, new IncomingEvent(new EventEntity("event")) { Type = EventType.External }, CancellationToken.None)
 																			  .AsTask());
 
@@ -512,7 +511,7 @@ public class HostWithoutSharedServicesTest
 
 			// The time of the event comes, and the machine that has to send it cannot be resumed.
 			var openFailed = storageProvider.FailNextOpen(@"sm-" + sessionId);
-			await clock.AdvanceUntil(openFailed, TimeSpan.FromHours(1));
+			await AdvanceBy(clock, TimeSpan.FromHours(1), openFailed);
 
 			await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
 		}
@@ -549,7 +548,8 @@ public class HostWithoutSharedServicesTest
 
 			// The scheduler cannot write down the events of the idle machine: none of them is kept twice afterwards.
 			await clock.AdvanceUntil(storageProvider.FailNextCheckPointOfSuspendedEvents(), IdleTimeout);
-			await clock.AdvanceUntil(labels.WaitFor(label: @"later", count: 1), TimeSpan.FromHours(2));
+			await AdvanceBy(clock, TimeSpan.FromHours(1), labels.WaitFor(label: @"late", count: 1));
+			await AdvanceBy(clock, TimeSpan.FromHours(1), labels.WaitFor(label: @"later", count: 1));
 
 			Assert.AreEqual(expected: 1, labels.Count(@"late"));
 
@@ -567,6 +567,18 @@ public class HostWithoutSharedServicesTest
 			Assert.AreEqual(expected: 1, labels.Count(@"late"));
 			Assert.AreEqual(expected: 1, labels.Count(@"later"));
 		}
+	}
+
+	/// <summary>
+	///     Lets the time pass at once, and then as much as it takes until <paramref name="task" /> completed: an event that
+	///     its machine does not take yet is tried again each second. The time never jumps over the idle time of a tree that
+	///     was just resumed, which would hand over the event it got.
+	/// </summary>
+	private static async Task AdvanceBy(SchedulerClock clock, TimeSpan elapsed, Task task)
+	{
+		clock.Advance(elapsed);
+
+		await clock.AdvanceUntil(task, TimeSpan.FromSeconds(1));
 	}
 
 	/// <summary>Lets the idle time of a tree in memory pass: it is suspended.</summary>
@@ -600,9 +612,9 @@ public class HostWithoutSharedServicesTest
 
 	private static async Task Send(Container container, SessionId sessionId, string name)
 	{
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
-		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
+		await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
 	}
 
 	private static async Task<IStateMachineScopeManager> StartHost(Container container)
@@ -613,16 +625,154 @@ public class HostWithoutSharedServicesTest
 		return await container.GetRequiredService<IStateMachineScopeManager>();
 	}
 
-	private static Container CreateContainer(IStorageProvider storageProvider, Labels labels, SchedulerClock clock) =>
+	/// <summary>
+	///     What the previous host left is resumed by the scope manager of the host, the one that also starts the state
+	///     machines: there is no second one that knows nothing of their trees.
+	/// </summary>
+	[TestMethod]
+	[DoNotParallelize]
+	[DataRow(false, DisplayName = "tree that had work")]
+	[DataRow(true, DisplayName = "event that became due")]
+	[Timeout(30000)]
+	public async Task HostThatResumesAtStart_HasOneScopeManager(bool eventIsDue)
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var sessionId = SessionId.FromString(@"local-services-one-manager");
+		var labels = new Labels();
+		var clock = new SchedulerClock();
+
+		await using (var container = CreateContainer(storageProvider, labels, clock))
+		{
+			var scopeManager = await StartHost(container);
+			var host = await container.GetRequiredService<IPersistedStateMachineHost>();
+
+			if (eventIsDue)
+			{
+				await StartAndLetSuspend(container, scopeManager, clock, sessionId);
+				await host.Suspend();
+				clock.Advance(TimeSpan.FromHours(2));
+			}
+			else
+			{
+				await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
+				await labels.WaitFor(label: @"entered", count: 1);
+				labels.Hold(@"busy");
+				await Send(container, sessionId, name: @"busy");
+				await labels.WaitFor(label: @"busy", count: 1);
+				await Send(container, sessionId, name: @"ping");
+
+				var suspend = host.Suspend().AsTask();
+
+				labels.Release();
+				await suspend;
+			}
+		}
+
+		var created = new StrongBox<int>();
+
+		await using (var container = CreateContainer(storageProvider, labels, clock, created))
+		{
+			await StartHost(container);
+			await labels.WaitFor(eventIsDue ? @"late" : @"ping", count: 1);
+
+			Assert.AreEqual(expected: 1, created.Value);
+
+			await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+		}
+	}
+
+	/// <summary>
+	///     The delivery of events is made first and makes the scope manager it stands on, with every log record written: nothing
+	///     the manager is made of asks for the delivery again.
+	/// </summary>
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task EventIsDeliveredBeforeAnythingElseIsAskedFor_OneScopeManagerResumesItsStateMachine()
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var sessionId = SessionId.FromString(@"local-services-delivery-first");
+		var labels = new Labels();
+		var clock = new SchedulerClock();
+
+		await using (var container = CreateContainer(storageProvider, labels, clock))
+		{
+			await StartAndLetSuspend(container, await StartHost(container), clock, sessionId);
+			await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+		}
+
+		var created = new StrongBox<int>();
+
+		await using (var container = CreateContainer(storageProvider, labels, clock, created))
+		{
+			await Send(container, sessionId, name: @"ping");
+			await labels.WaitFor(label: @"ping", count: 1);
+
+			Assert.AreEqual(expected: 1, created.Value);
+
+			await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+		}
+	}
+
+	private static Container CreateContainer(IStorageProvider storageProvider,
+											 Labels labels,
+											 SchedulerClock clock,
+											 StrongBox<int> createdScopeManagers) =>
 		Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
 																				 {
-																					 services.AddConstant(storageProvider);
-																					 services.AddConstant(
-																						 Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
-																					 services.AddConstant(Mock.Of<ISuspendOnIdleTimeout>(options => options.IdleTimeout == IdleTimeout));
-																					 services.AddConstant<ILogController>(labels);
-																					 services.AddConstant<TimeProvider>(clock);
+																					 AddServices(services, storageProvider, labels, clock);
+																					 services.AddConstant(createdScopeManagers);
+																					 services.AddConstant<ILogProvider>(new EveryRecord());
+																					 services.AddSharedImplementation<CountedScopeManager>(SharedWithin.Container)
+																							 .For<IOnDemandStateMachineScopeManager>()
+																							 .For<IPersistedStateMachineScopeManager>()
+																							 .For<IStateMachineScopeManager>();
 																				 });
+
+	private static Container CreateContainer(IStorageProvider storageProvider, Labels labels, SchedulerClock clock) =>
+		Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
+																					 AddServices(services, storageProvider, labels, clock));
+
+	private static void AddServices(IServiceCollection services,
+									IStorageProvider storageProvider,
+									Labels labels,
+									SchedulerClock clock)
+	{
+		services.AddConstant(storageProvider);
+		services.AddConstant(Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
+		services.AddConstant(Mock.Of<ISuspendOnIdleTimeout>(options => options.IdleTimeout == IdleTimeout));
+		services.AddConstant<ILogController>(labels);
+		services.AddConstant<TimeProvider>(clock);
+	}
+
+	private sealed class CountedScopeManager : OnDemandStateMachineScopeManager
+	{
+		public required StrongBox<int> Created
+		{
+			[SetByIoC] init => Interlocked.Increment(ref value.Value);
+		}
+	}
+
+	/// <summary>Takes every record and reads its parameters: what adds them to a record is asked for them.</summary>
+	private sealed class EveryRecord : ILogProvider
+	{
+	#region Interface ILogProvider
+
+		public bool IsEnabled(Type source, Level level) => true;
+
+		public ValueTask Write(Type source,
+							   Level level,
+							   int eventId,
+							   string? message,
+							   IEnumerable<LoggingParameter>? parameters = null)
+		{
+			_ = parameters?.Count();
+
+			return default;
+		}
+
+	#endregion
+	}
 
 	/// <summary>A storage that fails once where a test asks it to, like a transient I/O error.</summary>
 	private sealed class FailingStorage(IStorageProvider inner) : IStorageProvider

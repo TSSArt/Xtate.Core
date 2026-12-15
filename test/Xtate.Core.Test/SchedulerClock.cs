@@ -87,6 +87,12 @@ internal sealed class SchedulerClock : TimeProvider
 			return;
 		}
 
+		// As every timer of .NET: it counts its milliseconds in 32 bits.
+		if (dueTime.TotalMilliseconds > uint.MaxValue - 1)
+		{
+			throw new ArgumentOutOfRangeException(nameof(dueTime));
+		}
+
 		timer.Deadline = _now + dueTime;
 		_timers.Add(timer);
 

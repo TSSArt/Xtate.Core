@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.IoC;
+using Xtate.IoC.Tools;
 using Xtate.IoC.Tools.Services;
 
 namespace Xtate.Core.Test.UnitTests.Common;
@@ -24,21 +25,24 @@ namespace Xtate.Core.Test.UnitTests.Common;
 public class StackSpanAndSafeFactoryCoverageTest
 {
 	[TestMethod]
-	public async Task SafeFactoryReturnsNullForAnUnresolvableConstructorDependency()
+	public void SafeFactoryReturnsNullForAnUnresolvableConstructorDependency()
 	{
 		var services = new ServiceCollection();
 		services.AddType<NeedsMissingDependency>();
 		var provider = services.BuildProvider();
-		var factory = await SafeFactory<NeedsMissingDependency>.Constructor(async () => await provider.GetRequiredService<NeedsMissingDependency>());
+		var factory = new SafeFactory<NeedsMissingDependency> { Factory = async () => await provider.GetRequiredService<NeedsMissingDependency>() };
+
 		Assert.IsNull(factory.GetValueFunc()());
 	}
 
 	[TestMethod]
-	public async Task SafeFactoryPropagatesApplicationFailures()
+	public void SafeFactoryPropagatesApplicationFailures()
 	{
 		var failure = new InvalidOperationException("application failure");
-		var actual = await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
-																					await SafeFactory<object>.Constructor(() => throw failure));
+		var safe = new SafeFactory<object> { Factory = () => throw failure }.GetValueFunc();
+
+		var actual = Assert.ThrowsExactly<InvalidOperationException>(() => safe());
+
 		Assert.AreSame(failure, actual);
 	}
 
@@ -79,14 +83,65 @@ public class StackSpanAndSafeFactoryCoverageTest
 	}
 
 	[TestMethod]
-	public async Task SafeFactoryPreservesResolvedValueAndNullValue()
+	public void SafeFactoryPreservesResolvedValueAndNullValue()
 	{
 		var value = new object();
-		var valueFactory = await SafeFactory<object>.Constructor(() => new ValueTask<object?>(value));
-		var nullFactory = await SafeFactory<object>.Constructor(static () => new ValueTask<object?>((object?)null));
+		var valueFactory = new SafeFactory<object> { Factory = () => new ValueTask<object?>(value) };
+		var nullFactory = new SafeFactory<object> { Factory = static () => new ValueTask<object?>((object?)null) };
 
 		Assert.AreSame(value, valueFactory.GetValueFunc()());
 		Assert.IsNull(nullFactory.GetValueFunc()());
+	}
+
+	[TestMethod]
+	public void SafeFactoryAsksOnceAtTheFirstCall_AndGivesNullUntilTheServiceIsCreated()
+	{
+		var value = new object();
+		var source = new TaskCompletionSource<object?>();
+		var calls = 0;
+		var safe = new SafeFactory<object>
+				   {
+					   Factory = () =>
+								 {
+									 calls ++;
+
+									 return new ValueTask<object?>(source.Task);
+								 }
+				   }.GetValueFunc();
+
+		Assert.AreEqual(expected: 0, calls);
+		Assert.IsNull(safe());
+
+		source.SetResult(value);
+
+		Assert.AreSame(value, safe());
+		Assert.AreEqual(expected: 1, calls);
+	}
+
+	[TestMethod]
+	public void SafeFactoryGivesNullToACallFromInsideTheFactory_AndDoesNotAskAgain()
+	{
+		var value = new object();
+		var calls = 0;
+		object? inner = value;
+		Safe<object> safe = null!;
+
+		safe = new SafeFactory<object>
+			   {
+				   Factory = () =>
+							 {
+								 if (++ calls == 1)
+								 {
+									 inner = safe();
+								 }
+
+								 return new ValueTask<object?>(value);
+							 }
+			   }.GetValueFunc();
+
+		Assert.AreSame(value, safe());
+		Assert.IsNull(inner);
+		Assert.AreEqual(expected: 1, calls);
 	}
 
 	public interface IMissingDependency;

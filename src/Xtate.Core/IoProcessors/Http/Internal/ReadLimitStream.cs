@@ -26,24 +26,22 @@ internal class ReadLimitStream(Stream stream, long maxReadBytes) : CounterStream
 
 	protected override void PreRead(ref int count)
 	{
-		if (count == 0)
-		{
-			return;
-		}
+		// At the limit one more byte is asked for: only this read tells a content that ends here from one that goes on.
+		var allowed = Math.Max(maxReadBytes - _totalCount, val2: 1);
 
-		if (_totalCount >= maxReadBytes)
+		if (count > allowed)
 		{
-			throw new HttpRequestProcessException(Res.Format(Resources.Exception_ReadLimitExceeded, _totalCount + count, maxReadBytes)) { StatusCode = HttpStatusCode.RequestEntityTooLarge };
-		}
-
-		if (count > maxReadBytes - _totalCount)
-		{
-			count = (int)(maxReadBytes - _totalCount);
+			count = (int)allowed;
 		}
 	}
 
 	protected override void PostRead(int count)
 	{
 		_totalCount += count;
+
+		if (_totalCount > maxReadBytes)
+		{
+			throw new HttpRequestProcessException(Res.Format(Resources.Exception_ReadLimitExceeded, _totalCount, maxReadBytes)) { StatusCode = HttpStatusCode.RequestEntityTooLarge };
+		}
 	}
 }

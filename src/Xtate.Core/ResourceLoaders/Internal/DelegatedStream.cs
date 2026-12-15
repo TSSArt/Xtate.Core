@@ -24,6 +24,10 @@ using System.Runtime.InteropServices;
 
 namespace Xtate.ResourceLoaders.Internal;
 
+/// <summary>
+///     Gives every operation to the inner stream. A copy is not given to it: the copy of <see cref="Stream" /> reads this
+///     stream, so what a derived class adds to a read holds for a copy too.
+/// </summary>
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1
 internal abstract class DelegatedStream(Stream innerStream) : Stream
 #else
@@ -98,8 +102,6 @@ internal abstract class DelegatedStream(Stream innerStream) : Stream, IAsyncDisp
 										CancellationToken token) =>
 		innerStream.ReadAsync(buffer, offset, count, token);
 
-	public override Task CopyToAsync(Stream destination, int bufferSize, CancellationToken token) => innerStream.CopyToAsync(destination, bufferSize, token);
-
 	public override Task FlushAsync(CancellationToken token) => innerStream.FlushAsync(token);
 
 	public override Task WriteAsync(byte[] buffer,
@@ -114,12 +116,6 @@ internal abstract class DelegatedStream(Stream innerStream) : Stream, IAsyncDisp
 
 		base.Dispose(disposing);
 	}
-
-#if NET5_0_OR_GREATER
-	public override void CopyTo(Stream destination, int bufferSize) => innerStream.CopyTo(destination, bufferSize);
-#else
-	public new virtual void CopyTo(Stream destination, int bufferSize) => innerStream.CopyTo(destination, bufferSize);
-#endif
 
 #if NETCOREAPP2_1_OR_GREATER || NETSTANDARD2_1
 	public override int Read(Span<byte> buffer) => innerStream.Read(buffer);

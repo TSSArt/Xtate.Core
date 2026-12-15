@@ -24,11 +24,13 @@ public class ScxmlEnumAttributeTest
 {
 	[TestMethod]
 	[DataRow("")]
-	[DataRow("Fatal")]
-	[DataRow(" Error")]
+	[DataRow("fatal")]
+	[DataRow("Error")]
+	[DataRow("ERROR")]
+	[DataRow(" error")]
 	[DataRow("1")]
 	[DataRow("42")]
-	[DataRow("Warning,Error")]
+	[DataRow("warning,error")]
 	public async Task InvalidLogLevelIsRejected(string level)
 	{
 		var result = await ScxmlParserHarness.ParseAsync($"<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'><final><onentry><log level='{level}'/></onentry></final></scxml>");
@@ -37,11 +39,42 @@ public class ScxmlEnumAttributeTest
 	}
 
 	[TestMethod]
-	[Ignore("ScxmlDirector.AsEnum: Enum.TryParse accepts the number of an enum member, so type='1' of <transition> is read as 'internal' instead of being rejected.")]
-	public async Task NumericTransitionTypeIsRejected()
+	[DataRow("internal", true)]
+	[DataRow("external", true)]
+	[DataRow("", false)]
+	[DataRow("Internal", false)]
+	[DataRow(" internal", false)]
+	[DataRow("1", false)]
+	[DataRow("+1", false)]
+	[DataRow("42", false)]
+	[DataRow("external,internal", false)]
+	public async Task TransitionTypeIsAcceptedOnlyByItsName(string type, bool accepted)
 	{
-		var result = await ScxmlParserHarness.ParseAsync("<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'><state id='a'><transition event='e' target='a' type='1'/></state></scxml>");
+		var result = await ScxmlParserHarness.ParseAsync($"<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'><state id='a'><transition event='e' target='a' type='{type}'/></state></scxml>");
 
-		Assert.IsFalse(result.Accepted);
+		Assert.AreEqual(accepted, result.Accepted);
+	}
+
+	[TestMethod]
+	[DataRow("shallow", true)]
+	[DataRow("deep", true)]
+	[DataRow("1", false)]
+	public async Task HistoryTypeIsAcceptedOnlyByItsName(string type, bool accepted)
+	{
+		var result = await ScxmlParserHarness.ParseAsync(
+						 $"<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'><state id='a'><history id='h' type='{type}'><transition target='b'/></history><state id='b'/></state></scxml>");
+
+		Assert.AreEqual(accepted, result.Accepted);
+	}
+
+	[TestMethod]
+	[DataRow("early", true)]
+	[DataRow("late", true)]
+	[DataRow("1", false)]
+	public async Task BindingIsAcceptedOnlyByItsName(string binding, bool accepted)
+	{
+		var result = await ScxmlParserHarness.ParseAsync($"<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0' binding='{binding}'><final/></scxml>");
+
+		Assert.AreEqual(accepted, result.Accepted);
 	}
 }

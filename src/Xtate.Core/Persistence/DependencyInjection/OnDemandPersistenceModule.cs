@@ -27,7 +27,8 @@ namespace Xtate.Persistence.DependencyInjection;
 
 /// <summary>
 ///     Persistence in which a state machine is in memory only while it has work. On top of
-///     <see cref="PersistenceModule" />: nothing is resumed when the host starts, a state machine is started or resumed
+///     <see cref="PersistenceModule" />: when the host starts, it resumes only the trees that did not finish their work
+///     (<see cref="OnDemandStateMachineHost" />), otherwise a state machine is started or resumed
 ///     (<see cref="ResumedStateMachine" />) when the host is asked to; a tree of state machines
 ///     (<see cref="StateMachineTree" />) is suspended on its own, apart from the host, when it is asked to or has no work
 ///     (<see cref="ISuspendOnIdleTimeout" />). <see cref="IStateMachineDirectory" /> is told where each state machine is
@@ -46,6 +47,8 @@ public class OnDemandPersistenceModule : Module<PersistenceModule>
 		Services.AddSharedType<StateMachineTreeCollection>(SharedWithin.Container);
 		Services.AddType<StateMachineTree, SessionId>();
 
+		Services.AddImplementation<OnDemandStateMachineHost>().For<IPersistedStateMachineHost>().For<IStateMachineHost>();
+
 		// Every machine and every invoke gets its tree and the suspend signal of that tree.
 		Services.AddFactory<StateMachineTreeGetter>().For<StateMachineTree>().For<ISuspendSignal>();
 
@@ -53,7 +56,7 @@ public class OnDemandPersistenceModule : Module<PersistenceModule>
 				.For<IOnDemandStateMachineScopeManager>()
 				.For<IPersistedStateMachineScopeManager>()
 				.For<IStateMachineScopeManager>();
-		Services.AddSharedImplementation<OnDemandStateMachineCollection>(SharedWithin.Container).For<IStateMachineCollection>();
+		Services.AddSharedImplementation<OnDemandStateMachineDispatcher>(SharedWithin.Container).For<IStateMachineDispatcher>();
 
 		Services.ForService<ITransactionalStorage, StorageType>().UseArgValue(StorageType.StateMachineIncomingEvents).IfAncestor<OnDemandEventQueue>();
 		Services.ForService<ITransactionalStorage, StorageType>().UseArgValue(StorageType.StateMachineScheduledEvents).IfAncestor<OnDemandEventScheduler>();

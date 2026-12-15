@@ -21,7 +21,6 @@ using Xtate.Interpreter;
 using Xtate.Logging;
 using Xtate.Logging.Extensions;
 using Xtate.Security;
-using Xtate.TaskMonitor;
 
 namespace Xtate.ResourceLoaders.Services;
 
@@ -31,8 +30,6 @@ public class ResourceLoaderService : IResourceLoader
 	private const int RequestEventId = 16001;
 
 	public required ILogger<ResourceLoaderService> Logger { private get; [SetByIoC] init; }
-
-	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
 
 	public required IAsyncEnumerable<IResourceLoaderProvider> ResourceLoaderProviders { private get; [SetByIoC] init; }
 
@@ -63,12 +60,11 @@ public class ResourceLoaderService : IResourceLoader
 				var resource = await resourceLoader.Request(uri, headers).ConfigureAwait(false);
 
 				// A failure goes to the caller, which logs it. Not the request headers.
-				// The record is not awaited: the state machine itself is loaded here, and the enrichers of the interpreter wait for that state machine.
-				Logger.Write(
-						  Level.Debug,
-						  RequestEventId,
-						  $@"Resource is loaded. Uri: [{uri.ToLogString():@uri}], Loader: [{resourceLoader.GetType().Name:@loader}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")
-					  .Forget(TaskMonitor);
+				await Logger.Write(
+								Level.Debug,
+								RequestEventId,
+								$@"Resource is loaded. Uri: [{uri.ToLogString():@uri}], Loader: [{resourceLoader.GetType().Name:@loader}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")
+							.ConfigureAwait(false);
 
 				return resource;
 			}

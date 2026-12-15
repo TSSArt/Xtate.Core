@@ -276,8 +276,8 @@ public class SecurityPermissionsTest
 			var host = await second.GetRequiredService<IStateMachineHost>();
 			await host.Start();
 
-			var collection = await second.GetRequiredService<IStateMachineCollection>();
-			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("go")) { Type = EventType.External }, CancellationToken.None);
+			var dispatcher = await second.GetRequiredService<IStateMachineDispatcher>();
+			await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("go")) { Type = EventType.External }, CancellationToken.None);
 
 			await labels.WaitFor(label: "fin", count: 1);
 

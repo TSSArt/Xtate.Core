@@ -90,14 +90,14 @@ public class SuspendLeavesNothingInMemoryTest
 		await host.Start();
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var trees = await container.GetRequiredService<StateMachineTreeCollection>();
 
-		await Stay(scopeManager, collection, trees, stays, clock, labels, new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, poked: 0);
+		await Stay(scopeManager, dispatcher, trees, stays, clock, labels, new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, poked: 0);
 
 		for (var stay = 1; stay <= Stays; stay++)
 		{
-			await Stay(scopeManager, collection, trees, stays, clock, labels, new ResumedStateMachine(sessionId), stay);
+			await Stay(scopeManager, dispatcher, trees, stays, clock, labels, new ResumedStateMachine(sessionId), stay);
 		}
 
 		Assert.AreEqual(Stays, labels.Count(@"poked"));
@@ -114,7 +114,7 @@ public class SuspendLeavesNothingInMemoryTest
 	/// <summary>One stay of the tree in memory. Its own method, so that nothing of the stay is held by the test.</summary>
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	private static async Task Stay(IStateMachineScopeManager scopeManager,
-								   IStateMachineCollection collection,
+								   IStateMachineDispatcher dispatcher,
 								   StateMachineTreeCollection trees,
 								   StaysInMemory stays,
 								   SchedulerClock clock,
@@ -128,7 +128,7 @@ public class SuspendLeavesNothingInMemoryTest
 		// No time passes before the event was handled, so the tree is not suspended before it got the event.
 		if (poked > 0)
 		{
-			await collection.Dispatch(stateMachineClass.SessionId, new IncomingEvent(new EventEntity(@"ping")) { Type = EventType.External }, CancellationToken.None);
+			await dispatcher.Dispatch(stateMachineClass.SessionId, new IncomingEvent(new EventEntity(@"ping")) { Type = EventType.External }, CancellationToken.None);
 			await labels.WaitFor(label: @"poked", poked);
 		}
 
@@ -150,6 +150,8 @@ public class SuspendLeavesNothingInMemoryTest
 	{
 	#region Interface IStateMachineDirectory
 
+		public ValueTask<IReadOnlyList<SessionId>> GetUnfinishedTrees() => new([]);
+
 		public ValueTask Claim(SessionId rootSessionId, SessionId sessionId) => default;
 
 		public ValueTask<SessionId?> FindRoot(SessionId sessionId) => default;
@@ -163,6 +165,15 @@ public class SuspendLeavesNothingInMemoryTest
 	#endregion
 
 	#region Interface ISuspendedEventScheduler
+
+		public async IAsyncEnumerable<DueEvent> ReadDueEvents()
+		{
+			await Task.CompletedTask;
+
+			yield break;
+		}
+
+		public ValueTask CompleteEvent(DueEvent dueEvent) => default;
 
 		public ValueTask TakeOver(SessionId sessionId, IReadOnlyList<PersistedScheduledEvent> scheduledEvents) => default;
 

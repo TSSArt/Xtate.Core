@@ -374,31 +374,20 @@ public class ScxmlDirector : XmlDirector<ScxmlDirector>
 		return new Uri(uri, UriKind.RelativeOrAbsolute);
 	}
 
-	private static T AsEnum<T>(string value) where T : struct
+	// Accepts only the names of the values, in lower case. Enum.TryParse also takes numbers and lists.
+	private static T AsEnum<T>(string value) where T : struct, Enum
 	{
 		Infra.Requires(value);
 
-		if (value.Length == 0 ||
-			char.IsWhiteSpace(value[0]) ||
-			char.IsWhiteSpace(value[^1]) ||
-			!Enum.TryParse(value, ignoreCase: true, out T result) ||
-			value.Any(char.IsUpper))
+		foreach (var (name, enumValue) in EnumNames<T>.LowerCase)
 		{
-			throw new ArgumentException(Res.Format(Resources.Exception_ValueCannotBeParsed, typeof(T).Name));
+			if (name == value)
+			{
+				return enumValue;
+			}
 		}
 
-		return result;
-	}
-
-	// Accepts only the names of the levels, in any letter case. Enum.TryParse also takes numbers and lists.
-	private static Level AsLevel(string value)
-	{
-		if (!Enum.TryParse(value, ignoreCase: true, out Level level) || !string.Equals(level.ToString(), value, StringComparison.OrdinalIgnoreCase))
-		{
-			throw new ArgumentException(Res.Format(Resources.Exception_ValueCannotBeParsed, nameof(Level)));
-		}
-
-		return level;
+		throw new ArgumentException(Res.Format(Resources.Exception_ValueCannotBeParsed, typeof(T).Name));
 	}
 
 	private static int AsMilliseconds(string value)
@@ -619,7 +608,7 @@ public class ScxmlDirector : XmlDirector<ScxmlDirector>
 	private async ValueTask<ILog> ReadLog() => (await Populate(LogBuilderFactory(CreateAncestor()), LogPolicy).ConfigureAwait(false)).Build();
 
 	private static void LogBuildPolicy(IPolicyBuilder<ILogBuilder> pb) =>
-		pb.OptionalAttribute(name: "level", (dr, b) => b.SetLevel(AsLevel(dr.AttributeValue)))
+		pb.OptionalAttribute(name: "level", (dr, b) => b.SetLevel(AsEnum<Level>(dr.AttributeValue)))
 		  .OptionalAttribute(name: "label", (dr, b) => b.SetLabel(dr.AttributeValue))
 		  .OptionalAttribute(name: "expr", (dr, b) => b.SetExpression(dr.AsValueExpression(dr.AttributeValue)));
 
@@ -795,6 +784,12 @@ public class ScxmlDirector : XmlDirector<ScxmlDirector>
 		builder.SetXml(CurrentNamespace, CurrentName, await ReadOuterXml().ConfigureAwait(false));
 
 		return builder.Build();
+	}
+
+	/// <summary>The names of an enum are made once: reading an attribute allocates nothing.</summary>
+	private static class EnumNames<T> where T : struct, Enum
+	{
+		public static readonly (string Name, T Value)[] LowerCase = [.. Enum.GetNames(typeof(T)).Select(static name => (name.ToLowerInvariant(), (T)Enum.Parse(typeof(T), name)))];
 	}
 
 	private class XmlNamespacesInfo(ImmutableArray<PrefixNamespace> namespaces, object? ancestor) : IXmlNamespacesInfo, IAncestorProvider

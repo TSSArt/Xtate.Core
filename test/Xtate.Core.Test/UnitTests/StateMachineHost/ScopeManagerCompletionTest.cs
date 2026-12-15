@@ -21,6 +21,7 @@ using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.IoC.Tools;
 using Xtate.Logging;
 using Xtate.Security;
 using Xtate.StateMachine;
@@ -130,11 +131,12 @@ public class ScopeManagerCompletionTest
 		else
 		{
 			var sessionId = SessionId.FromString("completion");
-			var collection = new Mock<IStateMachineCollection>();
+			var collection = new Mock<StateMachineCollection>();
 			collection.Setup(value => value.Unregister(sessionId)).Callback(Unregister);
 			var manager = new StateMachineScopeManager
 						  {
 							  LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
+							  DisposeToken = new DisposeToken(),
 							  ServiceScopeFactory = scopeFactory.Object,
 							  StateMachineCollection = collection.Object,
 							  TaskMonitor = monitor
@@ -297,7 +299,7 @@ public class ScopeManagerCompletionTest
 		var cleanupFailure = new OperationCanceledException(cancellation.Token);
 		var controller = new Mock<IStateMachineController>();
 		controller.Setup(static value => value.GetResult()).Returns(new ValueTask<DataModelValue>(new DataModelValue("result")));
-		var collection = new Mock<IStateMachineCollection>();
+		var collection = new Mock<StateMachineCollection>();
 		collection.Setup(static value => value.Unregister(It.IsAny<SessionId>())).Throws(cleanupFailure);
 		var services = new ServiceCollection();
 		services.AddConstant(controller.Object);
@@ -305,6 +307,7 @@ public class ScopeManagerCompletionTest
 		using var manager = new StateMachineScopeManager
 							{
 								LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
+								DisposeToken = new DisposeToken(),
 								ServiceScopeFactory = await provider.GetRequiredService<IServiceScopeFactory>(),
 								StateMachineCollection = collection.Object,
 								TaskMonitor = new TaskMonitor.Services.TaskMonitor { Logger = null! }

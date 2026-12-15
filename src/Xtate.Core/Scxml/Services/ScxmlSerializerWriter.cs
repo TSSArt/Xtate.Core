@@ -394,7 +394,18 @@ public class ScxmlSerializerWriter(XmlWriter writer) : StateMachineVisitor
 
 		if (entity.Level != Level.Info)
 		{
-			writer.WriteAttributeString(localName: "level", entity.Level.ToString());
+			var level = entity.Level switch
+			{
+				Level.Info => @"info",
+				Level.Warning => @"warning",
+				Level.Error => @"error",
+				Level.Debug => @"debug",
+				Level.Trace => @"trace",
+				Level.Verbose => @"verbose",
+				_ => throw Infra.Unmatched(entity.Level)
+			};
+
+			writer.WriteAttributeString(localName: "level", level);
 		}
 
 		if (entity.Label is { } label)

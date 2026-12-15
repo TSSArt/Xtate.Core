@@ -155,7 +155,6 @@ public class IoProcessorAndHostCoverageTest
 
 	/// <summary>A client that never finishes its request must not keep the listener, and so the port, open.</summary>
 	[TestMethod]
-	[Ignore("HttpIoProcessorHost.ProcessRequest: the body read of HttpListener does not end with the stop, so the listener stays open until the client finishes its request")]
 	public async Task HttpIoProcessorHost_StoppedWhileItReadsABody_StopsItsListener()
 	{
 		var port = TestPort.Next();

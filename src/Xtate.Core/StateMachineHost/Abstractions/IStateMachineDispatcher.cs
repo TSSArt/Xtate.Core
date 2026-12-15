@@ -16,23 +16,13 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.DataModel;
-using Xtate.Interpreter;
 using Xtate.StateMachine;
 
 namespace Xtate.StateMachineHost;
 
-public interface IStateMachineCollection
+/// <summary>Delivers events and commands to the state machines of the host, by session.</summary>
+public interface IStateMachineDispatcher
 {
-	/// <summary>
-	///     The state machine of the session is about to start: an event or a command for it waits until
-	///     <see cref="SetController" /> or <see cref="Unregister" />.
-	/// </summary>
-	void Register(SessionId sessionId);
-
-	void SetController(SessionId sessionId, IStateMachineController controller);
-
-	void Unregister(SessionId sessionId);
-
 	ValueTask Dispatch(SessionId sessionId, IIncomingEvent incomingEvent, CancellationToken token);
 
 	/// <summary>

@@ -80,13 +80,13 @@ public class ResumeKeepsPermissionsTest
 		await using (var container = CreateContainer(storageProvider, labels))
 		{
 			var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-			var collection = await container.GetRequiredService<IStateMachineCollection>();
+			var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
 			await scopeManager.Start(new ScxmlStringStateMachine(Receiver) { SessionId = sessionB }, SecurityContext.Standard);
 			await scopeManager.Start(new ResumedStateMachine(sessionA), SecurityContext.Create(SecurityContext.Standard.Permissions | SecurityPermissions.SendEventsToSessions));
 
-			await Send(collection, sessionA, name: @"go");
-			await Send(collection, sessionA, name: @"mark");
+			await Send(dispatcher, sessionA, name: @"go");
+			await Send(dispatcher, sessionA, name: @"mark");
 			await labels.WaitFor(label: @"marked", count: 1);
 
 			Assert.AreEqual(expected: 1, labels.Count(@"a-error"));
@@ -105,11 +105,11 @@ public class ResumeKeepsPermissionsTest
 		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), new Labels());
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 
 		await Assert.ThrowsExactlyAsync<PersistenceException>(() => scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.FullAccess).AsTask());
 
-		await Assert.ThrowsAsync<Exception>(() => Send(collection, sessionId, name: @"go").AsTask());
+		await Assert.ThrowsAsync<Exception>(() => Send(dispatcher, sessionId, name: @"go").AsTask());
 	}
 
 	private static Container CreateContainer(IStorageProvider storageProvider, Labels labels) =>
@@ -120,6 +120,6 @@ public class ResumeKeepsPermissionsTest
 																			 services.AddConstant<ILogController>(labels);
 																		 });
 
-	private static ValueTask Send(IStateMachineCollection collection, SessionId sessionId, string name) =>
-		collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
+	private static ValueTask Send(IStateMachineDispatcher dispatcher, SessionId sessionId, string name) =>
+		dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
 }

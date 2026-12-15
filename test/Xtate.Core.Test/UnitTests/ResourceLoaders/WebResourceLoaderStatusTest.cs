@@ -23,7 +23,6 @@ using Xtate.Logging;
 using Xtate.ResourceLoaders;
 using Xtate.ResourceLoaders.Web.Services;
 using Xtate.Security;
-using Xtate.TaskMonitor;
 
 namespace Xtate.Core.Test.UnitTests.ResourceLoaders;
 
@@ -37,7 +36,7 @@ public class WebResourceLoaderStatusTest
 	{
 		var loader = new WebResourceLoader
 					 {
-						 Logger = Mock.Of<ILogger<WebResourceLoader>>(), TaskMonitor = Mock.Of<ITaskMonitor>(),
+						 Logger = Mock.Of<ILogger<WebResourceLoader>>(),
 						 SecurityContext = SecurityContext.FullAccess,
 						 DisposeToken = new DisposeToken(CancellationToken.None),
 						 HttpClientFactory = () => new HttpClient(new StatusHandler(status), disposeHandler: true),
@@ -63,11 +62,9 @@ public class WebResourceLoaderStatusTest
 	public async Task Request_AnswerIsNotASuccess_IsAWarningWithoutUserInfoAndQuery()
 	{
 		var log = new RecordingLog();
-		var monitor = new RecordingTaskMonitor();
 		var loader = new WebResourceLoader
 					 {
 						 Logger = log.CreateLogger<WebResourceLoader>(),
-						 TaskMonitor = monitor,
 						 SecurityContext = SecurityContext.FullAccess,
 						 DisposeToken = new DisposeToken(CancellationToken.None),
 						 HttpClientFactory = () => new HttpClient(new StatusHandler(HttpStatusCode.NotFound), disposeHandler: true),
@@ -75,8 +72,6 @@ public class WebResourceLoaderStatusTest
 					 };
 
 		await Assert.ThrowsAsync<HttpRequestException>(async () => await loader.Request(new Uri("https://user:SECRET-VALUE@example.test/machine.scxml?token=SECRET-VALUE"), headers: null));
-
-		await monitor.WhenAll();
 
 		var entry = log.Single(16101);
 

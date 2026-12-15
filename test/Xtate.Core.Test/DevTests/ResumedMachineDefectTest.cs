@@ -91,12 +91,12 @@ public class ResumedMachineDefectTest
 		await using (var firstContainer = CreateContainer(storageProvider, labels))
 		{
 			var scopeManager = await firstContainer.GetRequiredService<IStateMachineScopeManager>();
-			var collection = await firstContainer.GetRequiredService<IStateMachineCollection>();
+			var dispatcher = await firstContainer.GetRequiredService<IStateMachineDispatcher>();
 			var result = await scopeManager.Start(new ScxmlStringStateMachine(HistoryMachine) { SessionId = sessionId }, SecurityContext.Standard);
 
-			await Send(collection, sessionId, name: "next");
+			await Send(dispatcher, sessionId, name: "next");
 			await labels.WaitFor(label: "c2", count: 1);
-			await Send(collection, sessionId, name: "leave");
+			await Send(dispatcher, sessionId, name: "leave");
 			await labels.WaitFor(label: "out", count: 1);
 
 			await Suspend(firstContainer, result);
@@ -107,11 +107,11 @@ public class ResumedMachineDefectTest
 			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
 			await host.Start();
 
-			var collection = await secondContainer.GetRequiredService<IStateMachineCollection>();
+			var dispatcher = await secondContainer.GetRequiredService<IStateMachineDispatcher>();
 
-			await Send(collection, sessionId, name: "back");
+			await Send(dispatcher, sessionId, name: "back");
 			await labels.WaitFor(label: "c2", count: 2);
-			await Send(collection, sessionId, name: "finish");
+			await Send(dispatcher, sessionId, name: "finish");
 			await labels.WaitFor(label: "fin", count: 1);
 
 			Assert.AreEqual(expected: 1, labels.Count("c1"));
@@ -144,9 +144,9 @@ public class ResumedMachineDefectTest
 			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
 			await host.Start();
 
-			var collection = await secondContainer.GetRequiredService<IStateMachineCollection>();
+			var dispatcher = await secondContainer.GetRequiredService<IStateMachineDispatcher>();
 
-			await Send(collection, sessionId, name: "go");
+			await Send(dispatcher, sessionId, name: "go");
 			await labels.WaitFor(label: "fin", count: 1);
 
 			Assert.AreEqual(expected: 1, labels.Count("finalized"));
@@ -164,8 +164,8 @@ public class ResumedMachineDefectTest
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
 	}
 
-	private static ValueTask Send(IStateMachineCollection collection, SessionId sessionId, string name) =>
-		collection.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
+	private static ValueTask Send(IStateMachineDispatcher dispatcher, SessionId sessionId, string name) =>
+		dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
 
 	private static Container CreateContainer(IStorageProvider storageProvider, Labels labels)
 	{

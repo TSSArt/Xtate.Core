@@ -66,17 +66,17 @@ public class ExternalServiceStateTest
 		var sessionId = SessionId.FromString("external-service-state-memory");
 		await using var container = Container.Create<StateMachineProcessorModule>(services => AddServices(services, labels, runs));
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
-		var collection = await container.GetRequiredService<IStateMachineCollection>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
 		var result = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
 		await runs.WaitFor(count: 1);
 
-		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("leave")) { Type = EventType.External }, CancellationToken.None);
+		await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("leave")) { Type = EventType.External }, CancellationToken.None);
 		await labels.WaitFor(label: "resting", count: 1);
-		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("enter")) { Type = EventType.External }, CancellationToken.None);
+		await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("enter")) { Type = EventType.External }, CancellationToken.None);
 		await runs.WaitFor(count: 2);
-		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("leave")) { Type = EventType.External }, CancellationToken.None);
+		await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("leave")) { Type = EventType.External }, CancellationToken.None);
 		await labels.WaitFor(label: "resting", count: 2);
-		await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
+		await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
 		await result.GetResult();
 
 		CollectionAssert.AreEqual(new[] { Runs.None, Runs.None }, runs.Seen);
@@ -106,16 +106,16 @@ public class ExternalServiceStateTest
 			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
 			await host.Start();
 			await runs.WaitFor(count: 2);
-			var collection = await secondContainer.GetRequiredService<IStateMachineCollection>();
+			var dispatcher = await secondContainer.GetRequiredService<IStateMachineDispatcher>();
 
 			// The invoke ends: the next invoke of the state starts without a state.
-			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("leave")) { Type = EventType.External }, CancellationToken.None);
+			await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("leave")) { Type = EventType.External }, CancellationToken.None);
 			await labels.WaitFor(label: "resting", count: 1);
-			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("enter")) { Type = EventType.External }, CancellationToken.None);
+			await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("enter")) { Type = EventType.External }, CancellationToken.None);
 			await runs.WaitFor(count: 3);
-			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("leave")) { Type = EventType.External }, CancellationToken.None);
+			await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("leave")) { Type = EventType.External }, CancellationToken.None);
 			await labels.WaitFor(label: "resting", count: 2);
-			await collection.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
+			await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity("finish")) { Type = EventType.External }, CancellationToken.None);
 			await labels.WaitFor(label: "fin", count: 1);
 			await host.Stop();
 		}

@@ -41,12 +41,12 @@ public class StateMachineExternalServiceCoverageTest
 	{
 		const string scxml = "<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'/>";
 		var scopeManager = new Mock<IStateMachineScopeManager>();
-		var collection = new Mock<IStateMachineCollection>();
+		var dispatcher = new Mock<IStateMachineDispatcher>();
 		StateMachineClass? child = null;
 		scopeManager.Setup(s => s.Execute(It.IsAny<StateMachineClass>(), It.IsAny<SecurityContext>()))
 					.Callback<StateMachineClass, SecurityContext>((stateMachineClass, _) => child = stateMachineClass)
 					.ReturnsAsync(new DataModelValue("result"));
-		var service = CreateService(scopeManager.Object, collection.Object, source: null, scxml, DataModelValue.Undefined);
+		var service = CreateService(scopeManager.Object, dispatcher.Object, source: null, scxml, DataModelValue.Undefined);
 
 		Assert.AreEqual(expected: "result", (await ((IExternalService)service).GetResult()).AsString());
 		var scxmlChild = child as ScxmlStringInvokedStateMachine;
@@ -58,25 +58,25 @@ public class StateMachineExternalServiceCoverageTest
 
 		var incomingEvent = Mock.Of<IIncomingEvent>();
 		await ((IEventDispatcher)service).Dispatch(incomingEvent, CancellationToken.None);
-		collection.Verify(c => c.Dispatch(scxmlChild.SessionId, incomingEvent, It.IsAny<CancellationToken>()), Times.Once);
+		dispatcher.Verify(c => c.Dispatch(scxmlChild.SessionId, incomingEvent, It.IsAny<CancellationToken>()), Times.Once);
 
 		service.Dispose();
 		service.Dispose();
-		collection.Verify(c => c.Destroy(scxmlChild.SessionId, null), Times.Once);
+		dispatcher.Verify(c => c.Destroy(scxmlChild.SessionId, null), Times.Once);
 	}
 
 	[TestMethod]
 	public async Task SourceExecutionCreatesLocationChildAndAsynchronousDisposeDestroysIt()
 	{
 		var scopeManager = new Mock<IStateMachineScopeManager>();
-		var collection = new Mock<IStateMachineCollection>();
+		var dispatcher = new Mock<IStateMachineDispatcher>();
 		StateMachineClass? child = null;
 		scopeManager.Setup(s => s.Execute(It.IsAny<StateMachineClass>(), It.IsAny<SecurityContext>()))
 					.Callback<StateMachineClass, SecurityContext>((stateMachineClass, _) => child = stateMachineClass)
 					.ReturnsAsync(DataModelValue.Null);
 		var service = CreateService(
 			scopeManager.Object,
-			collection.Object,
+			dispatcher.Object,
 			new Uri(uriString: "child.scxml", UriKind.Relative),
 			rawContent: null,
 			DataModelValue.Undefined);
@@ -91,7 +91,7 @@ public class StateMachineExternalServiceCoverageTest
 
 		await service.DisposeAsync();
 		await service.DisposeAsync();
-		collection.Verify(c => c.Destroy(locationChild.SessionId, null), Times.Once);
+		dispatcher.Verify(c => c.Destroy(locationChild.SessionId, null), Times.Once);
 	}
 
 	[TestMethod]
@@ -100,9 +100,9 @@ public class StateMachineExternalServiceCoverageTest
 		var scopeManager = new Mock<IStateMachineScopeManager>();
 		scopeManager.Setup(s => s.Execute(It.IsAny<ScxmlStringInvokedStateMachine>(), It.IsAny<SecurityContext>()))
 					.ReturnsAsync(DataModelValue.Null);
-		var collection = Mock.Of<IStateMachineCollection>();
-		var fromContent = CreateService(scopeManager.Object, collection, source: null, rawContent: null, new DataModelValue("<scxml/>"));
-		var missing = CreateService(scopeManager.Object, collection, source: null, rawContent: null, DataModelValue.Undefined);
+		var dispatcher = Mock.Of<IStateMachineDispatcher>();
+		var fromContent = CreateService(scopeManager.Object, dispatcher, source: null, rawContent: null, new DataModelValue("<scxml/>"));
+		var missing = CreateService(scopeManager.Object, dispatcher, source: null, rawContent: null, DataModelValue.Undefined);
 
 		await ((IExternalService)fromContent).GetResult();
 		scopeManager.Verify(s => s.Execute(It.IsAny<ScxmlStringInvokedStateMachine>(), It.IsAny<SecurityContext>()), Times.Once);
@@ -180,11 +180,11 @@ public class StateMachineExternalServiceCoverageTest
 	}
 
 	private static SessionId CreateSessionId(InvokeId invokeId) =>
-		CreateService(Mock.Of<IStateMachineScopeManager>(), Mock.Of<IStateMachineCollection>(), source: null, rawContent: null, DataModelValue.Undefined, invokeId)
+		CreateService(Mock.Of<IStateMachineScopeManager>(), Mock.Of<IStateMachineDispatcher>(), source: null, rawContent: null, DataModelValue.Undefined, invokeId)
 			.SessionId;
 
 	private static StateMachineExternalService CreateService(IStateMachineScopeManager scopeManager,
-															 IStateMachineCollection collection,
+															 IStateMachineDispatcher dispatcher,
 															 Uri? source,
 															 string? rawContent,
 															 DataModelValue content,
@@ -198,7 +198,7 @@ public class StateMachineExternalServiceCoverageTest
 				   LoggerBase = Mock.Of<ILogger<StateMachineExternalService>>(),
 				   StateMachineScopeManager = () => new ValueTask<IStateMachineScopeManager>(scopeManager),
 				   StateMachineLocation = Mock.Of<IStateMachineLocation>(l => l.Location == new Uri("https://example.test/parent.scxml")),
-				   StateMachineCollection = collection,
+				   StateMachineDispatcher = dispatcher,
 				   ParentStateMachineSessionId = Mock.Of<IStateMachineSessionId>(s => s.SessionId == SessionId.FromString("parent-session")),
 				   ParentStateMachineHostData = Mock.Of<IStateMachineHostData>(),
 				   ParentStateMachineInvokeData = Mock.Of<IStateMachineInvokeData>(),

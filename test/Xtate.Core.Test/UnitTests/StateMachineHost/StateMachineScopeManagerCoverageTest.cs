@@ -22,6 +22,7 @@ using Xtate.Class;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.IoC.Tools;
 using Xtate.Logging;
 using Xtate.Security;
 using Xtate.StateMachine;
@@ -38,7 +39,7 @@ public class StateMachineScopeManagerCoverageTest
 	public async Task DestroyAllAfterDisposalIsAnIdempotentNoOp()
 	{
 		var controller = new Mock<IStateMachineController>(MockBehavior.Strict);
-		var manager = await CreateManager(controller.Object, Mock.Of<IStateMachineCollection>(), new CapturingTaskMonitor());
+		var manager = await CreateManager(controller.Object, new StateMachineCollection(), new CapturingTaskMonitor());
 		manager.Dispose();
 		await manager.DestroyAll();
 		await manager.DestroyAll();
@@ -118,7 +119,7 @@ public class StateMachineScopeManagerCoverageTest
 		var completion = new TaskCompletionSource<DataModelValue>(TaskCreationOptions.RunContinuationsAsynchronously);
 		var controller = new Mock<IStateMachineController>();
 		controller.Setup(value => value.GetResult()).Returns(new ValueTask<DataModelValue>(completion.Task));
-		var collection = new Mock<IStateMachineCollection>();
+		var collection = new Mock<StateMachineCollection>();
 		var monitor = new CapturingTaskMonitor();
 		var manager = await CreateManager(controller.Object, collection.Object, monitor);
 		var session = SessionId.FromString("dispose-active");
@@ -137,15 +138,19 @@ public class StateMachineScopeManagerCoverageTest
 		var sessionId = SessionId.FromString("execute-session");
 		var controller = new Mock<IStateMachineController>();
 		controller.Setup(static value => value.GetResult()).Returns(new ValueTask<DataModelValue>(new DataModelValue("execute-result")));
-		var collection = new Mock<IStateMachineCollection>();
+		var collection = new Mock<StateMachineCollection>();
 		var manager = await CreateManager(controller.Object, collection.Object, new CapturingTaskMonitor());
 
 		var result = await manager.Execute(CreateStateMachine(sessionId), SecurityContext.FullAccess);
 
 		Assert.AreEqual(expected: "execute-result", result.AsString());
 		collection.Verify(value => value.Register(sessionId), Times.Once);
-		collection.Verify(value => value.SetController(sessionId, controller.Object), Times.Once);
 		collection.Verify(value => value.Unregister(sessionId), Times.Once);
+
+		// The mock does not unregister, so the controller the manager gave is still there.
+		Assert.IsTrue(await collection.Object.TryDestroy(sessionId, reason: null));
+		controller.Verify(static value => value.Destroy(null), Times.Once);
+
 		controller.Verify(static value => value.GetResult(), Times.Exactly(1));
 		manager.Dispose();
 	}
@@ -157,7 +162,7 @@ public class StateMachineScopeManagerCoverageTest
 		var failure = new InvalidOperationException("execution failed");
 		var controller = new Mock<IStateMachineController>();
 		controller.Setup(static value => value.GetResult()).Returns(ValueTask.FromException<DataModelValue>(failure));
-		var collection = new Mock<IStateMachineCollection>();
+		var collection = new Mock<StateMachineCollection>();
 		var manager = await CreateManager(controller.Object, collection.Object, new CapturingTaskMonitor());
 
 		var thrown = await Assert.ThrowsExactlyAsync<InvalidOperationException>([ExcludeFromCodeCoverage] async () =>
@@ -176,7 +181,7 @@ public class StateMachineScopeManagerCoverageTest
 		var completion = new TaskCompletionSource<DataModelValue>(TaskCreationOptions.RunContinuationsAsynchronously);
 		var controller = new Mock<IStateMachineController>();
 		controller.Setup(static value => value.GetResult()).Returns(new ValueTask<DataModelValue>(completion.Task));
-		var collection = new Mock<IStateMachineCollection>();
+		var collection = new Mock<StateMachineCollection>();
 		var monitor = new CapturingTaskMonitor();
 		var manager = await CreateManager(controller.Object, collection.Object, monitor);
 
@@ -201,7 +206,7 @@ public class StateMachineScopeManagerCoverageTest
 		var completion = new TaskCompletionSource<DataModelValue>(TaskCreationOptions.RunContinuationsAsynchronously);
 		var controller = new Mock<IStateMachineController>();
 		controller.Setup(static value => value.GetResult()).Returns(new ValueTask<DataModelValue>(completion.Task));
-		var collection = new Mock<IStateMachineCollection>();
+		var collection = new Mock<StateMachineCollection>();
 		var monitor = new CapturingTaskMonitor();
 		var manager = await CreateManager(controller.Object, collection.Object, monitor);
 		var stateMachineResult = await manager.Start(CreateStateMachine(sessionId), SecurityContext.Standard);
@@ -231,7 +236,7 @@ public class StateMachineScopeManagerCoverageTest
 				  .Returns(new ValueTask<DataModelValue>(resultCompletion.Task))
 				  .Returns(new ValueTask<DataModelValue>(terminatedResultCompletion.Task));
 		controller.Setup(static value => value.Destroy(null)).Returns(new ValueTask(destroyCompletion.Task));
-		var collection = new Mock<IStateMachineCollection>();
+		var collection = new Mock<StateMachineCollection>();
 		var monitor = new CapturingTaskMonitor();
 		var manager = await CreateManager(controller.Object, collection.Object, monitor);
 		var stateMachine = CreateStateMachine(sessionId);
@@ -280,14 +285,14 @@ public class StateMachineScopeManagerCoverageTest
 	public async Task BothDisposalModesRejectNewScopesAndAllowRepeatedDisposal()
 	{
 		var controller = Mock.Of<IStateMachineController>();
-		var syncManager = await CreateManager(controller, Mock.Of<IStateMachineCollection>(), new CapturingTaskMonitor());
+		var syncManager = await CreateManager(controller, new StateMachineCollection(), new CapturingTaskMonitor());
 		syncManager.Dispose();
 		syncManager.Dispose();
 		CollectionAssert.AreEqual(new[] { true, true }, syncManager.DisposeArguments);
 		await Assert.ThrowsExactlyAsync<ObjectDisposedException>([ExcludeFromCodeCoverage] async () =>
 																	 await syncManager.Start(CreateStateMachine(SessionId.FromString("sync-disposed")), SecurityContext.FullAccess));
 
-		var asyncManager = await CreateManager(controller, Mock.Of<IStateMachineCollection>(), new CapturingTaskMonitor());
+		var asyncManager = await CreateManager(controller, new StateMachineCollection(), new CapturingTaskMonitor());
 		await asyncManager.DisposeAsync();
 		await asyncManager.DisposeAsync();
 		Assert.AreEqual(expected: 2, asyncManager.DisposeAsyncCoreCount);
@@ -312,13 +317,14 @@ public class StateMachineScopeManagerCoverageTest
 		new()
 		{
 			LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
+			DisposeToken = new DisposeToken(),
 			ServiceScopeFactory = await container.GetRequiredService<IServiceScopeFactory>(),
-			StateMachineCollection = Mock.Of<IStateMachineCollection>(),
+			StateMachineCollection = new StateMachineCollection(),
 			TaskMonitor = new CapturingTaskMonitor()
 		};
 
 	private static async ValueTask<TestStateMachineScopeManager> CreateManager(IStateMachineController controller,
-																			   IStateMachineCollection collection,
+																			   StateMachineCollection collection,
 																			   ITaskMonitor taskMonitor)
 	{
 		var services = new ServiceCollection();
@@ -328,6 +334,7 @@ public class StateMachineScopeManagerCoverageTest
 		return new TestStateMachineScopeManager
 			   {
 				   LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
+				   DisposeToken = new DisposeToken(),
 				   ServiceScopeFactory = await provider.GetRequiredService<IServiceScopeFactory>(),
 				   StateMachineCollection = collection,
 				   TaskMonitor = taskMonitor

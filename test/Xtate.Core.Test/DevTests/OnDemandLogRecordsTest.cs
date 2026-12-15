@@ -159,7 +159,7 @@ public class OnDemandLogRecordsTest
 		await using var _ = run;
 		run.Storage.FailRemoveAll = partition => partition == run.Partition;
 
-		await run.Collection.Dispatch(run.SessionId, new IncomingEvent(new EventEntity(@"go")) { Type = EventType.External }, CancellationToken.None);
+		await run.Dispatcher.Dispatch(run.SessionId, new IncomingEvent(new EventEntity(@"go")) { Type = EventType.External }, CancellationToken.None);
 
 		try
 		{
@@ -233,7 +233,7 @@ public class OnDemandLogRecordsTest
 				   Shared = shared,
 				   Result = started,
 				   Trees = await container.GetRequiredService<IOnDemandStateMachineScopeManager>(),
-				   Collection = await container.GetRequiredService<IStateMachineCollection>()
+				   Dispatcher = await container.GetRequiredService<IStateMachineDispatcher>()
 			   };
 	}
 
@@ -255,7 +255,7 @@ public class OnDemandLogRecordsTest
 
 		public required IOnDemandStateMachineScopeManager Trees { get; init; }
 
-		public required IStateMachineCollection Collection { get; init; }
+		public required IStateMachineDispatcher Dispatcher { get; init; }
 
 	#region Interface IAsyncDisposable
 
