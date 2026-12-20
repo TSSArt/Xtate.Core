@@ -103,6 +103,7 @@ public class InvokeTest
 
 		var services = new ServiceCollection();
 		services.AddModule<StateMachineInterpreterModule>();
+		services.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session")));
 		services.AddConstant<IStateMachine>(_stateMachine);
 		services.AddConstant(_loggerMockL.Object);
 		services.AddConstant(_loggerMockI.Object);

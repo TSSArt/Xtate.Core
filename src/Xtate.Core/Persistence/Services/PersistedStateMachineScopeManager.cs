@@ -54,6 +54,12 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 	private readonly SemaphoreSlim _lock = new(initialCount: 1, maxCount: 1);
 
+	/// <summary>
+	///     The roots registered when the log was read that did not run yet. A root whose resume failed stays here: the next
+	///     start of the host tries it again.
+	/// </summary>
+	private readonly ConcurrentDictionary<SessionId, bool> _notResumed = new();
+
 	/// <summary>Made with <see cref="Storage" />, which is always set.</summary>
 	private readonly RecordLog _log = null!;
 
@@ -61,8 +67,6 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 	{
 		[SetByIoC] init => _log = new RecordLog(value);
 	}
-
-	public required ITaskMonitor PersistedTaskMonitor { private get; [SetByIoC] init; }
 
 	public required StorageManager StorageManager { private get; [SetByIoC] init; }
 
@@ -72,7 +76,34 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 #region Interface IAsyncInitialization
 
+	/// <summary>
+	///     Reads the log, which must be read before anything is appended to it, and resumes nothing: a resumed state machine
+	///     asks for this scope manager, which would still be being created.
+	/// </summary>
 	public ValueTask InitializeAsync() => AsyncInit.For(this).Run(_asyncInit);
+
+#endregion
+
+#region Interface IPersistedStateMachineScopeManager
+
+	/// <summary>
+	///     Resumes the roots that were registered when the log was read and do not run yet, and waits until each of them
+	///     runs. A root that cannot be resumed fails the start of the host.
+	/// </summary>
+	public override async ValueTask ResumeAll()
+	{
+		var sessionIds = _notResumed.Keys.ToArray();
+
+		var resumed = await Task.WhenAll(sessionIds.Select(Resume)).ConfigureAwait(false);
+
+		if (Logger.IsEnabled(Level.Info))
+		{
+			var count = resumed.Count(static isResumed => isResumed);
+
+			await Logger.Write(Level.Info, ResumedAllEventId, $@"State machines of the host are resumed. Registered: [{sessionIds.Length:@registered}], Resumed: [{count:@resumed}].")
+						.ConfigureAwait(false);
+		}
+	}
 
 #endregion
 
@@ -86,6 +117,7 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 			if (await KeptPermissions.Restore(sessionId).ConfigureAwait(false) is not { } securityContext)
 			{
 				await Unregister(sessionId).ConfigureAwait(false);
+				_notResumed.TryRemove(sessionId, out _);
 
 				if (Logger.IsEnabled(Level.Warning))
 				{
@@ -106,8 +138,9 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 			// The permissions are read above: base.Run takes them as they are.
 			var stateMachineResult = await base.Run(new ResumedStateMachine(sessionId), securityContext).ConfigureAwait(false);
+			_notResumed.TryRemove(sessionId, out _);
 
-			Observe(stateMachineResult.GetResult()).Forget(PersistedTaskMonitor);
+			Observe(stateMachineResult.GetResult()).Forget(TaskMonitor);
 
 			return true;
 		}
@@ -258,14 +291,9 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 										})
 				  .ConfigureAwait(false);
 
-		var resumed = await Task.WhenAll(sessionIds.Select(Resume)).ConfigureAwait(false);
-
-		if (Logger.IsEnabled(Level.Info))
+		foreach (var sessionId in sessionIds)
 		{
-			var count = resumed.Count(static isResumed => isResumed);
-
-			await Logger.Write(Level.Info, ResumedAllEventId, $@"State machines of the host are resumed. Registered: [{sessionIds.Count:@registered}], Resumed: [{count:@resumed}].")
-						.ConfigureAwait(false);
+			_notResumed.TryAdd(sessionId, value: true);
 		}
 	}
 

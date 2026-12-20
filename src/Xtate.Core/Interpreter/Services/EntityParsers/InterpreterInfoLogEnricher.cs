@@ -24,13 +24,13 @@ namespace Xtate.Interpreter.Services;
 
 public class InterpreterInfoLogEnricher<TSource> : ILogEnricher<TSource>
 {
-	public required Safe<IStateMachineSessionId> StateMachineSessionId { private get; [SetByIoC] init; }
+	public required IStateMachineSessionId? StateMachineSessionId { private get; [SetByIoC] init; }
 
 #region Interface ILogEnricher<TSource>
 
 	public IEnumerable<LoggingParameter> EnumerateProperties()
 	{
-		var sessionId = StateMachineSessionId()?.SessionId;
+		var sessionId = StateMachineSessionId?.SessionId;
 
 		if (!SessionId.IsNullOrEmpty(sessionId))
 		{

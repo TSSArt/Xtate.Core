@@ -75,9 +75,9 @@ public class InterpreterLoggingAndConnectionsCoverageTest
 	[TestMethod]
 	public void InterpreterInfoEnricherReportsOnlyNonemptySessionIds()
 	{
-		var empty = new InterpreterInfoLogEnricher<object> { StateMachineSessionId = static () => null };
+		var empty = new InterpreterInfoLogEnricher<object> { StateMachineSessionId = null };
 		var session = Mock.Of<IStateMachineSessionId>(static value => value.SessionId == SessionId.FromString("session"));
-		var populated = new InterpreterInfoLogEnricher<object> { StateMachineSessionId = () => session };
+		var populated = new InterpreterInfoLogEnricher<object> { StateMachineSessionId = session };
 
 		Assert.AreEqual(Level.Info, populated.Level);
 		Assert.AreEqual(expected: "ctx", populated.Namespace);
@@ -88,9 +88,8 @@ public class InterpreterLoggingAndConnectionsCoverageTest
 	}
 
 	[TestMethod]
-	public void InterpreterDebugEnricherReportsMachineNameAndActiveStates()
+	public void InterpreterDebugEnricherReportsActiveStates()
 	{
-		var stateMachine = Mock.Of<IStateMachine>(static machine => machine.Name == "machine");
 		var configuration = new OrderedSet<StateEntityNode>
 							{
 								new TestStateNode(Identifier.FromString("first")),
@@ -98,24 +97,31 @@ public class InterpreterLoggingAndConnectionsCoverageTest
 							};
 		var context = new Mock<IStateMachineContext>();
 		context.SetupGet(static value => value.Configuration).Returns(configuration);
-		var enricher = new InterpreterDebugLogEnricher<object>
-					   {
-						   StateMachine = () => stateMachine,
-						   StateMachineContext = () => context.Object
-					   };
+		var enricher = new InterpreterDebugLogEnricher<object> { StateMachineContext = () => context.Object };
 
 		Assert.AreEqual(Level.Debug, enricher.Level);
 		Assert.AreEqual(expected: "ctx", enricher.Namespace);
 		var parameters = enricher.EnumerateProperties().ToArray();
-		Assert.HasCount(expected: 2, parameters);
-		Assert.AreEqual(expected: "StateMachineName", parameters[0].Name);
-		Assert.AreEqual(expected: "ActiveStates", parameters[1].Name);
+		Assert.HasCount(expected: 1, parameters);
+		Assert.AreEqual(expected: "ActiveStates", parameters[0].Name);
 
-		var empty = new InterpreterDebugLogEnricher<object>
-					{
-						StateMachine = static () => null,
-						StateMachineContext = static () => null
-					};
+		var empty = new InterpreterDebugLogEnricher<object> { StateMachineContext = static () => null };
+		Assert.IsEmpty(empty.EnumerateProperties());
+	}
+
+	[TestMethod]
+	public void StateMachineNameEnricherReportsTheName()
+	{
+		var stateMachine = Mock.Of<IStateMachine>(static machine => machine.Name == "machine");
+		var enricher = new StateMachineNameLogEnricher<object> { StateMachine = () => stateMachine };
+
+		Assert.AreEqual(Level.Debug, enricher.Level);
+		Assert.AreEqual(expected: "ctx", enricher.Namespace);
+		var parameter = enricher.EnumerateProperties().Single();
+		Assert.AreEqual(expected: "StateMachineName", parameter.Name);
+		Assert.AreEqual(expected: "machine", parameter.Value);
+
+		var empty = new StateMachineNameLogEnricher<object> { StateMachine = static () => null };
 		Assert.IsEmpty(empty.EnumerateProperties());
 	}
 

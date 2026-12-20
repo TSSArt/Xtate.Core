@@ -19,6 +19,11 @@ using Xtate.StateMachine;
 
 namespace Xtate.Interpreter;
 
+/// <summary>
+///     The session id of the state machine of the scope. It is registered only in the scope of a state machine
+///     (<see cref="Class.StateMachineClass" />) and in the scope of what it invokes, as a forwarding to an object that exists
+///     already. A scope where no state machine runs has none: a service that may live there takes it as optional.
+/// </summary>
 public interface IStateMachineSessionId
 {
 	SessionId SessionId { get; }

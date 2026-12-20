@@ -58,11 +58,12 @@ public class HostDisposedWithoutSuspendTest
 		var log = new RecordingLog();
 
 		await using var second = CreateContainer(storageProvider, log);
-		await second.GetRequiredService<IStateMachineScopeManager>();
+		var secondScopeManager = await second.GetRequiredService<IPersistedStateMachineScopeManager>();
+		await secondScopeManager.ResumeAll();
 
 		Assert.Contains(substring: "Resumed: [1]", log.Single(ResumedAllEventId).Message!);
 
-		await (await second.GetRequiredService<IPersistedStateMachineScopeManager>()).SuspendAll();
+		await secondScopeManager.SuspendAll();
 	}
 
 	private static Container CreateContainer(IStorageProvider storageProvider, RecordingLog log) =>

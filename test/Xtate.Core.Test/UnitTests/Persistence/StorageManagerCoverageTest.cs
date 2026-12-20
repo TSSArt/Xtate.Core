@@ -61,4 +61,41 @@ public class StorageManagerCoverageTest
 		provider.Verify(static item => item.GetTransactionalStorage("host", "ctx"), Times.Once);
 		provider.Verify(item => item.RemoveAllTransactionalStorage("sm-" + sessionId), Times.Once);
 	}
+
+	[TestMethod]
+	public async Task StorageOfAStateMachine_OutsideTheScopeOfAStateMachine_IsRefusedAndNothingIsOpened()
+	{
+		var storage = Mock.Of<ITransactionalStorage>();
+		var provider = new Mock<IStorageProvider>();
+		provider.Setup(static item => item.GetTransactionalStorage(It.IsAny<string?>(), It.IsAny<string>())).Returns(new ValueTask<ITransactionalStorage>(storage));
+		var manager = new StorageManager { StorageProvider = provider.Object, StateMachineSessionId = null! };
+
+		foreach (var storageType in new[]
+								   {
+									   StorageType.StateMachineDefinition, StorageType.StateMachineContext, StorageType.StateMachineIncomingEvents, StorageType.StateMachineScheduledEvents,
+									   StorageType.StateMachineExternalServices, StorageType.StateMachineInvokeData, StorageType.StateMachineRuntimeData
+								   })
+		{
+			Assert.ThrowsExactly<InvalidOperationException>(() => manager.Factory(storageType), storageType.ToString());
+		}
+
+		provider.Verify(static item => item.GetTransactionalStorage(It.Is<string?>(partition => partition != null && partition.StartsWith("sm-")), It.IsAny<string>()), Times.Never);
+
+		Assert.AreSame(storage, await manager.Factory(StorageType.HostContext));
+		Assert.AreSame(storage, await manager.Factory(StorageType.HostDirectory));
+		Assert.AreSame(storage, await manager.Factory(StorageType.HostSuspendedEvents));
+		Assert.AreSame(storage, await manager.GetPermissionsStorage(SessionId.FromString("kept")));
+		await manager.RemoveStorage(SessionId.FromString("kept"));
+
+		provider.Verify(static item => item.GetTransactionalStorage("sm-kept", "sec"), Times.Once);
+		provider.Verify(static item => item.RemoveAllTransactionalStorage("sm-kept"), Times.Once);
+	}
+
+	[TestMethod]
+	public void StorageOfAStateMachine_WhoseSessionIdIsNotSet_IsRefused()
+	{
+		var manager = new StorageManager { StorageProvider = Mock.Of<IStorageProvider>(), StateMachineSessionId = Mock.Of<IStateMachineSessionId>() };
+
+		Assert.ThrowsExactly<InvalidOperationException>(() => manager.Factory(StorageType.StateMachineContext));
+	}
 }

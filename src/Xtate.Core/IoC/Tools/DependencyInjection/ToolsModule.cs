@@ -26,7 +26,7 @@ public class ToolsModule : Module
 	{
 		Services.AddForwarding(sp => new DisposeToken(sp.DisposeToken));
 
-		Services.AddFactorySync<SafeFactory<Any>>().For<Safe<Any>>();
+		Services.AddFactorySync<ExistedFactory<Any>>().For<Existed<Any>>();
 
 		Services.AddFactorySync<DeferredFactory<Any>>().For<Deferred<Any>>();
 

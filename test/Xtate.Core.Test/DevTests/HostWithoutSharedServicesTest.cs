@@ -293,6 +293,52 @@ public class HostWithoutSharedServicesTest
 	[TestMethod]
 	[DoNotParallelize]
 	[Timeout(30000)]
+	public async Task UnfinishedTreeThatCannotBeResumed_DoesNotHoldUpTheNextOne()
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var sessionId = SessionId.FromString(@"local-services-after-unknown");
+		var labels = new Labels();
+		var clock = new SchedulerClock();
+
+		await using (var container = CreateContainer(storageProvider, labels, clock))
+		{
+			var scopeManager = await StartHost(container);
+			var host = await container.GetRequiredService<IPersistedStateMachineHost>();
+
+			var stay = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
+			await labels.WaitFor(label: @"entered", count: 1);
+
+			labels.Hold(@"busy");
+			await Send(container, sessionId, name: @"busy");
+			await labels.WaitFor(label: @"busy", count: 1);
+			await Send(container, sessionId, name: @"ping");
+
+			var suspend = host.Suspend().AsTask();
+
+			labels.Release();
+			await suspend;
+
+			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => stay.GetResult().AsTask());
+		}
+
+		// The directory names a tree first that nothing was kept for: its resume fails, and the next tree is resumed all the same.
+		await using (var container = Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
+																												 {
+																													 AddServices(services, storageProvider, labels, clock);
+																													 services.AddSharedDecorator<IStateMachineDirectory>(
+																														 SharedWithin.Container, static (_, directory) => new UnknownTreeFirst(directory));
+																												 }))
+		{
+			await StartHost(container);
+			await labels.WaitFor(label: @"ping", count: 1);
+
+			await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+		}
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
 	[DataRow(false)]
 	[DataRow(true)]
 	public async Task KeptEventThatItsStateMachineCancels_IsNotSent(bool hostStartedAgain)
@@ -743,6 +789,25 @@ public class HostWithoutSharedServicesTest
 		services.AddConstant(Mock.Of<ISuspendOnIdleTimeout>(options => options.IdleTimeout == IdleTimeout));
 		services.AddConstant<ILogController>(labels);
 		services.AddConstant<TimeProvider>(clock);
+	}
+
+	private sealed class UnknownTreeFirst(IStateMachineDirectory directory) : IStateMachineDirectory
+	{
+	#region Interface IStateMachineDirectory
+
+		public async ValueTask<IReadOnlyList<SessionId>> GetUnfinishedTrees() => [SessionId.FromString(@"never-kept-root"), .. await directory.GetUnfinishedTrees()];
+
+		public ValueTask Claim(SessionId rootSessionId, SessionId sessionId) => directory.Claim(rootSessionId, sessionId);
+
+		public ValueTask<SessionId?> FindRoot(SessionId sessionId) => directory.FindRoot(sessionId);
+
+		public ValueTask MachineEnded(SessionId sessionId) => directory.MachineEnded(sessionId);
+
+		public ValueTask ResumeFailed(SessionId rootSessionId) => directory.ResumeFailed(rootSessionId);
+
+		public ValueTask TreeSuspended(SessionId rootSessionId, IReadOnlyList<SessionId> sessionIds, bool idle) => directory.TreeSuspended(rootSessionId, sessionIds, idle);
+
+	#endregion
 	}
 
 	private sealed class CountedScopeManager : OnDemandStateMachineScopeManager

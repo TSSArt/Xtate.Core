@@ -150,7 +150,7 @@ public class StateMachinePersistingInterpreterTest
 		// The next host resumes the machine it keeps when it starts: the machine goes on where it was suspended.
 		await using (var secondContainer = CreateContainer())
 		{
-			await secondContainer.GetRequiredService<IPersistedStateMachineScopeManager>();
+			await (await secondContainer.GetRequiredService<IPersistedStateMachineScopeManager>()).ResumeAll();
 			var stateMachineDispatcher = await secondContainer.GetRequiredService<IStateMachineDispatcher>();
 
 			await stateMachineDispatcher.Dispatch(stateMachine.SessionId, new IncomingEvent(new EventEntity("complete")) { Type = EventType.External }, CancellationToken.None);

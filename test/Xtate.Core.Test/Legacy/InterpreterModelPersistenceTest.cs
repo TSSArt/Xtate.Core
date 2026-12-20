@@ -172,6 +172,7 @@ public class InterpreterModelPersistenceTest
 	{
 		var services = new ServiceCollection();
 		services.AddModule<StateMachineInterpreterModule>();
+		services.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session")));
 		services.AddModule<PersistenceModule>();
 
 		//services.AddModule<StateMachineFactoryModule>();
@@ -198,6 +199,7 @@ public class InterpreterModelPersistenceTest
 	{
 		var services = new ServiceCollection();
 		services.AddModule<StateMachineInterpreterModule>();
+		services.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session")));
 		services.AddModule<PersistenceModule>();
 
 		//services.AddModule<StateMachineFactoryModule>();
@@ -233,6 +235,7 @@ public class InterpreterModelPersistenceTest
 
 		var services2 = new ServiceCollection();
 		services2.AddModule<StateMachineInterpreterModule>();
+		services2.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session")));
 
 		//services2.AddModule<StateMachineFactoryModule>();
 		services2.AddConstant(restoredStateMachine);
@@ -264,6 +267,7 @@ public class InterpreterModelPersistenceTest
 
 		//services.AddConstant<IServiceProviderActions>(debugger);
 		services.AddModule<StateMachineInterpreterModule>();
+		services.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session")));
 		services.AddModule<PersistenceModule>();
 		services.AddConstant(stateMachine);
 		var storageProvider = new StateMachinePersistenceTest.TestStorage();
@@ -290,6 +294,7 @@ public class InterpreterModelPersistenceTest
 
 		var services2 = new ServiceCollection();
 		services2.AddModule<StateMachineInterpreterModule>();
+		services2.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session")));
 
 		//services2.AddModule<StateMachineFactoryModule>();
 		services2.AddConstant(restoredStateMachine);

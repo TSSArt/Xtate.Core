@@ -110,6 +110,7 @@ public class TransitionToDiTest
 
 		var services = new ServiceCollection();
 		services.AddModule<StateMachineInterpreterModule>();
+		services.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session")));
 		services.AddConstant<IStateMachine>(stateMachine);
 
 		var provider = services.BuildProvider();
@@ -144,6 +145,7 @@ public class TransitionToDiTest
 
 		var services = new ServiceCollection();
 		services.AddModule<StateMachineInterpreterModule>();
+		services.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session")));
 		services.AddConstant<IStateMachine>(stateMachine);
 
 		var provider = services.BuildProvider();

@@ -21,9 +21,13 @@ using Xtate.Logging.Provider;
 
 namespace Xtate.Interpreter.Services;
 
+/// <summary>
+///     The data model of the state machine. Registered only for the few sources whose records need it, for the same reasons as
+///     <see cref="InterpreterDebugLogEnricher{TSource}" />.
+/// </summary>
 public class InterpreterVerboseLogEnricher<TSource> : ILogEnricher<TSource>
 {
-	public required Safe<IStateMachineContext> StateMachineContext { private get; [SetByIoC] init; }
+	public required Existed<IStateMachineContext> StateMachineContext { private get; [SetByIoC] init; }
 
 #region Interface ILogEnricher<TSource>
 

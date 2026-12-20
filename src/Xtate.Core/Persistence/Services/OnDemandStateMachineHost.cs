@@ -23,8 +23,8 @@ using Xtate.TaskMonitor;
 namespace Xtate.Persistence.Services;
 
 /// <summary>
-///     The host whose state machines are in memory only while they have work. Once it has started, it resumes the trees
-///     that did not finish their work (<see cref="IStateMachineDirectory" />) and gives the delayed events that are due
+///     The host whose state machines are in memory only while they have work. Once it has started, its scope manager
+///     resumes the trees that did not finish their work (<see cref="IStateMachineDirectory" />), and it gives the delayed events that are due
 ///     (<see cref="ISuspendedEventScheduler" />) back to their state machines. The directory and the scheduler only keep
 ///     and answer: they know neither the host nor the scope manager, which stands between them and the host.
 ///     <para>
@@ -38,8 +38,6 @@ namespace Xtate.Persistence.Services;
 [InstantiatedByIoC]
 public class OnDemandStateMachineHost : PersistedStateMachineHost
 {
-	private const int ResumeFailedEventId = 15651;
-
 	private const int SendFailedEventId = 15652;
 
 	private const int MachineUnknownEventId = 15653;
@@ -72,37 +70,12 @@ public class OnDemandStateMachineHost : PersistedStateMachineHost
 
 	public required ILogger<OnDemandStateMachineHost> Logger { private get; [SetByIoC] init; }
 
-	/// <summary>The start does not wait until the trees are in memory and the events are sent.</summary>
+	/// <summary>The start does not wait until the events are sent.</summary>
 	protected override async ValueTask Start()
 	{
-		// Asked first: a directory that does not answer fails the start before anything runs.
-		var rootSessionIds = await StateMachineDirectory.GetUnfinishedTrees().ConfigureAwait(false);
-
 		await base.Start().ConfigureAwait(false);
 
-		ResumeTrees(rootSessionIds).Forget(TaskMonitor);
 		SendDueEvents().Forget(TaskMonitor);
-	}
-
-	private async Task ResumeTrees(IReadOnlyList<SessionId> rootSessionIds)
-	{
-		foreach (var rootSessionId in rootSessionIds)
-		{
-			try
-			{
-				await OnDemandScopeManager.ResumeTree(rootSessionId).ConfigureAwait(false);
-			}
-			catch (Exception ex)
-			{
-				// The tree stays suspended: an event for one of its state machines tries again. A failed resume is reported
-				// where it failed (OnDemandStateMachineScopeManager); what is refused there is only noted here.
-				if (Logger.IsEnabled(Level.Debug))
-				{
-					await Logger.Write(Level.Debug, ResumeFailedEventId, $@"Tree stays suspended: it is not resumed at start. RootSessionId: [{rootSessionId:@rootSessionId}].", ex)
-								.ConfigureAwait(false);
-				}
-			}
-		}
 	}
 
 	/// <summary>An event whose state machine does not take it yet does not hold up the others.</summary>

@@ -21,5 +21,12 @@ namespace Xtate.Persistence;
 
 public interface IPersistedStateMachineScopeManager : IStateMachineScopeManager
 {
+	/// <summary>
+	///     Resumes the state machines the host kept. The host calls it at each start, once its I/O processor hosts run: not
+	///     while this scope manager is created, because a resumed state machine asks for it. A state machine that was
+	///     resumed already is not resumed again. A failure fails the start of the host; each implementation says what fails.
+	/// </summary>
+	ValueTask ResumeAll();
+
 	ValueTask SuspendAll();
 }

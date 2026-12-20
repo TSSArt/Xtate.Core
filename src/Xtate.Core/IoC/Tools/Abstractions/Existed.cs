@@ -20,8 +20,7 @@ using Xtate.IoC.Tools.Services;
 namespace Xtate.IoC.Tools;
 
 /// <summary>
-///     Delegate created by the <see cref="SafeFactory{T}" /> class.
-///     This delegate is utilized to get a reference to a service or null if the service itself or any dependent services
-///     are not registered, or while the service is still being created.
+///     Delegate created by the <see cref="ExistedFactory{T}" /> class. It returns the service once the scope has created
+///     and initialized it, and <see langword="null" /> before that. It never creates the service and never waits for it.
 /// </summary>
-public delegate T? Safe<out T>();
+public delegate T? Existed<out T>();

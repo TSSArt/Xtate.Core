@@ -104,6 +104,7 @@ public class StateMachineFluentBuilderTest
 		var services = new ServiceCollection();
 		services.AddForwarding(_ => stateMachine);
 		services.AddModule<StateMachineInterpreterModule>();
+		services.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session")));
 		services.AddModule<StateMachineFluentBuilderModule>();
 		var serviceProvider = services.BuildProvider();
 
@@ -133,6 +134,7 @@ public class StateMachineFluentBuilderTest
 		var services = new ServiceCollection();
 		services.AddForwarding(_ => stateMachine);
 		services.AddModule<StateMachineInterpreterModule>();
+		services.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session")));
 		services.AddModule<StateMachineFluentBuilderModule>();
 		var serviceProvider = services.BuildProvider();
 
@@ -166,6 +168,7 @@ public class StateMachineFluentBuilderTest
 		var services = new ServiceCollection();
 		services.AddForwarding(_ => stateMachine);
 		services.AddModule<StateMachineInterpreterModule>();
+		services.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session")));
 		services.AddModule<StateMachineFluentBuilderModule>();
 		var serviceProvider = services.BuildProvider();
 

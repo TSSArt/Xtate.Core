@@ -35,6 +35,8 @@ public class StateMachineHost : IStateMachineHost
 
 	private const int StoppedEventId = 14706;
 
+	private const int StateMachinesNotStartedEventId = 14707;
+
 	private readonly Stack<IIoProcessorHost> _ioProcessorHosts = new();
 
 	public required ILogger<StateMachineHost> LoggerBase { private get; [SetByIoC] init; }
@@ -72,6 +74,20 @@ public class StateMachineHost : IStateMachineHost
 
 				await LoggerBase.Write(Level.Info, HostStartedEventId, $@"I/O processor host started. Host: [{ioProcessorHost.GetType().Name:@host}]").ConfigureAwait(false);
 			}
+
+			try
+			{
+				await StartStateMachines().ConfigureAwait(false);
+			}
+			catch (Exception ex)
+			{
+				await LoggerBase.Write(
+								Level.Error, StateMachinesNotStartedEventId,
+								$@"State machines of the host failed to start: the host does not start and its I/O processor hosts are stopped. IoProcessorHosts: [{_ioProcessorHosts.Count:@count}]", ex)
+							.ConfigureAwait(false);
+
+				throw;
+			}
 		}
 		catch
 		{
@@ -83,6 +99,12 @@ public class StateMachineHost : IStateMachineHost
 
 		await LoggerBase.Write(Level.Info, StartedEventId, $@"State machine host started. IoProcessorHosts: [{_ioProcessorHosts.Count:@count}]").ConfigureAwait(false);
 	}
+
+	/// <summary>
+	///     Starts the state machines the host has at its start, once every I/O processor host runs: their events can go out
+	///     and come in. A failure fails the start, and the I/O processor hosts are stopped again.
+	/// </summary>
+	protected virtual ValueTask StartStateMachines() => default;
 
 	protected virtual async ValueTask Stop()
 	{

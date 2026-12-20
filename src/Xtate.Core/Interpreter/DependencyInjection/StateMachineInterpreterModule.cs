@@ -30,7 +30,6 @@ public class StateMachineInterpreterModule : Module<InterpreterModelBuilderModul
 {
 	protected override void AddServices()
 	{
-		Services.AddSharedImplementation<UniqueStateMachineSessionId>(SharedWithin.Scope).For<IStateMachineSessionId>(Option.IfNotRegistered);
 		Services.AddSharedImplementation<NoStateMachineArguments>(SharedWithin.Scope).For<IStateMachineArguments>(Option.IfNotRegistered);
 		Services.AddSharedImplementation<NoStateMachineHostData>(SharedWithin.Scope).For<IStateMachineHostData>(Option.IfNotRegistered);
 		Services.AddSharedImplementation<StateMachineInvokeData>(SharedWithin.Scope).For<IStateMachineInvokeData>(Option.IfNotRegistered);
@@ -40,10 +39,14 @@ public class StateMachineInterpreterModule : Module<InterpreterModelBuilderModul
 
 		Services.AddImplementation<InterpreterInfoLogEnricher<Any>>().For<ILogEnricher<Any>>();
 
-		// Switched off: both ask for the state machine (IStateMachine, IStateMachineContext). A record written while the state machine is
-		// being loaded creates them, and the state machine is loaded a second time (StateMachineLoadedOnceTest).
-		//Services.AddImplementation<InterpreterDebugLogEnricher<Any>>().For<ILogEnricher<Any>>();
-		//Services.AddImplementation<InterpreterVerboseLogEnricher<Any>>().For<ILogEnricher<Any>>();
+		Services.AddImplementation<StateMachineNameLogEnricher<Any>>().For<ILogEnricher<Any>>();
+
+		// The state of the state machine only in the records that need it: those of the state machine itself and of <log>. The other
+		// records of a step (<send>, <cancel>, <invoke>) stand between them and get it from there; see InterpreterDebugLogEnricher.
+		Services.AddImplementation<InterpreterDebugLogEnricher<StateMachineInterpreter>>().For<ILogEnricher<StateMachineInterpreter>>();
+		Services.AddImplementation<InterpreterVerboseLogEnricher<StateMachineInterpreter>>().For<ILogEnricher<StateMachineInterpreter>>();
+		Services.AddImplementation<InterpreterDebugLogEnricher<LogController>>().For<ILogEnricher<LogController>>();
+		Services.AddImplementation<InterpreterVerboseLogEnricher<LogController>>().For<ILogEnricher<LogController>>();
 
 		Services.AddImplementation<ExceptionEntityParser>().For<IEntityParserHandler>();
 		Services.AddImplementation<StateEntityParser>().For<IEntityParserHandler>();

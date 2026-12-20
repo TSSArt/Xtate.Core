@@ -31,6 +31,7 @@ public class StateMachineInterpreterDiTest
 		var services = new ServiceCollection();
 		services.AddTransient<IStateMachine>(_ => new StateMachineEntity { States = [new FinalEntity()] });
 		services.AddModule<StateMachineInterpreterModule>();
+		services.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session")));
 
 		var serviceProvider = services.BuildProvider();
 
@@ -63,6 +64,7 @@ public class StateMachineInterpreterDiTest
 
 		services.AddTransient<IStateMachine>(_ => stateMachineEntity);
 		services.AddModule<StateMachineInterpreterModule>();
+		services.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session")));
 
 		var serviceProvider = services.BuildProvider();
 

@@ -23,12 +23,14 @@ using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
+using Xtate.TaskMonitor;
 
 namespace Xtate.Persistence.Services;
 
 /// <summary>
 ///     Starts a persisted state machine, new or suspended (<see cref="ResumedStateMachine" />), only when it is asked to:
-///     it keeps no list of the state machines and resumes none on its own. A machine is in its tree
+///     it keeps no list of the state machines, and at the start of the host it resumes only the trees the directory names as
+///     unfinished (<see cref="ResumeAll" />). A machine is in its tree
 ///     (<see cref="StateMachineTreeCollection" />) from its start until its scope is gone.
 ///     <see cref="IStateMachineDirectory" />
 ///     is told before a machine starts, when it ended and when its tree left the memory. When a machine is suspended,
@@ -61,6 +63,8 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	private const int LeaveEndedEventId = 15608;
 
 	private const int ResumeLostRaceEventId = 15609;
+
+	private const int NotResumedAtStartEventId = 15610;
 
 	private readonly ConcurrentDictionary<SessionId, Lazy<Task>> _resumes = new();
 
@@ -115,6 +119,18 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 #region Interface IPersistedStateMachineScopeManager
 
+	/// <summary>
+	///     Resumes the trees that did not finish their work (<see cref="IStateMachineDirectory" />) and does not wait until they
+	///     are in memory. Only a directory that does not answer fails the start of the host: a tree that cannot be resumed stays
+	///     suspended, and an event for one of its state machines tries again.
+	/// </summary>
+	public override async ValueTask ResumeAll()
+	{
+		var rootSessionIds = await StateMachineDirectory.GetUnfinishedTrees().ConfigureAwait(false);
+
+		ResumeTrees(rootSessionIds).Forget(TaskMonitor);
+	}
+
 	public override async ValueTask SuspendAll()
 	{
 		try
@@ -129,6 +145,27 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	}
 
 #endregion
+
+	private async Task ResumeTrees(IReadOnlyList<SessionId> rootSessionIds)
+	{
+		foreach (var rootSessionId in rootSessionIds)
+		{
+			try
+			{
+				await ResumeTree(rootSessionId).ConfigureAwait(false);
+			}
+			catch (Exception ex)
+			{
+				// The tree stays suspended: an event for one of its state machines tries again. A failed resume is reported
+				// where it failed (StartResumedRoot); what is refused is only noted here.
+				if (Logger.IsEnabled(Level.Debug))
+				{
+					await Logger.Write(Level.Debug, NotResumedAtStartEventId, $@"Tree stays suspended: it is not resumed at start. RootSessionId: [{rootSessionId:@rootSessionId}].", ex)
+								.ConfigureAwait(false);
+				}
+			}
+		}
+	}
 
 	private async ValueTask StartResumedRoot(SessionId rootSessionId)
 	{

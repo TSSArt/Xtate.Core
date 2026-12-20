@@ -15,30 +15,18 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using Xtate.IoC.Tools;
-
 namespace Xtate.Persistence.Services;
 
 [InstantiatedByIoC]
 public class PersistedStateMachineHost : StateMachineHost.Services.StateMachineHost, IPersistedStateMachineHost
 {
-	public required Deferred<IPersistedStateMachineScopeManager> ScopeManager { private get; [SetByIoC] init; }
+	public required IPersistedStateMachineScopeManager ScopeManager { private get; [SetByIoC] init; }
 
 #region Interface IPersistedStateMachineHost
 
-	public async ValueTask Suspend()
-	{
-		var scopeManager = await ScopeManager().ConfigureAwait(false);
-
-		await scopeManager.SuspendAll().ConfigureAwait(false);
-	}
+	public ValueTask Suspend() => ScopeManager.SuspendAll();
 
 #endregion
 
-	protected override async ValueTask Start()
-	{
-		await ScopeManager().ConfigureAwait(false);
-
-		await base.Start().ConfigureAwait(false);
-	}
+	protected override ValueTask StartStateMachines() => ScopeManager.ResumeAll();
 }

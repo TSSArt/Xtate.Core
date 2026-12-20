@@ -56,7 +56,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 	public required StateMachineCollection StateMachineCollection { private get; [SetByIoC] init; }
 
-	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
+	public required ITaskMonitor TaskMonitor { protected get; [SetByIoC] init; }
 
 	/// <summary>
 	///     The host that is disposed tells it here: the container disposes this manager only after the scope of the last state

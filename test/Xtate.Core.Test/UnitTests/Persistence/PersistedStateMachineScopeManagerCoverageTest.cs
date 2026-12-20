@@ -67,6 +67,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 
 		var secondManager = await CreateManager(storage, new CapturingTaskMonitor(), snapshots, behavior);
 		await secondManager.InitializeAsync();
+		await secondManager.ResumeAll();
 
 		Assert.AreEqual(expected: 1, snapshots.Items.Count);
 		Assert.AreEqual(sessionId, snapshots.Items.Single());
@@ -90,6 +91,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		var secondMonitor = new CapturingTaskMonitor();
 		var secondManager = await CreateManager(storage, secondMonitor, snapshots);
 		await secondManager.InitializeAsync();
+		await secondManager.ResumeAll();
 
 		Assert.HasCount(expected: 2, snapshots.Items);
 		Assert.AreEqual(sessionId, snapshots.Items[1]);
@@ -112,6 +114,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 
 		var secondManager = await CreateInvokedManager(storage, new CapturingTaskMonitor(), snapshots, ControllerBehavior.Completed);
 		await secondManager.InitializeAsync();
+		await secondManager.ResumeAll();
 
 		Assert.HasCount(expected: 1, snapshots.Items);
 		AssertInvocationSnapshot(original, snapshots.Items.Single());
@@ -133,6 +136,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		var secondMonitor = new CapturingTaskMonitor();
 		var secondManager = await CreateInvokedManager(storage, secondMonitor, snapshots, ControllerBehavior.Suspended);
 		await secondManager.InitializeAsync();
+		await secondManager.ResumeAll();
 
 		Assert.HasCount(expected: 1, snapshots.Items);
 		AssertInvocationSnapshot(original, snapshots.Items.Single());
@@ -158,6 +162,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		var secondMonitor = new CapturingTaskMonitor();
 		var secondManager = await CreateManager(storage, secondMonitor, snapshots, behavior);
 		await secondManager.InitializeAsync();
+		await secondManager.ResumeAll();
 
 		CollectionAssert.AreEqual(
 			new[] { parentSessionId, child.SessionId, parentSessionId },
@@ -191,6 +196,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		var secondMonitor = new CapturingTaskMonitor();
 		var secondManager = await CreateManager(storage, secondMonitor, snapshots, behavior);
 		await secondManager.InitializeAsync();
+		await secondManager.ResumeAll();
 
 		Assert.AreEqual(expected: 1, snapshots.Items.Count(id => id == completedSessionId));
 		Assert.AreEqual(expected: 2, snapshots.Items.Count(id => id == firstSuspendedSessionId));
@@ -219,6 +225,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		var snapshots = new SnapshotCollection();
 		var secondManager = await CreateManager(storage, new CapturingTaskMonitor(), snapshots, logger: recorder);
 		await secondManager.InitializeAsync();
+		await secondManager.ResumeAll();
 
 		var record = recorder.Records.Single(r => r.Level == Level.Warning);
 		Assert.AreEqual(NotKeptEventId, record.EventId);
@@ -242,12 +249,37 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		services.AddImplementation<ThrowingController>().For<IStateMachineController>();
 		var secondManager = await CreateManager(storage, new CapturingTaskMonitor(), services, recorder);
 
-		await Assert.ThrowsExactlyAsync<DependencyInjectionException>(async () => await secondManager.InitializeAsync());
+		await secondManager.InitializeAsync();
+
+		await Assert.ThrowsExactlyAsync<DependencyInjectionException>(async () => await secondManager.ResumeAll());
 
 		var record = recorder.Records.Single(r => r.Level == Level.Error);
 		Assert.AreEqual(ResumeFailedEventId, record.EventId);
 		Assert.Contains(substring: "resume-fails-session", record.Message);
 		Assert.IsInstanceOfType<DependencyInjectionException>(record.Entity);
+	}
+
+	[TestMethod]
+	public async Task RootWhoseResumeFailed_IsTriedAgainAtTheNextStartOfTheHost()
+	{
+		await using var storage = new TestTransactionalStorage();
+		var sessionId = SessionId.FromString("resume-again-session");
+		var firstManager = await CreateManager(storage, new CapturingTaskMonitor(), new SnapshotCollection());
+		await firstManager.InitializeAsync();
+		var result = await firstManager.Start(new TestStateMachineClass { SessionId = sessionId }, SecurityContext.Standard);
+		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
+
+		var recorder = new LogRecorder<PersistedStateMachineScopeManager>();
+		var services = new ServiceCollection();
+		services.AddModule<PersistenceModule>();
+		services.AddImplementation<ThrowingController>().For<IStateMachineController>();
+		var secondManager = await CreateManager(storage, new CapturingTaskMonitor(), services, recorder);
+		await secondManager.InitializeAsync();
+
+		await Assert.ThrowsExactlyAsync<DependencyInjectionException>(async () => await secondManager.ResumeAll());
+		await Assert.ThrowsExactlyAsync<DependencyInjectionException>(async () => await secondManager.ResumeAll());
+
+		Assert.HasCount(expected: 2, recorder.Records.Where(r => r.EventId == ResumeFailedEventId && r.Message.Contains("resume-again-session")));
 	}
 
 	[TestMethod]
@@ -316,7 +348,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		var storageManager = new StorageManager
 							 {
 								 StorageProvider = StorageProviders.GetValue(storage, static _ => new StateMachinePersistenceTest.TestStorage()),
-								 StateMachineSessionId = Mock.Of<IStateMachineSessionId>()
+								 StateMachineSessionId = null
 							 };
 
 		return new TestPersistedStateMachineScopeManager
@@ -326,7 +358,6 @@ public class PersistedStateMachineScopeManagerCoverageTest
 				   Storage = storage,
 				   StorageManager = storageManager,
 				   KeptPermissions = new KeptPermissions { StorageManager = storageManager },
-				   PersistedTaskMonitor = taskMonitor,
 				   Logger = logger ?? Mock.Of<ILogger<PersistedStateMachineScopeManager>>(),
 				   LoggerPersistence = Mock.Of<ILogger<PersistedStateMachineScopeManagerBase>>(),
 				   HostSuspendControl = new SuspendSignal(),

@@ -16,6 +16,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.Logging;
+using Xtate.Persistence;
+using Xtate.Persistence.Services;
 using Xtate.StateMachineHost;
 
 namespace Xtate.Core.Test.UnitTests.StateMachineHost;
@@ -34,6 +36,34 @@ public class StateMachineHostFailureTest
 	private const int StopFailedEventId = 14705;
 
 	private const int StoppedEventId = 14706;
+
+	private const int StateMachinesNotStartedEventId = 14707;
+
+	[TestMethod]
+	public async Task PersistedHost_ResumesItsStateMachinesAfterItsIoProcessorHostsStarted()
+	{
+		var calls = new List<string>();
+		IStateMachineHost host = CreatePersistedHost(calls, log: null, failToResume: false, CreateIoProcessorHost(calls, name: "first").Object);
+
+		await host.Start();
+
+		CollectionAssert.AreEqual(new[] { "start-first", "resume-all" }, calls);
+	}
+
+	[TestMethod]
+	public async Task Start_WhenTheStateMachinesFailToStart_StopsTheIoProcessorHostsAndRecordsAnError()
+	{
+		var log = new RecordingLog();
+		var calls = new List<string>();
+		IStateMachineHost host = CreatePersistedHost(calls, log, failToResume: true, CreateIoProcessorHost(calls, name: "first").Object);
+
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await host.Start());
+
+		CollectionAssert.AreEqual(new[] { "start-first", "stop-first" }, calls);
+		var entry = log.Entries.Single(static entry => entry.EventId == StateMachinesNotStartedEventId);
+		Assert.AreEqual(Level.Error, entry.Level);
+		Assert.AreEqual(expected: "InvalidOperationException", entry.ExceptionType);
+	}
 
 	[TestMethod]
 	public async Task Start_WhenAnIoProcessorHostFails_StopsTheOnesStartedBefore()
@@ -121,6 +151,20 @@ public class StateMachineHostFailureTest
 				   LoggerBase = log?.CreateLogger<Xtate.StateMachineHost.Services.StateMachineHost>() ?? Mock.Of<ILogger<Xtate.StateMachineHost.Services.StateMachineHost>>(),
 				   IoProcessorHosts = ToAsyncEnumerable(ioProcessorHosts),
 				   StateMachineScopeManager = scopeManager.Object
+			   };
+	}
+
+	private static PersistedStateMachineHost CreatePersistedHost(List<string> calls, RecordingLog? log, bool failToResume, params IIoProcessorHost[] ioProcessorHosts)
+	{
+		var scopeManager = new Mock<IPersistedStateMachineScopeManager>();
+		scopeManager.Setup(static manager => manager.ResumeAll()).Returns(() => failToResume ? throw new InvalidOperationException("resume failed") : Record(calls, value: "resume-all"));
+
+		return new PersistedStateMachineHost
+			   {
+				   LoggerBase = log?.CreateLogger<Xtate.StateMachineHost.Services.StateMachineHost>() ?? Mock.Of<ILogger<Xtate.StateMachineHost.Services.StateMachineHost>>(),
+				   IoProcessorHosts = ToAsyncEnumerable(ioProcessorHosts),
+				   StateMachineScopeManager = scopeManager.Object,
+				   ScopeManager = scopeManager.Object
 			   };
 	}
 

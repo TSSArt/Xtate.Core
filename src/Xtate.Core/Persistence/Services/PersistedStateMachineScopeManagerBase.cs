@@ -41,6 +41,8 @@ public abstract class PersistedStateMachineScopeManagerBase : StateMachineScopeM
 
 #region Interface IPersistedStateMachineScopeManager
 
+	public abstract ValueTask ResumeAll();
+
 	public virtual async ValueTask SuspendAll()
 	{
 		var started = Stopwatch.GetTimestamp();

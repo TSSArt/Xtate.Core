@@ -26,7 +26,7 @@ namespace Xtate.Interpreter.Services;
 
 public class EventVerboseEntityParser() : EntityParserBase<IIncomingEvent>(Level.Verbose)
 {
-	public required Safe<IDataModelHandler> DataModelHandler { private get; [SetByIoC] init; }
+	public required Existed<IDataModelHandler> DataModelHandler { private get; [SetByIoC] init; }
 
 	protected override IEnumerable<LoggingParameter> EnumerateProperties(IIncomingEvent incomingEvent)
 	{

@@ -24,7 +24,11 @@ public class StorageManager
 {
 	public required IStorageProvider StorageProvider { private get; [SetByIoC] init; }
 
-	public required IStateMachineSessionId StateMachineSessionId { private get; [SetByIoC] init; }
+	/// <summary>The state machine of the scope; <see langword="null" /> in a scope where no state machine runs, such as the one of the host.</summary>
+	public required IStateMachineSessionId? StateMachineSessionId { private get; [SetByIoC] init; }
+
+	/// <summary>The partition of the state machine of the scope. Outside the scope of a state machine there is none: its storage is refused.</summary>
+	private string StateMachinePartition => GetPartition(StateMachineSessionId?.SessionId ?? throw new InvalidOperationException(Resources.Exception_MissedSessionId));
 
 	private static string GetPartition(SessionId sessionId) => @"sm-" + sessionId;
 
@@ -32,13 +36,13 @@ public class StorageManager
 	public ValueTask<ITransactionalStorage> Factory(StorageType storageType) =>
 		storageType switch
 		{
-			StorageType.StateMachineDefinition       => StorageProvider.GetTransactionalStorage(GetPartition(StateMachineSessionId.SessionId), key: @"smd"),
-			StorageType.StateMachineContext          => StorageProvider.GetTransactionalStorage(GetPartition(StateMachineSessionId.SessionId), key: @"ctx"),
-			StorageType.StateMachineIncomingEvents   => StorageProvider.GetTransactionalStorage(GetPartition(StateMachineSessionId.SessionId), key: @"evt"),
-			StorageType.StateMachineScheduledEvents  => StorageProvider.GetTransactionalStorage(GetPartition(StateMachineSessionId.SessionId), key: @"sch"),
-			StorageType.StateMachineExternalServices => StorageProvider.GetTransactionalStorage(GetPartition(StateMachineSessionId.SessionId), key: @"inv"),
-			StorageType.StateMachineInvokeData       => StorageProvider.GetTransactionalStorage(GetPartition(StateMachineSessionId.SessionId), key: @"ivd"),
-			StorageType.StateMachineRuntimeData      => StorageProvider.GetTransactionalStorage(GetPartition(StateMachineSessionId.SessionId), key: @"rtd"),
+			StorageType.StateMachineDefinition       => StorageProvider.GetTransactionalStorage(StateMachinePartition, key: @"smd"),
+			StorageType.StateMachineContext          => StorageProvider.GetTransactionalStorage(StateMachinePartition, key: @"ctx"),
+			StorageType.StateMachineIncomingEvents   => StorageProvider.GetTransactionalStorage(StateMachinePartition, key: @"evt"),
+			StorageType.StateMachineScheduledEvents  => StorageProvider.GetTransactionalStorage(StateMachinePartition, key: @"sch"),
+			StorageType.StateMachineExternalServices => StorageProvider.GetTransactionalStorage(StateMachinePartition, key: @"inv"),
+			StorageType.StateMachineInvokeData       => StorageProvider.GetTransactionalStorage(StateMachinePartition, key: @"ivd"),
+			StorageType.StateMachineRuntimeData      => StorageProvider.GetTransactionalStorage(StateMachinePartition, key: @"rtd"),
 			StorageType.HostContext                  => StorageProvider.GetTransactionalStorage(partition: @"host", key: @"ctx"),
 			StorageType.HostDirectory                => StorageProvider.GetTransactionalStorage(partition: @"host", key: @"dir"),
 			StorageType.HostSuspendedEvents          => StorageProvider.GetTransactionalStorage(partition: @"host", key: @"sev"),

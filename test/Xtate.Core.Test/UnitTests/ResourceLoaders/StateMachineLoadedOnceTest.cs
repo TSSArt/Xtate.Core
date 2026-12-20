@@ -72,7 +72,6 @@ public class StateMachineLoadedOnceTest
 	}
 
 	[TestMethod]
-	[Ignore("InterpreterDebugLogEnricher and InterpreterVerboseLogEnricher are switched off in StateMachineInterpreterModule: no record has StateMachineName or DataModel.")]
 	public async Task RecordsHaveTheNameOfTheStateMachine_OnceItIsLoaded()
 	{
 		var log = new RecordingLog();

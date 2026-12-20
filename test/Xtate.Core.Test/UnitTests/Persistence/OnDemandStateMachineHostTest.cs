@@ -40,8 +40,6 @@ public class OnDemandStateMachineHostTest
 
 	private static readonly SessionId Root = SessionId.FromString("kept-root");
 
-	private static readonly SessionId OtherRoot = SessionId.FromString("other-root");
-
 	private static readonly SessionId Session = SessionId.FromString("kept-machine");
 
 	private static readonly SendId Send = SendId.FromString("kept-send");
@@ -64,7 +62,6 @@ public class OnDemandStateMachineHostTest
 
 	public OnDemandStateMachineHostTest()
 	{
-		_directory.Setup(static directory => directory.GetUnfinishedTrees()).Returns(new ValueTask<IReadOnlyList<SessionId>>([]));
 		_directory.Setup(static directory => directory.FindRoot(Session)).Returns(new ValueTask<SessionId?>(Root));
 		_scheduler.Setup(static scheduler => scheduler.ReadDueEvents()).Returns(() => _dueEvents.Reader.ReadAllAsync());
 	}
@@ -157,22 +154,10 @@ public class OnDemandStateMachineHostTest
 		AssertOneProblem(Level.Warning, SentNotRemovedEventId);
 	}
 
-	[TestMethod]
-	public async Task UnfinishedTreeThatCannotBeResumed_DoesNotHoldUpTheNextOne()
-	{
-		_directory.Setup(static directory => directory.GetUnfinishedTrees()).Returns(new ValueTask<IReadOnlyList<SessionId>>([OtherRoot, Root]));
-		_scopeManager.Setup(static manager => manager.ResumeTree(OtherRoot)).Throws(new InvalidOperationException("The tree cannot be resumed."));
-
-		await Run();
-
-		_scopeManager.Verify(static manager => manager.ResumeTree(Root), Times.Once);
-	}
-
 	/// <summary>A host that did not start may be started again, as when the port of its I/O processor was busy.</summary>
 	[TestMethod]
 	public async Task HostThatStartsAtTheSecondTry_ResumesAndSendsOnce()
 	{
-		_directory.Setup(static directory => directory.GetUnfinishedTrees()).Returns(new ValueTask<IReadOnlyList<SessionId>>([Root]));
 		_ioProcessorHost.SetupSequence(static ioProcessorHost => ioProcessorHost.Start()).Throws(new InvalidOperationException("The port is busy.")).Returns(default(ValueTask));
 		_dueEvents.Writer.TryWrite(CreateDueEvent(CancellationToken.None));
 		_dueEvents.Writer.Complete();
@@ -186,7 +171,7 @@ public class OnDemandStateMachineHostTest
 		await host.Start();
 		await WhenAllEnded();
 
-		_scopeManager.Verify(static manager => manager.ResumeTree(Root), Times.Once);
+		_scopeManager.Verify(static manager => manager.ResumeAll(), Times.Once);
 		VerifyReturned(Times.Once());
 	}
 
@@ -266,7 +251,7 @@ public class OnDemandStateMachineHostTest
 				   LoggerBase = Mock.Of<ILogger<Xtate.StateMachineHost.Services.StateMachineHost>>(),
 				   IoProcessorHosts = IoProcessorHosts(),
 				   StateMachineScopeManager = _scopeManager.Object,
-				   ScopeManager = () => new ValueTask<IPersistedStateMachineScopeManager>(_scopeManager.Object),
+				   ScopeManager = _scopeManager.Object,
 				   OnDemandScopeManager = _scopeManager.Object,
 				   StateMachineDirectory = _directory.Object,
 				   SuspendedEventScheduler = _scheduler.Object,
