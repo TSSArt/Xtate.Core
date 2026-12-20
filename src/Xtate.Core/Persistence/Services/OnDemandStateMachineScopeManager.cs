@@ -23,13 +23,13 @@ using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
-using Xtate.TaskMonitor;
 
 namespace Xtate.Persistence.Services;
 
 /// <summary>
 ///     Starts a persisted state machine, new or suspended (<see cref="ResumedStateMachine" />), only when it is asked to:
-///     it keeps no list of the state machines, and at the start of the host it resumes only the trees the directory names as
+///     it keeps no list of the state machines, and at the start of the host it resumes only the trees the directory names
+///     as
 ///     unfinished (<see cref="ResumeAll" />). A machine is in its tree
 ///     (<see cref="StateMachineTreeCollection" />) from its start until its scope is gone.
 ///     <see cref="IStateMachineDirectory" />
@@ -120,8 +120,10 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 #region Interface IPersistedStateMachineScopeManager
 
 	/// <summary>
-	///     Resumes the trees that did not finish their work (<see cref="IStateMachineDirectory" />) and does not wait until they
-	///     are in memory. Only a directory that does not answer fails the start of the host: a tree that cannot be resumed stays
+	///     Resumes the trees that did not finish their work (<see cref="IStateMachineDirectory" />) and does not wait until
+	///     they
+	///     are in memory. Only a directory that does not answer fails the start of the host: a tree that cannot be resumed
+	///     stays
 	///     suspended, and an event for one of its state machines tries again.
 	/// </summary>
 	public override async ValueTask ResumeAll()

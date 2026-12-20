@@ -25,7 +25,8 @@ namespace Xtate.Persistence.Services;
 /// <summary>
 ///     The delayed events of a state machine in a tree that suspends itself. Before the tree is suspended they are
 ///     given to <see cref="ISuspendedEventScheduler" />, which says when they are due from then on, whether the tree is
-///     suspended after that or works on. The scheduler tells the tree whether an event is due within the idle time of the tree.
+///     suspended after that or works on. The scheduler tells the tree whether an event is due within the idle time of the
+///     tree.
 /// </summary>
 [InstantiatedByIoC]
 public class OnDemandEventScheduler : PersistedEventScheduler, ISuspendReadiness

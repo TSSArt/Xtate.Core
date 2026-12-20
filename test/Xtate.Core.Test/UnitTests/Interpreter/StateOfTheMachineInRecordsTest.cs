@@ -1,17 +1,17 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -25,8 +25,10 @@ using Xtate.StateMachineHost.DependencyInjection;
 namespace Xtate.Core.Test.UnitTests.Interpreter;
 
 /// <summary>
-///     The active states and the data model are in the records of the state machine itself and of <c>&lt;log&gt;</c>. The other
-///     records of a step stand between those and do not repeat them; every record in the scope of the state machine has its name.
+///     The active states and the data model are in the records of the state machine itself and of <c>&lt;log&gt;</c>. The
+///     other
+///     records of a step stand between those and do not repeat them; every record in the scope of the state machine has
+///     its name.
 /// </summary>
 [TestClass]
 public class StateOfTheMachineInRecordsTest
@@ -58,9 +60,9 @@ public class StateOfTheMachineInRecordsTest
 	{
 		var record = (await Run()).Entries.First(static entry => entry.EventId == StateEnteredEventId);
 
-		Assert.AreEqual(expected: "observed", Value(record, "StateMachineName"));
-		Assert.IsNotNull(Value(record, "ActiveStates"));
-		Assert.IsNotNull(Value(record, "DataModel"));
+		Assert.AreEqual(expected: "observed", Value(record, name: "StateMachineName"));
+		Assert.IsNotNull(Value(record, name: "ActiveStates"));
+		Assert.IsNotNull(Value(record, name: "DataModel"));
 	}
 
 	[TestMethod]
@@ -68,9 +70,9 @@ public class StateOfTheMachineInRecordsTest
 	{
 		var record = (await Run()).Single(LogElementEventId);
 
-		Assert.AreEqual(expected: "observed", Value(record, "StateMachineName"));
-		Assert.AreEqual(expected: "[working]", Value(record, "ActiveStates")?.ToString());
-		Assert.IsNotNull(Value(record, "DataModel"));
+		Assert.AreEqual(expected: "observed", Value(record, name: "StateMachineName"));
+		Assert.AreEqual(expected: "[working]", Value(record, name: "ActiveStates")?.ToString());
+		Assert.IsNotNull(Value(record, name: "DataModel"));
 	}
 
 	[TestMethod]
@@ -80,7 +82,7 @@ public class StateOfTheMachineInRecordsTest
 	{
 		var record = (await Run()).Single(eventId);
 
-		Assert.AreEqual(expected: "observed", Value(record, "StateMachineName"));
+		Assert.AreEqual(expected: "observed", Value(record, name: "StateMachineName"));
 		Assert.DoesNotContain(static parameter => parameter.Name == "ActiveStates", record.Parameters);
 		Assert.DoesNotContain(static parameter => parameter.Name == "DataModel", record.Parameters);
 	}

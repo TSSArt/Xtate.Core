@@ -16,7 +16,6 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Threading;
 using Xtate.Class;
 using Xtate.DataModel;
@@ -323,11 +322,11 @@ public class HostWithoutSharedServicesTest
 
 		// The directory names a tree first that nothing was kept for: its resume fails, and the next tree is resumed all the same.
 		await using (var container = Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
-																												 {
-																													 AddServices(services, storageProvider, labels, clock);
-																													 services.AddSharedDecorator<IStateMachineDirectory>(
-																														 SharedWithin.Container, static (_, directory) => new UnknownTreeFirst(directory));
-																												 }))
+																											  {
+																												  AddServices(services, storageProvider, labels, clock);
+																												  services.AddSharedDecorator<IStateMachineDirectory>(
+																													  SharedWithin.Container, static (_, directory) => new UnknownTreeFirst(directory));
+																											  }))
 		{
 			await StartHost(container);
 			await labels.WaitFor(label: @"ping", count: 1);
@@ -728,7 +727,8 @@ public class HostWithoutSharedServicesTest
 	}
 
 	/// <summary>
-	///     The delivery of events is made first and makes the scope manager it stands on, with every log record written: nothing
+	///     The delivery of events is made first and makes the scope manager it stands on, with every log record written:
+	///     nothing
 	///     the manager is made of asks for the delivery again.
 	/// </summary>
 	[TestMethod]

@@ -14,6 +14,7 @@
 // 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 using Xtate.Class;
 using Xtate.Interpreter;
 using Xtate.Interpreter.DependencyInjection;
@@ -29,7 +30,8 @@ using Xtate.StateMachineHost.Services;
 namespace Xtate.Core.Test.UnitTests.StateMachineHost;
 
 /// <summary>
-///     The session id that the log adds to a record (<c>ctx.SessionId</c>) is the one of the state machine in whose scope the
+///     The session id that the log adds to a record (<c>ctx.SessionId</c>) is the one of the state machine in whose scope
+///     the
 ///     record is written: a record written outside the scope of a state machine has none.
 /// </summary>
 [TestClass]
@@ -74,7 +76,7 @@ public class SessionIdOfRecordsTest
 		var records = log.Entries.Where(static entry => entry.Source == typeof(StateMachineInterpreter)).ToArray();
 		var sessionIds = records.Select(static entry => entry.Parameters.Single(static parameter => parameter.Name == ContextSessionId).Value?.ToString()).Distinct().ToArray();
 
-		CollectionAssert.Contains(sessionIds, "parent-session");
+		CollectionAssert.Contains(sessionIds, element: "parent-session");
 		Assert.HasCount(expected: 2, sessionIds, message: "The parent and the machine it invokes.");
 	}
 

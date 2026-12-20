@@ -136,7 +136,7 @@ public class FactoryUtilitiesCoverageTest
 
 		ValueTask<object> Create()
 		{
-			calls ++;
+			calls++;
 			entered.Set();
 			release.Wait(token);
 

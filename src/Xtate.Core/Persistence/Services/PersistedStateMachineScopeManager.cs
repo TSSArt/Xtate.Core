@@ -25,7 +25,6 @@ using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
-using Xtate.TaskMonitor;
 
 namespace Xtate.Persistence.Services;
 
@@ -54,14 +53,14 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 	private readonly SemaphoreSlim _lock = new(initialCount: 1, maxCount: 1);
 
+	/// <summary>Made with <see cref="Storage" />, which is always set.</summary>
+	private readonly RecordLog _log = null!;
+
 	/// <summary>
 	///     The roots registered when the log was read that did not run yet. A root whose resume failed stays here: the next
 	///     start of the host tries it again.
 	/// </summary>
 	private readonly ConcurrentDictionary<SessionId, bool> _notResumed = new();
-
-	/// <summary>Made with <see cref="Storage" />, which is always set.</summary>
-	private readonly RecordLog _log = null!;
 
 	public required ITransactionalStorage Storage
 	{
@@ -84,8 +83,6 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 #endregion
 
-#region Interface IPersistedStateMachineScopeManager
-
 	/// <summary>
 	///     Resumes the roots that were registered when the log was read and do not run yet, and waits until each of them
 	///     runs. A root that cannot be resumed fails the start of the host.
@@ -104,8 +101,6 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 						.ConfigureAwait(false);
 		}
 	}
-
-#endregion
 
 	/// <returns>Whether the state machine was resumed.</returns>
 	private async Task<bool> Resume(SessionId sessionId)

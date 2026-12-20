@@ -37,9 +37,9 @@ public class LocalSuspendedEventSchedulerTest
 
 	private readonly LogRecorder<LocalSuspendedEventScheduler> _recorder = new();
 
-	private SchedulerClock _clock = new();
-
 	private readonly StateMachinePersistenceTest.TestStorage _storageProvider = new();
+
+	private SchedulerClock _clock = new();
 
 	[TestMethod]
 	public async Task EventKeptAfterTheLogWasCompacted_IsCancelledByItsSend()

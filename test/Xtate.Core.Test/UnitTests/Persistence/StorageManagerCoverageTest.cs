@@ -71,10 +71,10 @@ public class StorageManagerCoverageTest
 		var manager = new StorageManager { StorageProvider = provider.Object, StateMachineSessionId = null! };
 
 		foreach (var storageType in new[]
-								   {
-									   StorageType.StateMachineDefinition, StorageType.StateMachineContext, StorageType.StateMachineIncomingEvents, StorageType.StateMachineScheduledEvents,
-									   StorageType.StateMachineExternalServices, StorageType.StateMachineInvokeData, StorageType.StateMachineRuntimeData
-								   })
+									{
+										StorageType.StateMachineDefinition, StorageType.StateMachineContext, StorageType.StateMachineIncomingEvents, StorageType.StateMachineScheduledEvents,
+										StorageType.StateMachineExternalServices, StorageType.StateMachineInvokeData, StorageType.StateMachineRuntimeData
+									})
 		{
 			Assert.ThrowsExactly<InvalidOperationException>(() => manager.Factory(storageType), storageType.ToString());
 		}

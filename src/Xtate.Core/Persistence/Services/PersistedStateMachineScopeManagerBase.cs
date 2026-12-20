@@ -89,7 +89,8 @@ public abstract class PersistedStateMachineScopeManagerBase : StateMachineScopeM
 #endregion
 
 	/// <summary>
-	///     The state machines are suspended, not ended, so nothing of them is deleted. Nobody waits for them here: the owner of
+	///     The state machines are suspended, not ended, so nothing of them is deleted. Nobody waits for them here: the owner
+	///     of
 	///     the host calls <see cref="SuspendAll" /> before it disposes the host, to have their storages closed.
 	/// </summary>
 	protected override void EndAll() => HostSuspendControl.Suspend();

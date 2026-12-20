@@ -18,13 +18,17 @@
 namespace Xtate.IoC.Tools.Services;
 
 /// <summary>
-///     Makes <see cref="Existed{T}" />. Each call asks the scope that asked for the delegate, until that scope has created the
-///     service; then the service is kept. It never creates the service and never waits: a log record written while the service is
+///     Makes <see cref="Existed{T}" />. Each call asks the scope that asked for the delegate, until that scope has created
+///     the
+///     service; then the service is kept. It never creates the service and never waits: a log record written while the
+///     service is
 ///     being created or initialized gets <see langword="null" />, and a later record gets the service.
 /// </summary>
 /// <remarks>
-///     Within a state machine the calls come one after another. The delegate of a service shared by the container can be called
-///     from several threads: nothing is locked, because the worst such calls do is ask the scope twice for the same instance.
+///     Within a state machine the calls come one after another. The delegate of a service shared by the container can be
+///     called
+///     from several threads: nothing is locked, because the worst such calls do is ask the scope twice for the same
+///     instance.
 /// </remarks>
 [InstantiatedByIoC]
 public sealed class ExistedFactory<T> where T : class

@@ -625,7 +625,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 	///     the next host starts the invoke again, and the state that is entered again gets an error for its own invoke.
 	/// </summary>
 	[TestMethod]
-	[Ignore("ExternalServiceScopeManager.Cancel does not remove the kept invoke: PersistedExternalServiceScopeManager removes it later, when the service ended, and a host suspended before that starts it again")]
+	[Ignore(
+		"ExternalServiceScopeManager.Cancel does not remove the kept invoke: PersistedExternalServiceScopeManager removes it later, when the service ended, and a host suspended before that starts it again")]
 	public async Task CancelledInvokeWhoseServiceIsStillEnding_IsNotStartedByTheNextHost()
 	{
 		await using var storage = new TestTransactionalStorage();

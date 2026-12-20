@@ -22,7 +22,8 @@ using Xtate.StateMachine;
 namespace Xtate.StateMachineHost.Services;
 
 /// <summary>
-///     Delivers to the state machines in memory, and decides what happens when the state machine is not in memory: a derived
+///     Delivers to the state machines in memory, and decides what happens when the state machine is not in memory: a
+///     derived
 ///     class of a host that keeps its state machines decides otherwise.
 /// </summary>
 public class StateMachineDispatcher : IStateMachineDispatcher

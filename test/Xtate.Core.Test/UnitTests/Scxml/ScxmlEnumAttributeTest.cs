@@ -50,7 +50,8 @@ public class ScxmlEnumAttributeTest
 	[DataRow("external,internal", false)]
 	public async Task TransitionTypeIsAcceptedOnlyByItsName(string type, bool accepted)
 	{
-		var result = await ScxmlParserHarness.ParseAsync($"<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'><state id='a'><transition event='e' target='a' type='{type}'/></state></scxml>");
+		var result = await ScxmlParserHarness.ParseAsync(
+			$"<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'><state id='a'><transition event='e' target='a' type='{type}'/></state></scxml>");
 
 		Assert.AreEqual(accepted, result.Accepted);
 	}
@@ -62,7 +63,7 @@ public class ScxmlEnumAttributeTest
 	public async Task HistoryTypeIsAcceptedOnlyByItsName(string type, bool accepted)
 	{
 		var result = await ScxmlParserHarness.ParseAsync(
-						 $"<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'><state id='a'><history id='h' type='{type}'><transition target='b'/></history><state id='b'/></state></scxml>");
+			$"<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'><state id='a'><history id='h' type='{type}'><transition target='b'/></history><state id='b'/></state></scxml>");
 
 		Assert.AreEqual(accepted, result.Accepted);
 	}

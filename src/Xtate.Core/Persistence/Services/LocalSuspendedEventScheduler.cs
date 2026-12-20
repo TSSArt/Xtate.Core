@@ -17,7 +17,6 @@
 
 using System.Threading.Channels;
 using Xtate.IoC;
-using Xtate.IoC.Tools;
 using Xtate.Logging;
 using Xtate.Persistence.Extensions;
 using Xtate.Persistence.Internal;
@@ -50,11 +49,11 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 
 	private const int LoadedEventId = 15106;
 
-	/// <summary>Ended before <see cref="_stop" /> is disposed: the host signal does not cancel it after that.</summary>
-	private readonly SuspendRegistration _hostSuspended;
-
 	/// <summary>The events whose time has come and that the host did not read yet.</summary>
 	private readonly Channel<DueEvent> _dueEvents = Channel.CreateUnbounded<DueEvent>();
+
+	/// <summary>Ended before <see cref="_stop" /> is disposed: the host signal does not cancel it after that.</summary>
+	private readonly SuspendRegistration _hostSuspended;
 
 	private readonly AsyncInit<LocalSuspendedEventScheduler> _init = new(scheduler => scheduler.Init());
 
@@ -383,7 +382,10 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 			DueEvent = new DueEvent(sessionId, scheduledEvent, _dropped.Token);
 		}
 
-		/// <summary>What the host gets when the time has come. Its token is cancelled when the event is dropped or the scheduler stops.</summary>
+		/// <summary>
+		///     What the host gets when the time has come. Its token is cancelled when the event is dropped or the scheduler
+		///     stops.
+		/// </summary>
 		public DueEvent DueEvent { get; }
 
 	#region Interface IDisposable

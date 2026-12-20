@@ -1,19 +1,20 @@
 // Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 using Xtate.Class;
 using Xtate.IoC;
 using Xtate.Logging;
@@ -21,11 +22,13 @@ using Xtate.Logging.Provider;
 using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost.DependencyInjection;
+using IServiceProvider = Xtate.IoC.IServiceProvider;
 
 namespace Xtate.Core.Test.UnitTests.StateMachineHost;
 
 /// <summary>
-///     A service shared within the container serves every state machine, so its records carry the name and the session id of
+///     A service shared within the container serves every state machine, so its records carry the name and the session id
+///     of
 ///     none of them, also when a state machine asks for it first. A service of the scope of a state machine carries both.
 /// </summary>
 [TestClass]
@@ -43,10 +46,10 @@ public class ContainerSharedServiceRecordsTest
 		var log = new RecordingLog();
 
 		await using var container = Container.Create<StateMachineProcessorModule>(services =>
-																				   {
-																					   services.AddConstant<ILogProvider>(log);
-																					   services.AddSharedType<SharedService>(SharedWithin.Container);
-																				   });
+																				  {
+																					  services.AddConstant<ILogProvider>(log);
+																					  services.AddSharedType<SharedService>(SharedWithin.Container);
+																				  });
 
 		await using var first = await CreateStateMachineScope(container, name: "first", sessionId: "first-session");
 		await using var second = await CreateStateMachineScope(container, name: "second", sessionId: "second-session");
@@ -71,10 +74,10 @@ public class ContainerSharedServiceRecordsTest
 		var log = new RecordingLog();
 
 		await using var container = Container.Create<StateMachineProcessorModule>(services =>
-																				   {
-																					   services.AddConstant<ILogProvider>(log);
-																					   services.AddSharedType<SharedService>(SharedWithin.Scope);
-																				   });
+																				  {
+																					  services.AddConstant<ILogProvider>(log);
+																					  services.AddSharedType<SharedService>(SharedWithin.Scope);
+																				  });
 
 		await using var scope = await CreateStateMachineScope(container, name: "first", sessionId: "first-session");
 
@@ -87,7 +90,7 @@ public class ContainerSharedServiceRecordsTest
 	}
 
 	/// <summary>The scope of a state machine, made as <c>StateMachineScopeManager</c> makes it, with the state machine loaded.</summary>
-	private static async ValueTask<IServiceScope> CreateStateMachineScope(Xtate.IoC.IServiceProvider container, string name, string sessionId)
+	private static async ValueTask<IServiceScope> CreateStateMachineScope(IServiceProvider container, string name, string sessionId)
 	{
 		var stateMachineClass = new ScxmlStringStateMachine($"""<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" name="{name}"><final id="done"/></scxml>""")
 								{
@@ -110,6 +113,6 @@ public class ContainerSharedServiceRecordsTest
 	{
 		public required ILogger<SharedService> Logger { private get; [SetByIoC] init; }
 
-		public ValueTask Write() => Logger.Write(Level.Info, RecordEventId, "Shared service record");
+		public ValueTask Write() => Logger.Write(Level.Info, RecordEventId, message: "Shared service record");
 	}
 }

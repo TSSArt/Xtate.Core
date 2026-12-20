@@ -1,22 +1,21 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.Logging;
-using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.TaskMonitor;
 
@@ -24,11 +23,13 @@ namespace Xtate.Persistence.Services;
 
 /// <summary>
 ///     The host whose state machines are in memory only while they have work. Once it has started, its scope manager
-///     resumes the trees that did not finish their work (<see cref="IStateMachineDirectory" />), and it gives the delayed events that are due
+///     resumes the trees that did not finish their work (<see cref="IStateMachineDirectory" />), and it gives the delayed
+///     events that are due
 ///     (<see cref="ISuspendedEventScheduler" />) back to their state machines. The directory and the scheduler only keep
 ///     and answer: they know neither the host nor the scope manager, which stands between them and the host.
 ///     <para>
-///         A due event resumes the tree of the state machine that sent it, and that machine sends it, as it would have been
+///         A due event resumes the tree of the state machine that sent it, and that machine sends it, as it would have
+///         been
 ///         without the hand-over. While the machine is not in memory yet, the host tries again after a second. The
 ///         scheduler is told only when the machine has the event: after a failure of the process in between it is sent
 ///         twice, never lost. An event that could not be given to its machine for another reason stays kept, and the host

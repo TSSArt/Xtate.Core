@@ -82,9 +82,10 @@ public class StateMachineHost : IStateMachineHost
 			catch (Exception ex)
 			{
 				await LoggerBase.Write(
-								Level.Error, StateMachinesNotStartedEventId,
-								$@"State machines of the host failed to start: the host does not start and its I/O processor hosts are stopped. IoProcessorHosts: [{_ioProcessorHosts.Count:@count}]", ex)
-							.ConfigureAwait(false);
+									Level.Error, StateMachinesNotStartedEventId,
+									$@"State machines of the host failed to start: the host does not start and its I/O processor hosts are stopped. IoProcessorHosts: [{_ioProcessorHosts.Count:@count}]",
+									ex)
+								.ConfigureAwait(false);
 
 				throw;
 			}

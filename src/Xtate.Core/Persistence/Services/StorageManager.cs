@@ -24,10 +24,16 @@ public class StorageManager
 {
 	public required IStorageProvider StorageProvider { private get; [SetByIoC] init; }
 
-	/// <summary>The state machine of the scope; <see langword="null" /> in a scope where no state machine runs, such as the one of the host.</summary>
+	/// <summary>
+	///     The state machine of the scope; <see langword="null" /> in a scope where no state machine runs, such as the
+	///     one of the host.
+	/// </summary>
 	public required IStateMachineSessionId? StateMachineSessionId { private get; [SetByIoC] init; }
 
-	/// <summary>The partition of the state machine of the scope. Outside the scope of a state machine there is none: its storage is refused.</summary>
+	/// <summary>
+	///     The partition of the state machine of the scope. Outside the scope of a state machine there is none: its
+	///     storage is refused.
+	/// </summary>
 	private string StateMachinePartition => GetPartition(StateMachineSessionId?.SessionId ?? throw new InvalidOperationException(Resources.Exception_MissedSessionId));
 
 	private static string GetPartition(SessionId sessionId) => @"sm-" + sessionId;

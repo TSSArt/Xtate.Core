@@ -197,9 +197,9 @@ public class ReportedPublicApiUsageCoverageTest
 
 		private TestSessionId(string value) : base(value) { }
 
-		public static new TestSessionId New() => new();
+		public new static TestSessionId New() => new();
 
-		public static new TestSessionId FromString(string value) => new(value);
+		public new static TestSessionId FromString(string value) => new(value);
 	}
 
 	private sealed class CapturingLogProvider : ILogProvider

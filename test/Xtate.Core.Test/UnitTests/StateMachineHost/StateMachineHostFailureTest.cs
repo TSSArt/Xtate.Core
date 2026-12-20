@@ -154,7 +154,10 @@ public class StateMachineHostFailureTest
 			   };
 	}
 
-	private static PersistedStateMachineHost CreatePersistedHost(List<string> calls, RecordingLog? log, bool failToResume, params IIoProcessorHost[] ioProcessorHosts)
+	private static PersistedStateMachineHost CreatePersistedHost(List<string> calls,
+																 RecordingLog? log,
+																 bool failToResume,
+																 params IIoProcessorHost[] ioProcessorHosts)
 	{
 		var scopeManager = new Mock<IPersistedStateMachineScopeManager>();
 		scopeManager.Setup(static manager => manager.ResumeAll()).Returns(() => failToResume ? throw new InvalidOperationException("resume failed") : Record(calls, value: "resume-all"));

@@ -133,7 +133,8 @@ public class StateMachineLoadedOnceTest
 																										 services.AddConstant<IResourceLoaderProvider>(new CountingLoader());
 																										 services.AddConstant<IStorageProvider>(storage);
 																										 services.AddConstant(
-																											 Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
+																											 Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel ==
+																												 PersistenceLevel.StableState));
 																									 });
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 
@@ -178,8 +179,7 @@ public class StateMachineLoadedOnceTest
 		public int Reads => _reads;
 
 		// A repeated load fails: if it did not, it would end in a stack overflow.
-		protected override TextReader CreateTextReader() =>
-			Interlocked.Increment(ref _reads) == 1 ? new StringReader(Machine) : throw new InvalidOperationException("The document is read again.");
+		protected override TextReader CreateTextReader() => Interlocked.Increment(ref _reads) == 1 ? new StringReader(Machine) : throw new InvalidOperationException("The document is read again.");
 	}
 
 	private sealed class CountingLoader(string machine = CountingLoader.Machine) : IResourceLoaderProvider, IInProcessResourceLoader

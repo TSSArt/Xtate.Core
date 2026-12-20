@@ -114,12 +114,13 @@ public class StackSpanAndExistedFactoryCoverageTest
 	public async Task ExistedNeverCreatesTheService()
 	{
 		var calls = 0;
-		await using var container = CreateContainer(services => services.AddShared<Worker>(SharedWithin.Scope, _ =>
-																														  {
-																															  calls ++;
+		await using var container = CreateContainer(services => services.AddShared<Worker>(
+														SharedWithin.Scope, _ =>
+																			{
+																				calls++;
 
-																															  return new Worker();
-																														  }));
+																				return new Worker();
+																			}));
 
 		var existed = await container.GetRequiredService<Existed<Worker>>();
 
@@ -141,13 +142,14 @@ public class StackSpanAndExistedFactoryCoverageTest
 	public async Task ExistedGivesNullToACallFromInsideTheCreationOfTheService()
 	{
 		object? inner = new();
-		await using var container = CreateContainer(services => services.AddShared<Worker>(SharedWithin.Scope, async provider =>
-																																		{
-																																			var existed = await provider.GetRequiredService<Existed<Worker>>();
-																																			inner = existed();
+		await using var container = CreateContainer(services => services.AddShared<Worker>(
+														SharedWithin.Scope, async provider =>
+																			{
+																				var existed = await provider.GetRequiredService<Existed<Worker>>();
+																				inner = existed();
 
-																																			return new Worker();
-																																		}));
+																				return new Worker();
+																			}));
 
 		await container.GetRequiredService<Worker>();
 

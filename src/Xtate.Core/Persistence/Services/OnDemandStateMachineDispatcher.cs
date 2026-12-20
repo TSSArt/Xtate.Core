@@ -24,7 +24,8 @@ namespace Xtate.Persistence.Services;
 
 /// <summary>
 ///     Delivers events in a host that keeps its state machines in memory only while they have work. An event for a state
-///     machine that is not in memory resumes the tree of the machine first: the directory (<see cref="IStateMachineDirectory" />)
+///     machine that is not in memory resumes the tree of the machine first: the directory (
+///     <see cref="IStateMachineDirectory" />)
 ///     says which root that is. An event for a session the directory does not
 ///     know goes to the dead letters, as an event for a session that never was.
 /// </summary>

@@ -17,7 +17,6 @@
 
 using Xtate.Class;
 using Xtate.Core.Test.UnitTests;
-using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.Logging.Provider;
 using Xtate.Persistence;
@@ -29,7 +28,10 @@ using Xtate.StateMachineHost.DependencyInjection;
 
 namespace Xtate.Core.Test.DevTests;
 
-/// <summary>A host that is disposed without a stop or a suspend ends its state machines and deletes nothing that they keep.</summary>
+/// <summary>
+///     A host that is disposed without a stop or a suspend ends its state machines and deletes nothing that they
+///     keep.
+/// </summary>
 [TestClass]
 public class HostDisposedWithoutSuspendTest
 {

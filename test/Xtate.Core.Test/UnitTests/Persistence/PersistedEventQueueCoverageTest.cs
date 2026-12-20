@@ -40,7 +40,8 @@ public class PersistedEventQueueCoverageTest
 	[TestMethod]
 	public async Task PersistenceModuleReplacesTheInMemoryEventQueue()
 	{
-		await using var container = Container.Create<PersistenceModule>(static services => services.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session"))));
+		await using var container =
+			Container.Create<PersistenceModule>(static services => services.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session"))));
 
 		var reader = await container.GetRequiredService<IEventReader>();
 		var dispatcher = await container.GetRequiredService<IEventDispatcher>();
@@ -52,7 +53,8 @@ public class PersistedEventQueueCoverageTest
 	[TestMethod]
 	public async Task IncomingEventsAreRestoredAfterQueueRecreation()
 	{
-		await using var container = Container.Create<PersistenceModule>(static services => services.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session"))));
+		await using var container =
+			Container.Create<PersistenceModule>(static services => services.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session"))));
 		var storageManager = await container.GetRequiredService<StorageManager>();
 		var expected = new IncomingEvent(new EventEntity("persisted.event"))
 					   {
@@ -79,7 +81,8 @@ public class PersistedEventQueueCoverageTest
 	[TestMethod]
 	public async Task IncomingEventsWithAnotherPersistenceFormatAreNormalized()
 	{
-		await using var container = Container.Create<PersistenceModule>(static services => services.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session"))));
+		await using var container =
+			Container.Create<PersistenceModule>(static services => services.AddConstant(Mock.Of<IStateMachineSessionId>(static id => id.SessionId == SessionId.FromString("test-session"))));
 		var storageManager = await container.GetRequiredService<StorageManager>();
 		var expected = new IncompatiblePersistedIncomingEvent();
 
