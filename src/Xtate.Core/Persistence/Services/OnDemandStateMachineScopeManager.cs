@@ -66,7 +66,15 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 	private const int NotResumedAtStartEventId = 15610;
 
+	private const int ResumeAtStartStoppedEventId = 15611;
+
 	private readonly ConcurrentDictionary<SessionId, Lazy<Task>> _resumes = new();
+
+	/// <summary>
+	///     Cancelled when the host stops or is suspended: the trees not resumed yet at its start stay suspended for the host
+	///     that starts next. Each start has its own.
+	/// </summary>
+	private CancellationTokenSource? _resumeAtStart;
 
 	public required StorageManager StorageManager { private get; [SetByIoC] init; }
 
@@ -130,11 +138,16 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	{
 		var rootSessionIds = await StateMachineDirectory.GetUnfinishedTrees().ConfigureAwait(false);
 
-		ResumeTrees(rootSessionIds).Forget(TaskMonitor);
+		var resumeAtStart = new CancellationTokenSource();
+		_resumeAtStart = resumeAtStart;
+
+		ResumeTrees(rootSessionIds, resumeAtStart.Token).Forget(TaskMonitor);
 	}
 
 	public override async ValueTask SuspendAll()
 	{
+		StopResumeAtStart();
+
 		try
 		{
 			await base.SuspendAll().ConfigureAwait(false);
@@ -148,10 +161,38 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 #endregion
 
-	private async Task ResumeTrees(IReadOnlyList<SessionId> rootSessionIds)
+	/// <summary>The host stops: the trees not resumed yet at its start are not resumed into it.</summary>
+	public override async ValueTask DestroyAll(Exception? reason = null)
 	{
+		StopResumeAtStart();
+
+		await base.DestroyAll(reason).ConfigureAwait(false);
+	}
+
+	private void StopResumeAtStart()
+	{
+		// Not disposed: the resume at start may still read its token.
+		Interlocked.Exchange(ref _resumeAtStart, value: null)?.Cancel();
+	}
+
+	private async Task ResumeTrees(IReadOnlyList<SessionId> rootSessionIds, CancellationToken stopToken)
+	{
+		var resumed = 0;
+
 		foreach (var rootSessionId in rootSessionIds)
 		{
+			if (stopToken.IsCancellationRequested)
+			{
+				await Logger.Write(
+								Level.Debug, ResumeAtStartStoppedEventId,
+								$@"Host stopped: the trees not resumed yet stay suspended. Trees: [{rootSessionIds.Count:@trees}], Taken: [{resumed:@taken}].")
+							.ConfigureAwait(false);
+
+				return;
+			}
+
+			resumed++;
+
 			try
 			{
 				await ResumeTree(rootSessionId).ConfigureAwait(false);

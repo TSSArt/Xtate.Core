@@ -24,6 +24,12 @@ public interface IStateMachinePersistenceContext : IStateMachineContext
 {
 	Bucket GetStateBucket();
 
+	/// <summary>
+	///     The outcome of the external event read last is in the state of the machine: the next check point records the
+	///     event as processed.
+	/// </summary>
+	void ExternalEventRecorded();
+
 	ValueTask CheckPoint(int level);
 
 	ValueTask Shrink();

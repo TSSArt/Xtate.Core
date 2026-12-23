@@ -31,7 +31,10 @@ internal sealed class RecordLog(ITransactionalStorage storage)
 
 	private readonly Bucket _bucket = new(storage);
 
-	/// <summary>The number of the records that are durable.</summary>
+	/// <summary>
+	///     The number of the records a failed commit keeps: those that are durable, and those of a compaction whose write
+	///     failed, which the storage writes with its next check point.
+	/// </summary>
 	private int _committed;
 
 	/// <summary>The number of the records; the next record gets it as its number.</summary>
@@ -108,9 +111,10 @@ internal sealed class RecordLog(ITransactionalStorage storage)
 
 		Infra.Assert(Count == currentRecords);
 
+		// The records stay as they are now even when the write fails: the storage writes them with its next check point.
+		_committed = Count;
+
 		await storage.CheckPoint(level: 0).ConfigureAwait(false);
 		await storage.Shrink().ConfigureAwait(false);
-
-		_committed = Count;
 	}
 }

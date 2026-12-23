@@ -33,9 +33,16 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 
 	private const int StorageCutEventId = 15211;
 
+	private const int FailedCheckPointCutEventId = 15212;
+
+	private const int ShrunkEventId = 15213;
+
 	private const int FinalMarkLength = 1;
 
 	private static readonly int MaxInt32Length = Encode.GetEncodedLength(int.MaxValue);
+
+	/// <summary>The longest stream that is read into one array (<c>Array.MaxLength</c>) with the room the reading needs.</summary>
+	private static readonly int MaxStreamLength = 0x7FFF_FFC7 - 8 * MaxInt32Length;
 
 	private readonly bool _disposeStream;
 
@@ -46,6 +53,13 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 	private readonly Stream _stream;
 
 	private bool _canShrink = true;
+
+	/// <summary>
+	///     The length of the stream up to its last check point that was written completely: a check point that failed
+	///     leaves a part of it behind, which the next one cuts off. Unknown while a shrink is not done, and after one that
+	///     failed: the next check point reads the stream to find it.
+	/// </summary>
+	private long? _committedEnd;
 
 	private bool _disposed;
 
@@ -86,7 +100,14 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 
 #region Interface IAsyncInitialization
 
-	public virtual async ValueTask InitializeAsync() => _inMemoryStorage ??= await ReadStream(_rollbackLevel, shrink: false).ConfigureAwait(false) ?? Infra.Fail<InMemoryStorage>();
+	public virtual async ValueTask InitializeAsync()
+	{
+		if (_inMemoryStorage is null)
+		{
+			_inMemoryStorage = await ReadStream(_rollbackLevel, shrink: false).ConfigureAwait(false) ?? Infra.Fail<InMemoryStorage>();
+			_committedEnd = _stream.Length;
+		}
+	}
 
 #endregion
 
@@ -103,6 +124,7 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 
 #region Interface IStorage
 
+	/// <remarks>The memory is valid until the next <see cref="Shrink" />, which gives it back: read it before.</remarks>
 	public ReadOnlyMemory<byte> Get(ReadOnlySpan<byte> key) => _inMemoryStorage.Get(key);
 
 	public void Set(ReadOnlySpan<byte> key, ReadOnlySpan<byte> value) => _inMemoryStorage.Set(key, value);
@@ -139,10 +161,16 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 			var markSizeLength = GetMarkSizeLength(mark, transactionLogSize);
 			WriteMarkSize(buf.AsSpan(start: 0, markSizeLength), mark, transactionLogSize);
 
-			_inMemoryStorage.WriteTransactionLogToSpan(buf.AsSpan(markSizeLength));
+			// The log stays until it is written: the changes of a check point that fails are written by the next one.
+			_inMemoryStorage.WriteTransactionLogToSpan(buf.AsSpan(markSizeLength), truncateLog: false);
+
+			await SeekToCommittedEnd().ConfigureAwait(false);
 
 			await _stream.WriteAsync(buf, offset: 0, markSizeLength + transactionLogSize, _disposingToken.Token).ConfigureAwait(false);
 			await _stream.FlushAsync(_disposingToken.Token).ConfigureAwait(false);
+
+			_committedEnd = _stream.Position;
+			_inMemoryStorage.TruncateTransactionLog();
 		}
 		finally
 		{
@@ -150,15 +178,43 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 		}
 	}
 
+	/// <remarks>
+	///     A request: the stream is rewritten only after a check point of level 0, and only when the overwritten and
+	///     removed values in it take at least as many bytes as the current data. A rewrite then costs no more than the
+	///     writes that made the garbage, and a storage that did not change is not rewritten.
+	/// </remarks>
 	public async ValueTask Shrink()
 	{
-		if (_canShrink)
+		if (!_canShrink)
 		{
-			await ReadStream(rollbackLevel: 0, shrink: true).ConfigureAwait(false);
+			return;
+		}
 
-			_stream.Seek(offset: 0, SeekOrigin.End);
+		var bytesBefore = _stream.Length;
+		var garbage = bytesBefore - _inMemoryStorage.GetDataSize();
 
-			_canShrink = false;
+		if (garbage == 0 || garbage < _inMemoryStorage.GetDataSize())
+		{
+			return;
+		}
+
+		// A shrink that fails leaves the stream in a state that a start reads, but not where its end is.
+		_committedEnd = null;
+
+		await ReadStream(rollbackLevel: 0, shrink: true).ConfigureAwait(false);
+
+		_committedEnd = _stream.Seek(offset: 0, SeekOrigin.End);
+
+		CompactMemory();
+
+		_canShrink = false;
+
+		if (Logger.IsEnabled(Level.Debug))
+		{
+			await Logger.Write(
+							Level.Debug, ShrunkEventId,
+							$@"Storage is shrunk. Storage: [{(_stream as FileStream)?.Name:@storage}], BytesBefore: [{bytesBefore:@bytesBefore}], BytesAfter: [{_committedEnd:@bytesAfter}].")
+						.ConfigureAwait(false);
 		}
 	}
 
@@ -169,6 +225,8 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 		if (!_disposed && disposing)
 		{
 			_disposingToken.Dispose();
+
+			_inMemoryStorage?.Dispose();
 
 			if (_disposeStream)
 			{
@@ -185,6 +243,8 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 		{
 			_disposingToken.Dispose();
 
+			_inMemoryStorage?.Dispose();
+
 			if (_disposeStream)
 			{
 				await _stream.DisposeAsync().ConfigureAwait(false);
@@ -194,12 +254,82 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 		}
 	}
 
+	/// <summary>
+	///     Gives back the memory of the values that were overwritten or removed: the in-memory storage keeps every value it
+	///     was given in its blocks, and one built from its data holds only the current values. Changes that are not
+	///     committed live in those blocks too: while there are some, the storage stays as it is.
+	/// </summary>
+	private void CompactMemory()
+	{
+		if (_inMemoryStorage.GetTransactionLogSize() > 0)
+		{
+			return;
+		}
+
+		var dataSize = _inMemoryStorage.GetDataSize();
+		var buf = ArrayPool<byte>.Shared.Rent(dataSize);
+
+		try
+		{
+			_inMemoryStorage.WriteDataToSpan(buf.AsSpan(start: 0, dataSize));
+
+			var compacted = InMemoryStorageBaselineFactory(buf.AsMemory(start: 0, dataSize));
+
+			_inMemoryStorage.Dispose();
+			_inMemoryStorage = compacted;
+		}
+		finally
+		{
+			ArrayPool<byte>.Shared.Return(buf);
+		}
+	}
+
+	/// <summary>
+	///     Puts the stream at the end of its last check point that was written completely: what a check point that failed
+	///     left behind it is cut off. After a shrink that failed that end is found again as a start finds it: a final mark
+	///     the shrink wrote may stand before the end of the stream and hide everything written behind it.
+	/// </summary>
+	private async ValueTask SeekToCommittedEnd()
+	{
+		if (_committedEnd is not { } committedEnd)
+		{
+			// Every check point this process wrote is current: none of them is rolled back. Only the end is needed; the
+			// state in memory stays as it is.
+			using (await ReadStream(rollbackLevel: int.MaxValue, shrink: false).ConfigureAwait(false)) { }
+
+			_committedEnd = committedEnd = _stream.Length;
+		}
+
+		var length = _stream.Length;
+
+		if (length != committedEnd)
+		{
+			_stream.SetLength(committedEnd);
+
+			if (Logger.IsEnabled(Level.Info))
+			{
+				await Logger.Write(
+								Level.Info, FailedCheckPointCutEventId,
+								$@"Storage is cut back to the last complete check point after a check point failed. Storage: [{(_stream as FileStream)?.Name:@storage}], BytesBefore: [{length:@bytesBefore}], BytesAfter: [{committedEnd:@bytesAfter}].")
+							.ConfigureAwait(false);
+			}
+		}
+
+		_stream.Seek(committedEnd, SeekOrigin.Begin);
+	}
+
 	private async ValueTask<InMemoryStorage?> ReadStream(int rollbackLevel, bool shrink)
 	{
 		var total = 0;
 		var end = 0;
 		var streamTotal = 0;
 		var streamEnd = 0;
+
+		// A storage is held in memory whole: a longer stream was not written by it.
+		if (_stream.Length > MaxStreamLength)
+		{
+			throw GetIncorrectDataFormatException();
+		}
 
 		var streamLength = (int)_stream.Length;
 
@@ -238,28 +368,30 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 					continue;
 				}
 
-				var levelLength = Encode.GetLength(byteMark);
+				var levelLength = GetLength(byteMark);
 
-				if (levelLength > 1 && await _stream.ReadAsync(buf, memoryOffset + 1, levelLength - 1, token).ConfigureAwait(false) < levelLength - 1)
+				// A record cut short by the end of the stream is the rest of a check point whose write did not end: it is not
+				// committed, and what follows the last committed one is cut off below.
+				if (!await ReadFully(buf, memoryOffset + 1, levelLength - 1, token).ConfigureAwait(false))
 				{
-					throw GetIncorrectDataFormatException();
+					break;
 				}
 
-				var level = Encode.Decode(buf.AsSpan(memoryOffset, levelLength));
+				var level = Decode(buf.AsSpan(memoryOffset, levelLength));
 
-				if (await _stream.ReadAsync(buf, memoryOffset, count: 1, token).ConfigureAwait(false) < 1)
+				if (!await ReadFully(buf, memoryOffset, count: 1, token).ConfigureAwait(false))
 				{
-					throw GetIncorrectDataFormatException();
+					break;
 				}
 
-				var sizeLength = Encode.GetLength(buf[memoryOffset]);
+				var sizeLength = GetLength(buf[memoryOffset]);
 
-				if (sizeLength > 1 && await _stream.ReadAsync(buf, memoryOffset + 1, sizeLength - 1, token).ConfigureAwait(false) < sizeLength - 1)
+				if (!await ReadFully(buf, memoryOffset + 1, sizeLength - 1, token).ConfigureAwait(false))
 				{
-					throw GetIncorrectDataFormatException();
+					break;
 				}
 
-				var size = Encode.Decode(buf.AsSpan(memoryOffset, sizeLength));
+				var size = Decode(buf.AsSpan(memoryOffset, sizeLength));
 
 				if (level == SkipBlockMark)
 				{
@@ -268,9 +400,16 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 					continue;
 				}
 
-				if (await _stream.ReadAsync(buf, memoryOffset, size, token).ConfigureAwait(false) < size)
+				// A check point has an odd mark (its level and one); the even marks are the control records above.
+				if ((level & 1) == 0)
 				{
 					throw GetIncorrectDataFormatException();
+				}
+
+				// A size beyond the end of the stream is the size of a cut record.
+				if (size > _stream.Length - _stream.Position || !await ReadFully(buf, memoryOffset, size, token).ConfigureAwait(false))
+				{
+					break;
 				}
 
 				total += size;
@@ -291,7 +430,8 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 					_stream.SetLength(streamEnd);
 					await _stream.FlushAsync(token).ConfigureAwait(false);
 
-					// What follows the last committed transaction is gone: a level that was rolled back, or the rest of an interrupted compaction.
+					// What follows the last committed transaction is gone: a level that was rolled back, the rest of an interrupted compaction, or a
+					// check point whose write did not end.
 					if (Logger.IsEnabled(Level.Warning))
 					{
 						var storageName = (_stream as FileStream)?.Name;
@@ -387,13 +527,55 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 
 			return null;
 		}
-		catch (ArgumentOutOfRangeException ex)
-		{
-			throw GetIncorrectDataFormatException(ex);
-		}
 		finally
 		{
 			ArrayPool<byte>.Shared.Return(buf);
+		}
+	}
+
+	/// <summary>Reads <paramref name="count" /> bytes; <see langword="false" /> when the stream ends before.</summary>
+	private async ValueTask<bool> ReadFully(byte[] buffer, int offset, int count, CancellationToken token)
+	{
+		while (count > 0)
+		{
+			var read = await _stream.ReadAsync(buffer, offset, count, token).ConfigureAwait(false);
+
+			if (read == 0)
+			{
+				return false;
+			}
+
+			offset += read;
+			count -= read;
+		}
+
+		return true;
+	}
+
+	/// <summary>The length of the encoded number that starts with <paramref name="first" />.</summary>
+	/// <exception cref="PersistenceException">The byte starts no encoded number: the data is not a storage.</exception>
+	private static int GetLength(byte first)
+	{
+		try
+		{
+			return Encode.GetLength(first);
+		}
+		catch (ArgumentException ex)
+		{
+			throw GetIncorrectDataFormatException(ex);
+		}
+	}
+
+	/// <exception cref="PersistenceException">The bytes are no encoded number: the data is not a storage.</exception>
+	private static int Decode(ReadOnlySpan<byte> span)
+	{
+		try
+		{
+			return Encode.Decode(span);
+		}
+		catch (ArgumentException ex)
+		{
+			throw GetIncorrectDataFormatException(ex);
 		}
 	}
 

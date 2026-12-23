@@ -86,10 +86,41 @@ public sealed class DataModelReferenceTracker : IDisposable
 
 	private void FillList(int refId, DataModelValueType type, DataModelList list)
 	{
-		var controller = type == DataModelValueType.List ? ListControllerCreator(_bucket.Nested(refId), list) : throw Infra.Unmatched(type);
+		if (type != DataModelValueType.List)
+		{
+			throw Infra.Unmatched(type);
+		}
 
-		_lists[list] = new Entry { RefCount = null, RefId = refId, Controller = controller };
+		Restore(refId, list, _bucket.Nested(refId), refCount: null);
+	}
+
+	/// <summary>
+	///     The list is known by its reference before its controller restores its entries: an entry that refers back to it,
+	///     directly or through other lists, gets this list and the reference it counts.
+	/// </summary>
+	private void Restore(int refId, DataModelList list, in Bucket bucket, int? refCount)
+	{
+		_lists[list] = new Entry { RefCount = refCount, RefId = refId };
 		_refIds[refId] = list;
+
+		DataModelPersistingController controller;
+
+		try
+		{
+			controller = ListControllerCreator(bucket, list);
+		}
+		catch
+		{
+			// No controller: the entry must not stay, Dispose would find none to dispose.
+			_lists.Remove(list);
+			_refIds.Remove(refId);
+
+			throw;
+		}
+
+		var entry = _lists[list];
+		entry.Controller = controller;
+		_lists[list] = entry;
 	}
 
 	private DataModelList GetValue(int refId, DataModelValueType type)
@@ -101,10 +132,8 @@ public sealed class DataModelReferenceTracker : IDisposable
 		{
 			bucket.TryGet(Key.CaseInsensitive, out bool caseInsensitive);
 			var list = new DataModelList(caseInsensitive);
-			var listController = ListControllerCreator(bucket, list);
+			Restore(refId, list, bucket, refCount: 0);
 			list.Access = access;
-			_lists[list] = new Entry { RefCount = 0, RefId = refId, Controller = listController };
-			_refIds[refId] = list;
 
 			return list;
 		}

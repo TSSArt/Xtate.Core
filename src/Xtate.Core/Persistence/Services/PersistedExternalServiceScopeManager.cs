@@ -16,12 +16,16 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.DataModel;
+using Xtate.DataModel.Services;
 using Xtate.DataTypes;
+using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.IoC.Tools;
 using Xtate.Logging;
 using Xtate.Logging.Extensions;
 using Xtate.Persistence.Extensions;
+using Xtate.Scxml;
+using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
 
@@ -54,9 +58,14 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 	private const int ResumingEventId = 15903;
 
+	private const int ResumeErrorNotDeliveredEventId = 15904;
+
 	private readonly Bucket _bucket;
 
 	private readonly AsyncInit<PersistedExternalServiceScopeManager> _init = new(manager => manager.Init());
+
+	/// <summary>The invokes whose record is kept, by their id: an invoke the machine cancels is not kept any more.</summary>
+	private readonly ConcurrentDictionary<InvokeId, PersistedInvokeData> _invokes = new();
 
 	private readonly SemaphoreSlim _lock = new(initialCount: 1, maxCount: 1);
 
@@ -76,6 +85,10 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 	public required Func<InvokeData, ValueTask<ResumeExternalServiceClass>> ResumeExternalServiceClassFactory { private get; [SetByIoC] init; }
 
 	public required DisposeToken DisposeToken { private get; [SetByIoC] init; }
+
+	public required IEventDispatcher EventDispatcher { private get; [SetByIoC] init; }
+
+	public required DataConverter DataConverter { private get; [SetByIoC] init; }
 
 	public required ILogger<PersistedExternalServiceScopeManager> Logger { private get; [SetByIoC] init; }
 
@@ -168,8 +181,6 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 	private async Task Resume(PersistedInvokeData invokeData)
 	{
-		var externalServiceClass = await ResumeExternalServiceClassFactory(invokeData).ConfigureAwait(false);
-
 		if (Logger.IsEnabled(Level.Debug))
 		{
 			await Logger.Write(
@@ -178,21 +189,86 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 						.ConfigureAwait(false);
 		}
 
+		ExternalServiceClass externalServiceClass;
+
+		try
+		{
+			externalServiceClass = await ResumeExternalServiceClassFactory(invokeData).ConfigureAwait(false);
+		}
+		catch (Exception ex)
+		{
+			try
+			{
+				await RemoveInvokeLogged(invokeData).ConfigureAwait(false);
+			}
+			catch
+			{
+				// Told by RemoveInvokeLogged: the invoke is tried again after the next start.
+			}
+
+			await ResumeFailed(invokeData, ex).ConfigureAwait(false);
+
+			return;
+		}
+
 		try
 		{
 			await StartInternal(invokeData, externalServiceClass, DisposeToken).ConfigureAwait(false);
 		}
 		catch (Exception ex)
 		{
-			// Nobody is told here: the machine was not asked to start the invoke, and one that fails does not fail the resume of the others.
-			if (Logger.IsEnabled(Level.Error))
-			{
-				await Logger.Write(
-								Level.Error, ResumeFailedEventId,
-								$@"Error on starting invoke of the resumed state machine. InvokeId: [{invokeData.InvokeId:@invokeId}], Type: [{invokeData.Type.ToLogString():@type}].", ex)
-							.ConfigureAwait(false);
-			}
+			await ResumeFailed(invokeData, ex).ConfigureAwait(false);
 		}
+	}
+
+	/// <summary>
+	///     For the machine its invoke was running: it gets the failure as the error of the invoke, as when the service fails
+	///     while it runs. One invoke that fails does not fail the resume of the others.
+	/// </summary>
+	private async ValueTask ResumeFailed(PersistedInvokeData invokeData, Exception exception)
+	{
+		if (Logger.IsEnabled(Level.Error))
+		{
+			await Logger.Write(
+							Level.Error, ResumeFailedEventId,
+							$@"Error on starting invoke of the resumed state machine. InvokeId: [{invokeData.InvokeId:@invokeId}], Type: [{invokeData.Type.ToLogString():@type}].", exception)
+						.ConfigureAwait(false);
+		}
+
+		var errorEvent = new IncomingEvent
+						 {
+							 Type = EventType.External,
+							 Name = EventName.GetErrorInvokeName(invokeData.InvokeId),
+							 InvokeId = invokeData.InvokeId,
+							 OriginType = Const.ScxmlIoProcessorId,
+							 Data = DataConverter.FromException(exception)
+						 };
+
+		try
+		{
+			await EventDispatcher.Dispatch(errorEvent, DisposeToken).ConfigureAwait(false);
+		}
+		catch (Exception ex)
+		{
+			await Logger.Write(
+							Level.Error, ResumeErrorNotDeliveredEventId,
+							$@"The failure of the resumed invoke is not delivered to its state machine. InvokeId: [{invokeData.InvokeId:@invokeId}].", ex)
+						.ConfigureAwait(false);
+		}
+	}
+
+	/// <summary>
+	///     The machine does not want the invoke any more: its record is removed before the service is told, so a host that
+	///     starts while the service is still ending does not start it again.
+	/// </summary>
+	public override async ValueTask Cancel(InvokeId invokeId, Exception? reason, CancellationToken token)
+	{
+		if (_invokes.TryGetValue(invokeId, out var invokeData))
+		{
+			await RemoveInvokeLogged(invokeData).ConfigureAwait(false);
+		}
+
+		await base.Cancel(invokeId, reason, token).ConfigureAwait(false);
 	}
 
 	/// <summary>
@@ -210,6 +286,8 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 	private async ValueTask<ExternalServiceResult> StartInternal(PersistedInvokeData invokeData, ExternalServiceClass externalServiceClass, CancellationToken token)
 	{
+		_invokes[invokeData.InvokeId] = invokeData;
+
 		try
 		{
 			var result = await Start(externalServiceClass, new PersistedExternalServiceState(this, invokeData), token).ConfigureAwait(false);
@@ -344,12 +422,18 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 		}
 	}
 
+	/// <summary>Removed once: an invoke the machine cancelled is removed again when its service ended.</summary>
 	private async ValueTask RemoveInvoke(PersistedInvokeData invokeData)
 	{
 		await _lock.WaitAsync().ConfigureAwait(false);
 
 		try
 		{
+			if (!_invokes.TryRemove(new KeyValuePair<InvokeId, PersistedInvokeData>(invokeData.InvokeId, invokeData)))
+			{
+				return;
+			}
+
 			var recordBucket = _bucket.Nested(_record++);
 			recordBucket.Add(Operation, Remove);
 			recordBucket.Add(RefId, invokeData.RefId);
@@ -361,6 +445,7 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 			catch
 			{
 				_bucket.RemoveSubtree(--_record);
+				_invokes[invokeData.InvokeId] = invokeData;
 
 				throw;
 			}

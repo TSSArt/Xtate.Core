@@ -67,7 +67,7 @@ public class PersistenceModule : Module<StateMachineInterpreterModule, Persisten
 
 		Services.AddSharedImplementation<StateMachinePersistingInterpreter>(SharedWithin.Scope).For<IStateMachineInterpreter>();
 		Services.AddSharedImplementation<StateMachinePersistedContext>(SharedWithin.Scope).For<IStateMachinePersistenceContext>().For<IStateMachineContext>();
-		Services.AddSharedImplementation<PersistedEventQueue>(SharedWithin.Scope).For<IEventReader>().For<IEventDispatcher>();
+		Services.AddSharedImplementation<PersistedEventQueue>(SharedWithin.Scope).For<PersistedEventQueue>().For<IEventReader>().For<IEventDispatcher>();
 		Services.AddSharedImplementation<PersistedStateMachineScopeManager>(SharedWithin.Container).For<IPersistedStateMachineScopeManager>().For<IStateMachineScopeManager>();
 		Services.AddSharedImplementation<PersistedStateMachineDispatcher>(SharedWithin.Container).For<IStateMachineDispatcher>();
 		Services.AddSharedImplementation<PersistedEventScheduler>(SharedWithin.Scope).For<IEventScheduler>();

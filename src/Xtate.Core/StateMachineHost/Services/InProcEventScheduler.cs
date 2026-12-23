@@ -44,7 +44,7 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 
 	public required ITaskMonitor TaskMonitor { private get; [SetByIoC] init; }
 
-	public required DisposeToken DisposeToken { private get; [SetByIoC] init; }
+	public required DisposeToken DisposeToken { protected get; [SetByIoC] init; }
 
 #region Interface IAsyncDisposable
 

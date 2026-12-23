@@ -24,11 +24,18 @@ public class InMemoryStorage : IStorage
 {
 	private IMemoryOwner<byte>? _baselineOwner;
 
+	/// <summary>The size of the current data as <see cref="WriteDataToSpan" /> writes it.</summary>
+	private int _dataSize;
+
 	private Memory<byte> _buffer;
 
-	private List<(IMemoryOwner<byte> Owner, int Size)>? _buffers;
+	/// <summary>The blocks that are full: each with the part of it that is in the transaction log.</summary>
+	private List<(IMemoryOwner<byte> Owner, Memory<byte> Log)>? _buffers;
 
 	private bool _disposed;
+
+	/// <summary>Where the transaction log starts in the block that is written now: before it the block holds committed data.</summary>
+	private int _logStart;
 
 	private IMemoryOwner<byte>? _owner;
 
@@ -102,21 +109,38 @@ public class InMemoryStorage : IStorage
 		var memory = _baselineOwner.Memory[..baseline.Length];
 		baseline.CopyTo(memory.Span);
 
-		while (!baseline.IsEmpty)
+		try
 		{
-			var keyLengthLength = Encode.GetLength(baseline[0]);
-			var keyLength = Encode.Decode(baseline[..keyLengthLength]);
-			var key = memory.Slice(keyLengthLength, keyLength);
+			while (!baseline.IsEmpty)
+			{
+				var keyLengthLength = Encode.GetLength(baseline[0]);
+				var keyLength = Encode.Decode(baseline[..keyLengthLength]);
+				var key = memory.Slice(keyLengthLength, keyLength);
 
-			var valueLengthLength = Encode.GetLength(baseline[keyLengthLength + keyLength]);
-			var valueLength = Encode.Decode(baseline.Slice(keyLengthLength + keyLength, valueLengthLength));
-			var value = memory.Slice(keyLengthLength + keyLength + valueLengthLength, valueLength);
+				// A key without the length of its value.
+				if (keyLengthLength + keyLength == baseline.Length)
+				{
+					throw new PersistenceException(Resources.Exception_IncorrectDataFormat);
+				}
 
-			AddToReadModel(key, value);
+				var valueLengthLength = Encode.GetLength(baseline[keyLengthLength + keyLength]);
+				var valueLength = Encode.Decode(baseline.Slice(keyLengthLength + keyLength, valueLengthLength));
+				var value = memory.Slice(keyLengthLength + keyLength + valueLengthLength, valueLength);
 
-			var rowSize = keyLengthLength + keyLength + valueLengthLength + valueLength;
-			baseline = baseline[rowSize..];
-			memory = memory[rowSize..];
+				AddToReadModel(key, value);
+
+				var rowSize = keyLengthLength + keyLength + valueLengthLength + valueLength;
+				baseline = baseline[rowSize..];
+				memory = memory[rowSize..];
+			}
+		}
+		catch (ArgumentException ex)
+		{
+			// Encode says so of a number that is not encoded, and a slice of a length beyond the data: the data is not a
+			// storage. Nothing else is done here that could throw it.
+			_baselineOwner.Dispose();
+
+			throw new PersistenceException(Resources.Exception_IncorrectDataFormat, ex);
 		}
 	}
 
@@ -166,6 +190,7 @@ public class InMemoryStorage : IStorage
 			if (value.IsEmpty)
 			{
 				_readModel.Clear();
+				_dataSize = 0;
 			}
 			else
 			{
@@ -183,20 +208,32 @@ public class InMemoryStorage : IStorage
 
 				foreach (var keyToDelete in toDelete)
 				{
-					_readModel.Remove(new Entry(keyToDelete));
+					RemoveFromReadModel(keyToDelete);
 				}
 			}
 		}
-		else if (value.IsEmpty)
-		{
-			_readModel.Remove(new Entry(key));
-		}
 		else
 		{
-			_readModel.Remove(new Entry(key));
-			_readModel.Add(new Entry(key, value));
+			RemoveFromReadModel(key);
+
+			if (!value.IsEmpty)
+			{
+				_readModel.Add(new Entry(key, value));
+				_dataSize += GetRowSize(key.Length, value.Length);
+			}
 		}
 	}
+
+	private void RemoveFromReadModel(ReadOnlyMemory<byte> key)
+	{
+		if (_readModel!.TryGetValue(new Entry(key), out var entry))
+		{
+			_readModel.Remove(entry);
+			_dataSize -= GetRowSize(entry.Key.Length, entry.Value.Length);
+		}
+	}
+
+	private static int GetRowSize(int keyLength, int valueLength) => Encode.GetEncodedLength(keyLength) + keyLength + Encode.GetEncodedLength(valueLength) + valueLength;
 
 	private Memory<byte> AllocateBuffer(int size, bool share = false)
 	{
@@ -206,8 +243,10 @@ public class InMemoryStorage : IStorage
 			{
 				_buffers ??= [];
 
-				_buffers.Add((_owner, _owner.Memory.Length - _buffer.Length));
+				_buffers.Add((_owner, _owner.Memory[_logStart..^_buffer.Length]));
 			}
+
+			_logStart = 0;
 
 			_owner = Rent();
 
@@ -230,23 +269,22 @@ public class InMemoryStorage : IStorage
 		return result;
 	}
 
-	public int GetTransactionLogSize() => (_owner is not null ? _owner.Memory.Length - _buffer.Length : 0) + (_buffers?.Select(tuple => tuple.Size).Sum() ?? 0);
+	public int GetTransactionLogSize() => (_owner is not null ? _owner.Memory.Length - _buffer.Length - _logStart : 0) + (_buffers?.Sum(tuple => tuple.Log.Length) ?? 0);
 
 	public void WriteTransactionLogToSpan(Span<byte> span, bool truncateLog = true)
 	{
 		if (_buffers is not null)
 		{
-			foreach (var (owner, size) in _buffers)
+			foreach (var (_, log) in _buffers)
 			{
-				owner.Memory[..size].Span.CopyTo(span);
-				span = span[size..];
+				log.Span.CopyTo(span);
+				span = span[log.Length..];
 			}
 		}
 
 		if (_owner is not null)
 		{
-			var memory = _owner.Memory.Span;
-			memory[..^_buffer.Length].CopyTo(span);
+			_owner.Memory[_logStart..^_buffer.Length].Span.CopyTo(span);
 		}
 
 		if (truncateLog)
@@ -255,6 +293,9 @@ public class InMemoryStorage : IStorage
 		}
 	}
 
+	/// <summary>Drops the transaction log once it is written: the changes in it are durable.</summary>
+	public void TruncateTransactionLog() => TruncateLog(false);
+
 	public int GetDataSize()
 	{
 		if (_readModel is null)
@@ -262,25 +303,14 @@ public class InMemoryStorage : IStorage
 			throw new InvalidOperationException(Resources.Exception_StorageNotAvailableForReadOperations);
 		}
 
-		return _readModel.Sum(entry => Encode.GetEncodedLength(entry.Key.Length) + entry.Key.Length + Encode.GetEncodedLength(entry.Value.Length) + entry.Value.Length);
+		return _dataSize;
 	}
 
-	public void WriteDataToSpan(Span<byte> span, bool shrink = true)
+	public void WriteDataToSpan(Span<byte> span)
 	{
 		if (_readModel is null)
 		{
 			throw new InvalidOperationException(Resources.Exception_StorageNotAvailableForReadOperations);
-		}
-
-		IMemoryOwner<byte>? newBaselineOwner = null;
-		var newBaseline = Memory<byte>.Empty;
-		SortedSet<Entry>? newReadModel = null;
-
-		if (shrink)
-		{
-			newBaselineOwner = Rent(_readModel.Sum(entry => entry.Key.Length + entry.Value.Length));
-			newBaseline = newBaselineOwner.Memory;
-			newReadModel = CreateReadModel();
 		}
 
 		foreach (var (key, value) in _readModel)
@@ -300,25 +330,6 @@ public class InMemoryStorage : IStorage
 			value.Span.CopyTo(valueSpan);
 
 			span = span[(keyLengthLength + key.Length + valueLengthLength + value.Length)..];
-
-			if (shrink)
-			{
-				var newKey = newBaseline[..key.Length];
-				var newValue = newBaseline.Slice(key.Length, value.Length);
-				key.CopyTo(newKey);
-				value.CopyTo(newValue);
-				newReadModel!.Add(new Entry(newKey, newValue));
-				newBaseline = newBaseline[(key.Length + value.Length)..];
-			}
-		}
-
-		if (shrink)
-		{
-			TruncateLog(true);
-
-			_readModel = newReadModel!;
-			_baselineOwner?.Dispose();
-			_baselineOwner = newBaselineOwner!;
 		}
 	}
 
@@ -338,28 +349,27 @@ public class InMemoryStorage : IStorage
 			_owner = null;
 
 			_buffers = null;
+
+			_buffer = Memory<byte>.Empty;
+			_logStart = 0;
 		}
 		else
 		{
+			// The read model refers to the committed data in the blocks: they stay. The rest of the block that is written now
+			// takes the next changes.
 			if (_buffers is not null)
 			{
 				for (var i = 0; i < _buffers.Count; i++)
 				{
-					_buffers[i] = (_buffers[i].Owner, 0);
+					_buffers[i] = (_buffers[i].Owner, Memory<byte>.Empty);
 				}
 			}
 
 			if (_owner is not null)
 			{
-				_buffers ??= [];
-
-				_buffers.Add((_owner, 0));
+				_logStart = _owner.Memory.Length - _buffer.Length;
 			}
-
-			_owner = null;
 		}
-
-		_buffer = Memory<byte>.Empty;
 	}
 
 	private readonly struct Entry(ReadOnlyMemory<byte> key, ReadOnlyMemory<byte> value = default) : IComparable<Entry>

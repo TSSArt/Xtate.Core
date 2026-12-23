@@ -20,6 +20,7 @@ using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.Interpreter.Model;
 using Xtate.Interpreter.Services;
+using Xtate.Logging;
 using Xtate.Persistence.Extensions;
 using Xtate.StateMachine;
 
@@ -32,11 +33,16 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 
 	private const int ValueIndex = 1;
 
+	private const int ShrinkFailedEventId = 15252;
+
 	private readonly object _owner = new();
 
 	private readonly PersistenceLevel _persistenceLevel;
 
 	private readonly Bucket _stateBucket;
+
+	/// <summary>The machine runs its exit steps: it ends, by a final state or a destroy, and is not kept for a resume.</summary>
+	private bool _exiting;
 
 	private int _index;
 
@@ -57,6 +63,8 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 
 	public required ISuspendSignal SuspendSignal { private get; [SetByIoC] init; }
 
+	public required ILogger<StateMachinePersistingInterpreter> PersistingLogger { private get; [SetByIoC] init; }
+
 	[SetByIoC]
 	public required IPersistenceOptions PersistenceOptions
 	{
@@ -73,14 +81,15 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 		}
 	}
 
+	/// <summary>A destroy is an order to end the machine: it wins over a suspend requested at the same time.</summary>
 	protected override async ValueTask ExternalQueueCompleted()
 	{
+		await base.ExternalQueueCompleted().ConfigureAwait(false);
+
 		if (SuspendSignal.IsSuspendRequested)
 		{
 			throw new StateMachineSuspendedException(Resources.Exception_StateMachineHasBeenSuspended) { Owner = _owner };
 		}
-
-		await base.ExternalQueueCompleted().ConfigureAwait(false);
 	}
 
 	protected override ValueTask HandleMainLoopException(Exception ex) =>
@@ -97,6 +106,9 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 			if (_stateBucket.TryGet(executionCountKey, out int executionCount))
 			{
 				_stateBucket.Add(executionCountKey, executionCount + 1);
+
+				// The stored configuration holds the top-level final state if the state machine entered it before it stopped.
+				IsRunning = !StateMachinePersistenceContext.Configuration.Any(static state => state is FinalNode { Parent: StateMachineNode });
 
 				return base.NotifyInterpreterState(StateMachinePersistingInterpreterState.Resumed);
 			}
@@ -135,7 +147,8 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 		}
 	}
 
-	private bool Enter(StateBagKey key, [NotNullWhen(true)] out List<TransitionNode>? result)
+	/// <summary>The stored result is a list of nodes of the model, each kept by its document id.</summary>
+	private bool Enter<T>(StateBagKey key, [NotNullWhen(true)] out List<T>? result) where T : class, IDocumentId
 	{
 		if (!Enter(key, out var bucket, iteration: false))
 		{
@@ -158,18 +171,19 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 		{
 			var documentId = bucket.GetInt32(i);
 
-			if (!entityMap.TryGetEntityByDocumentId(documentId, out var entity) || entity is not TransitionNode transitionNode)
+			// A document id the model does not have, or has for another kind of node, was not written for this model.
+			if (!entityMap.TryGetEntityByDocumentId(documentId, out var entity) || entity is not T node)
 			{
-				throw new KeyNotFoundException(Res.Format(Resources.Exception_TransitionNodeWithDocumentIdNotFound, documentId));
+				throw new PersistenceException(Resources.Exception_IncorrectDataFormat);
 			}
 
-			result.Add(transitionNode);
+			result.Add(node);
 		}
 
 		return true;
 	}
 
-	private void Exit(StateBagKey key, List<TransitionNode> result)
+	private void Exit<T>(StateBagKey key, List<T> result) where T : class, IDocumentId
 	{
 		Exit(key, out var bucket, iteration: false);
 		bucket = bucket.Nested(ValueIndex);
@@ -264,19 +278,37 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 		bucket = subBucket;
 	}
 
+	/// <summary>
+	///     A check point that cannot be written while the machine runs ends it with <see cref="CheckPointFailedException" />:
+	///     the storage holds the check point written before, and the scope manager decides what to keep. A machine that runs
+	///     its exit steps ends anyway: a failure there ends it with the failure itself, so a destroy is not undone by a
+	///     resume. A failed shrink loses nothing: the check point is written, and the machine goes on.
+	/// </summary>
 	protected virtual async ValueTask CheckPoint(PersistenceLevel level)
 	{
-		if (level <= _persistenceLevel)
+		if (level > _persistenceLevel)
 		{
-			if (level == PersistenceLevel.StableState)
-			{
-				await StateMachinePersistenceContext.CheckPoint(0).ConfigureAwait(false);
+			return;
+		}
 
+		try
+		{
+			await StateMachinePersistenceContext.CheckPoint(level == PersistenceLevel.StableState ? 0 : (int)level).ConfigureAwait(false);
+		}
+		catch (Exception ex) when (!_exiting)
+		{
+			throw new CheckPointFailedException(ex.Message, ex);
+		}
+
+		if (level == PersistenceLevel.StableState)
+		{
+			try
+			{
 				await StateMachinePersistenceContext.Shrink().ConfigureAwait(false);
 			}
-			else
+			catch (Exception ex)
 			{
-				await StateMachinePersistenceContext.CheckPoint((int)level).ConfigureAwait(false);
+				await PersistingLogger.Write(Level.Warning, ShrinkFailedEventId, $@"Storage of the state machine is not shrunk, the state machine goes on.", ex).ConfigureAwait(false);
 			}
 		}
 	}
@@ -323,6 +355,8 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 		{
 			return;
 		}
+
+		_exiting = true;
 
 		await base.ExitSteps().ConfigureAwait(false);
 
@@ -449,14 +483,14 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 
 	protected override async ValueTask<List<TransitionNode>> SelectInternalEventTransitions()
 	{
-		if (Enter(StateBagKey.InternalQueueProcess, out List<TransitionNode>? result))
+		if (Enter(StateBagKey.SelectInternalEventTransitions, out List<TransitionNode>? result))
 		{
 			return result;
 		}
 
 		result = await base.SelectInternalEventTransitions().ConfigureAwait(false);
 
-		Exit(StateBagKey.InternalQueueProcess, result);
+		Exit(StateBagKey.SelectInternalEventTransitions, result);
 
 		return result;
 	}
@@ -484,11 +518,55 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 
 		result = await base.Microstep(enabledTransitions).ConfigureAwait(false);
 
-		await CheckPoint(PersistenceLevel.Transition).ConfigureAwait(false);
-
+		// The step is marked as done before the check point: a run started after it does not do the step again.
 		Exit(StateBagKey.Microstep, result);
 
+		await CheckPoint(PersistenceLevel.Transition).ConfigureAwait(false);
+
 		return result;
+	}
+
+	protected override async ValueTask<List<TransitionNode>> ExternalEventTransitions()
+	{
+		if (Enter(StateBagKey.ExternalEventTransitions, out List<TransitionNode>? result))
+		{
+			return result;
+		}
+
+		result = await base.ExternalEventTransitions().ConfigureAwait(false);
+
+		Exit(StateBagKey.ExternalEventTransitions, result);
+
+		// Only now is the event processed: a check point inside the step, of a finalize for example, leaves it to be read again.
+		StateMachinePersistenceContext.ExternalEventRecorded();
+
+		return result;
+	}
+
+	protected override async ValueTask<List<StateEntityNode>> PrepareStatesToExit(List<TransitionNode> enabledTransitions)
+	{
+		if (Enter(StateBagKey.PrepareStatesToExit, out List<StateEntityNode>? result))
+		{
+			return result;
+		}
+
+		result = await base.PrepareStatesToExit(enabledTransitions).ConfigureAwait(false);
+
+		Exit(StateBagKey.PrepareStatesToExit, result);
+
+		return result;
+	}
+
+	protected override async ValueTask EnterFinalState(FinalNode final)
+	{
+		if (Enter(StateBagKey.EnterFinalState))
+		{
+			return;
+		}
+
+		await base.EnterFinalState(final).ConfigureAwait(false);
+
+		Exit(StateBagKey.EnterFinalState);
 	}
 
 	protected override async ValueTask ExitStates(List<TransitionNode> enabledTransitions)
@@ -560,9 +638,10 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 
 		await base.RunExecutableEntity(action).ConfigureAwait(false);
 
-		await CheckPoint(PersistenceLevel.ExecutableAction).ConfigureAwait(false);
-
+		// The action is marked as done before the check point: a run started after it does not execute it again.
 		Exit(StateBagKey.RunExecutableEntity);
+
+		await CheckPoint(PersistenceLevel.ExecutableAction).ConfigureAwait(false);
 	}
 
 	protected override async ValueTask StartInvoke(InvokeId invokeId, InvokeNode invoke)
@@ -675,7 +754,15 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 
 		InitializeDataModel,
 
-		InitializeData
+		InitializeData,
+
+		ExternalEventTransitions,
+
+		PrepareStatesToExit,
+
+		EnterFinalState,
+
+		SelectInternalEventTransitions
 	}
 	/*
 	protected override async ValueTask DoOperation(StateBagKey key, Func<ValueTask> func)

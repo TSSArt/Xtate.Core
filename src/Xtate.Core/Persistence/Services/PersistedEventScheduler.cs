@@ -135,34 +135,51 @@ public class PersistedEventScheduler : InProcEventScheduler, IAsyncInitializatio
 		}
 	}
 
-	protected override async Task WaitForDispatch(ScheduledEvent scheduledEvent)
+	protected override Task WaitForDispatch(ScheduledEvent scheduledEvent) => WaitForTime((PersistedScheduledEvent)scheduledEvent);
+
+	/// <summary>
+	///     A due event leaves the storage once its send has ended, so it is sent at least once: a process that ends during
+	///     the send leaves it kept, and the next resume sends it. A send that failed is not tried again; the failure is
+	///     logged by the base scheduler. A send cancelled with the event or with the scheduler leaves the event kept; any
+	///     other cancellation, a timeout of the target for example, is a failed send.
+	/// </summary>
+	protected override async ValueTask DispatchEvent(ScheduledEvent scheduledEvent)
 	{
 		var persistedEvent = (PersistedScheduledEvent)scheduledEvent;
 
-		await WaitForTime(persistedEvent).ConfigureAwait(false);
+		try
+		{
+			await base.DispatchEvent(scheduledEvent).ConfigureAwait(false);
+		}
+		catch when (!scheduledEvent.CancellationToken.IsCancellationRequested && !DisposeToken.IsCancellationRequested)
+		{
+			await RemoveDueEvent(persistedEvent).ConfigureAwait(false);
 
+			throw;
+		}
+
+		await RemoveDueEvent(persistedEvent).ConfigureAwait(false);
+	}
+
+	/// <summary>A due event that cannot be removed stays kept: it is sent again after the next resume.</summary>
+	private async ValueTask RemoveDueEvent(PersistedScheduledEvent persistedEvent)
+	{
 		try
 		{
 			await RemoveEvents([persistedEvent], CancellationToken.None).ConfigureAwait(false);
 		}
 		catch (Exception ex)
 		{
-			// The event is not sent by this process: it stays kept and is sent after the next resume.
-			if (Logger.IsEnabled(Level.Error))
-			{
-				await Logger.Write(
-								Level.Error,
-								RemoveFailedEventId,
-								$@"Due event cannot be removed from the storage and is not sent. SendId: [{persistedEvent.SendId:@sendId}], EventName: [{persistedEvent.Name:@eventName}].",
-								ex)
-							.ConfigureAwait(false);
-			}
-
-			throw;
+			await Logger.Write(
+							Level.Warning,
+							RemoveFailedEventId,
+							$@"Due event cannot be removed from the storage; it is sent again after the next resume. SendId: [{persistedEvent.SendId:@sendId}], EventName: [{persistedEvent.Name:@eventName}].",
+							ex)
+						.ConfigureAwait(false);
 		}
 	}
 
-	/// <summary>Waits until the time of the event has come. After it the event leaves the storage and is sent.</summary>
+	/// <summary>Waits until the time of the event has come. After it the event is sent, then it leaves the storage.</summary>
 	protected virtual async Task WaitForTime(PersistedScheduledEvent scheduledEvent)
 	{
 		var delay = scheduledEvent.FireOn - TimeProvider.GetUtcNow().UtcDateTime;

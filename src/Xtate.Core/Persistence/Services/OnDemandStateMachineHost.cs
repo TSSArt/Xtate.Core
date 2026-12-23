@@ -58,6 +58,12 @@ public class OnDemandStateMachineHost : PersistedStateMachineHost
 	/// <summary>How long the host waits before it tries again to send an event whose state machine is not in memory yet.</summary>
 	private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(1);
 
+	/// <summary>
+	///     Cancelled by the stop of the host: it reads no due event any more, and an event it is sending stays kept for the
+	///     host that starts next. Each start has its own.
+	/// </summary>
+	private CancellationTokenSource? _stop;
+
 	/// <summary>Not <c>ScopeManager</c>: that is the property of the base class PersistedStateMachineHost.</summary>
 	public required IOnDemandStateMachineScopeManager OnDemandScopeManager { private get; [SetByIoC] init; }
 
@@ -76,27 +82,52 @@ public class OnDemandStateMachineHost : PersistedStateMachineHost
 	{
 		await base.Start().ConfigureAwait(false);
 
-		SendDueEvents().Forget(TaskMonitor);
+		var stop = new CancellationTokenSource();
+		_stop = stop;
+
+		SendDueEvents(stop.Token).Forget(TaskMonitor);
+	}
+
+	/// <summary>The host sends no due event from now on: the events it did not send stay kept for the host that starts next.</summary>
+	protected override async ValueTask Stop()
+	{
+		if (Interlocked.Exchange(ref _stop, value: null) is { } stop)
+		{
+			// Not disposed: a send that is just starting may still link its token to it.
+			stop.Cancel();
+		}
+
+		await base.Stop().ConfigureAwait(false);
 	}
 
 	/// <summary>An event whose state machine does not take it yet does not hold up the others.</summary>
-	private async Task SendDueEvents()
-	{
-		await foreach (var dueEvent in SuspendedEventScheduler.ReadDueEvents().ConfigureAwait(false))
-		{
-			SendDueEvent(dueEvent).Forget(TaskMonitor);
-		}
-	}
-
-	private async Task SendDueEvent(DueEvent dueEvent)
+	private async Task SendDueEvents(CancellationToken stopToken)
 	{
 		try
 		{
-			await ReturnToStateMachine(dueEvent).ConfigureAwait(false);
+			await foreach (var dueEvent in SuspendedEventScheduler.ReadDueEvents().WithCancellation(stopToken).ConfigureAwait(false))
+			{
+				SendDueEvent(dueEvent, stopToken).Forget(TaskMonitor);
+			}
 		}
-		catch (OperationCanceledException) when (dueEvent.Token.IsCancellationRequested)
+		catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
 		{
-			// The event was cancelled, its state machine ended, or the host is suspended and leaves the event to the next one.
+			// The host stopped.
+		}
+	}
+
+	private async Task SendDueEvent(DueEvent dueEvent, CancellationToken stopToken)
+	{
+		using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(dueEvent.Token, stopToken);
+
+		try
+		{
+			await ReturnToStateMachine(dueEvent, cancellation.Token).ConfigureAwait(false);
+		}
+		catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+		{
+			// The event was cancelled, its state machine ended, or the host is suspended or stopped and leaves the event to
+			// the next one.
 			return;
 		}
 		catch (Exception ex)
@@ -138,13 +169,13 @@ public class OnDemandStateMachineHost : PersistedStateMachineHost
 	///     Returns when the state machine that sent the event has it. The event of a machine the directory does not know is
 	///     dropped, as if it had been sent: the machine ended.
 	/// </summary>
-	private async ValueTask ReturnToStateMachine(DueEvent dueEvent)
+	private async ValueTask ReturnToStateMachine(DueEvent dueEvent, CancellationToken token)
 	{
 		var attempts = 0;
 
 		while (true)
 		{
-			dueEvent.Token.ThrowIfCancellationRequested();
+			token.ThrowIfCancellationRequested();
 
 			if (await StateMachineDirectory.FindRoot(dueEvent.SessionId).ConfigureAwait(false) is not { } rootSessionId)
 			{
@@ -162,7 +193,7 @@ public class OnDemandStateMachineHost : PersistedStateMachineHost
 
 			try
 			{
-				await OnDemandScopeManager.ReturnDueEvent(rootSessionId, dueEvent.SessionId, dueEvent.Event, dueEvent.Token).ConfigureAwait(false);
+				await OnDemandScopeManager.ReturnDueEvent(rootSessionId, dueEvent.SessionId, dueEvent.Event, token).ConfigureAwait(false);
 
 				return;
 			}
@@ -182,7 +213,7 @@ public class OnDemandStateMachineHost : PersistedStateMachineHost
 				}
 			}
 
-			await Task.Delay(RetryDelay, TimeProvider, dueEvent.Token).ConfigureAwait(false);
+			await Task.Delay(RetryDelay, TimeProvider, token).ConfigureAwait(false);
 		}
 	}
 }

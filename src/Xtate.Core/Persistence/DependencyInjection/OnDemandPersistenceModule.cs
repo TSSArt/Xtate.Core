@@ -61,7 +61,7 @@ public class OnDemandPersistenceModule : Module<PersistenceModule>
 		Services.ForService<ITransactionalStorage, StorageType>().UseArgValue(StorageType.StateMachineIncomingEvents).IfAncestor<OnDemandEventQueue>();
 		Services.ForService<ITransactionalStorage, StorageType>().UseArgValue(StorageType.StateMachineScheduledEvents).IfAncestor<OnDemandEventScheduler>();
 
-		Services.AddSharedImplementation<OnDemandEventQueue>(SharedWithin.Scope).For<IEventReader>().For<IEventDispatcher>().For<INotifyStateChanged>();
+		Services.AddSharedImplementation<OnDemandEventQueue>(SharedWithin.Scope).For<PersistedEventQueue>().For<IEventReader>().For<IEventDispatcher>().For<INotifyStateChanged>();
 		Services.AddSharedImplementation<OnDemandEventScheduler>(SharedWithin.Scope).For<IEventScheduler>();
 		Services.AddSharedImplementation<OnDemandExternalServiceController>(SharedWithin.Scope).For<IExternalServiceController>();
 		Services.AddImplementation<OnDemandStateMachineExternalService>().For<StateMachineExternalService>();

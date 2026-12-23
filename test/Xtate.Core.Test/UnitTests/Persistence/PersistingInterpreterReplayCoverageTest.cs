@@ -215,7 +215,7 @@ public class PersistingInterpreterReplayCoverageTest
 
 	[TestMethod]
 	[DataRow("SelectTransitions", 15)]
-	[DataRow("SelectInternalEventTransitions", 10)]
+	[DataRow("SelectInternalEventTransitions", 27)]
 	public async Task CompletedTransitionSelectionRestoresNodesFromEntityMap(string method, int key)
 	{
 		using var storage = new InMemoryStorage(false);
@@ -254,7 +254,7 @@ public class PersistingInterpreterReplayCoverageTest
 		context.Setup(value => value.GetStateBucket()).Returns(bucket);
 		var interpreter = Create(context.Object, model);
 		var info = typeof(StateMachinePersistingInterpreter).GetMethod(name: "SelectTransitions", BindingFlags.Instance | BindingFlags.NonPublic)!;
-		await Assert.ThrowsExactlyAsync<KeyNotFoundException>(async () => await (ValueTask<List<TransitionNode>>)info.Invoke(interpreter, [null])!);
+		await Assert.ThrowsExactlyAsync<PersistenceException>(async () => await (ValueTask<List<TransitionNode>>)info.Invoke(interpreter, [null])!);
 	}
 
 	[TestMethod]
@@ -364,7 +364,7 @@ public class PersistingInterpreterReplayCoverageTest
 			SuspendSignal = suspend ?? Mock.Of<ISuspendSignal>(),
 			InterpreterModel = model!, StateMachineRuntimeError = new StateMachineRuntimeError(new ScopeObject()),
 			StateMachineArguments = null!, DataConverter = new DataConverter(Mock.Of<ICaseSensitivity>()), CaseSensitivity = Mock.Of<ICaseSensitivity>(), EventReader = reader!,
-			Logger = Mock.Of<ILogger<StateMachineInterpreter>>(),
+			Logger = Mock.Of<ILogger<StateMachineInterpreter>>(), PersistingLogger = Mock.Of<ILogger<StateMachinePersistingInterpreter>>(),
 			Model = null!, NotifyStateChanged = [], UnhandledErrorBehaviour = null, StateMachineContext = context,
 			InvokeController = null!, DisposeToken = new DisposeToken()
 		};

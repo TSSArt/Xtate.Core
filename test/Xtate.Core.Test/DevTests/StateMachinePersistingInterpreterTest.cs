@@ -88,6 +88,7 @@ public class StateMachinePersistingInterpreterTest
 							  DataConverter = new DataConverter(caseSensitivityMock.Object),
 							  EventReader = eventQueueReaderMock.Object,
 							  Logger = loggerMock.Object,
+							  PersistingLogger = Mock.Of<ILogger<StateMachinePersistingInterpreter>>(),
 							  Model = interpreterModel,
 							  InterpreterModel = interpreterModel,
 							  NotifyStateChanged = [],

@@ -21,5 +21,9 @@ public interface ITransactionalStorage : IStorage, IAsyncDisposable
 {
 	ValueTask CheckPoint(int level);
 
+	/// <summary>
+	///     Asks the storage to give back the room of overwritten and removed values. A request at a stable state, after a
+	///     check point of level 0: the storage decides whether the garbage is worth a rewrite.
+	/// </summary>
 	ValueTask Shrink();
 }

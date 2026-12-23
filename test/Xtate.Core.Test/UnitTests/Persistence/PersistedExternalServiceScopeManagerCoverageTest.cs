@@ -620,13 +620,60 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		Assert.AreEqual(expected: 1, storage.ShrinkCount);
 	}
 
+	[TestMethod]
+	[Timeout(30000)]
+	public async Task StateWrittenIntoTheAddRecordByCompaction_IsReadByAStartThatDoesNotCompact()
+	{
+		await using var storage = new TestTransactionalStorage();
+		var invokeData = CreateInvokeData();
+		var suspended = static (IExternalServiceState _) => Task.FromException<string>(new ExternalServiceSuspendedException { Owner = new object() });
+
+		var firstMonitor = new CapturingTaskMonitor();
+		var firstDispatcher = CreateCollection();
+		await using var firstManager = await CreateScopeManager(storage, firstDispatcher, Mock.Of<IExternalService>(), firstMonitor);
+		await firstManager.Start(
+			new ProbeExternalServiceClass(
+				invokeData, async state =>
+							{
+								await state.SetStateProperty("step", "written");
+
+								throw new ExternalServiceSuspendedException { Owner = new object() };
+							}),
+			CancellationToken.None);
+		await Task.WhenAll(firstMonitor.ForgottenTasks);
+
+		var secondMonitor = new CapturingTaskMonitor();
+		await using var secondManager = await CreateScopeManager(
+										   storage, CreateCollection(), Mock.Of<IExternalService>(), secondMonitor,
+										   createResumeClass: data => new ProbeResumeExternalServiceClass(data, suspended));
+		await secondManager.InitializeAsync();
+		await Task.WhenAll(secondMonitor.ForgottenTasks);
+
+		Assert.AreEqual(expected: 1, storage.ShrinkCount);
+
+		var observed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+		var thirdMonitor = new CapturingTaskMonitor();
+		await using var thirdManager = await CreateScopeManager(
+										  storage, CreateCollection(), Mock.Of<IExternalService>(), thirdMonitor,
+										  createResumeClass: data => new ProbeResumeExternalServiceClass(
+																 data, state =>
+																	   {
+																		   observed.SetResult(state.State["step"].AsString());
+
+																		   return Task.FromResult(string.Empty);
+																	   }));
+		await thirdManager.InitializeAsync();
+
+		Assert.AreEqual(expected: "written", await observed.Task);
+		await Task.WhenAll(thirdMonitor.ForgottenTasks);
+		Assert.AreEqual(expected: 1, storage.ShrinkCount);
+	}
+
 	/// <summary>
 	///     The state machine has left the state of the invoke. When the host is suspended before the cancelled service ended,
 	///     the next host starts the invoke again, and the state that is entered again gets an error for its own invoke.
 	/// </summary>
 	[TestMethod]
-	[Ignore(
-		"ExternalServiceScopeManager.Cancel does not remove the kept invoke: PersistedExternalServiceScopeManager removes it later, when the service ended, and a host suspended before that starts it again")]
 	public async Task CancelledInvokeWhoseServiceIsStillEnding_IsNotStartedByTheNextHost()
 	{
 		await using var storage = new TestTransactionalStorage();
@@ -745,14 +792,16 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 																							IExternalService externalService,
 																							ITaskMonitor taskMonitor,
 																							Action<InvokeData>? onStart = null,
+																							Func<InvokeData, ResumeExternalServiceClass>? createResumeClass = null,
 																							ISuspendSignal? suspendSignal = null,
 																							IExternalCommunication? externalCommunication = null,
 																							ILogger<PersistedExternalServiceScopeManager>? logger = null)
 	{
 		var communication = externalCommunication ?? Mock.Of<IExternalCommunication>(value => value.TrySend(It.IsAny<IOutgoingEvent>()) == new ValueTask<SendStatus>(SendStatus.Sent));
+		var converter = new DataConverter(caseSensitivity: null);
 		var services = new ServiceCollection();
 		services.AddConstant(externalService);
-		services.AddConstant(new DataConverter(caseSensitivity: null));
+		services.AddConstant(converter);
 		services.AddConstant(communication);
 		services.AddConstant(suspendSignal ?? Mock.Of<ISuspendSignal>());
 		services.AddConstant(Mock.Of<ILogger<ExternalServiceController>>());
@@ -770,14 +819,17 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 																	   onStart?.Invoke(invokeData);
 
 																	   return new ValueTask<ResumeExternalServiceClass>(
-																		   CreateResumeExternalServiceClass(
+																		   createResumeClass?.Invoke(invokeData)
+																		   ?? CreateResumeExternalServiceClass(
 																			   invokeData,
 																			   dispatcher));
 																   },
 							   ServiceScopeFactory = await provider.GetRequiredService<IServiceScopeFactory>(),
 							   ExternalServiceCollection = dispatcher,
 							   TaskMonitor = taskMonitor,
-							   DisposeToken = new DisposeToken()
+							   DisposeToken = new DisposeToken(),
+							   EventDispatcher = Mock.Of<IEventDispatcher>(),
+							   DataConverter = converter
 						   };
 
 		return scopeManager;
@@ -804,6 +856,71 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 			Mock.Of<IStateMachineInvokeData>(), Mock.Of<IStateMachineRuntimeData>());
 
 	[ExcludeFromCodeCoverage]
+	/// <summary>A service that runs <see cref="StateProbe.Run" /> with the state of its invoke and ends with what it returns.</summary>
+	private sealed class StateProbeService : IExternalService, IResumableExternalService
+	{
+		public required IExternalServiceState State { private get; [SetByIoC] init; }
+
+		public required StateProbe Probe { private get; [SetByIoC] init; }
+
+	#region Interface IExternalService
+
+		public async ValueTask<DataModelValue> GetResult() => await Probe.Run(State);
+
+		public ValueTask Destroy(Exception? reason = null) => default;
+
+	#endregion
+
+	#region Interface IResumableExternalService
+
+		public ValueTask RestoreExecutionState() => default;
+
+	#endregion
+	}
+
+	private sealed class StateProbe(Func<IExternalServiceState, Task<string>> run)
+	{
+		public Task<string> Run(IExternalServiceState state) => run(state);
+	}
+
+	private sealed class ProbeExternalServiceClass(InvokeData invokeData, Func<IExternalServiceState, Task<string>> run)
+		: ExternalServiceClass(
+			invokeData,
+			Mock.Of<IEventDispatcher>(),
+			Mock.Of<IStateMachineSessionId>(service => service.SessionId == SessionId.FromString("parent")),
+			Mock.Of<IStateMachineLocation>(),
+			Mock.Of<ICaseSensitivity>(),
+			Mock.Of<IEventScheduler>(),
+			Mock.Of<IStateMachineInvokeData>(), Mock.Of<IStateMachineRuntimeData>())
+	{
+		public override void AddServices(IServiceCollection services)
+		{
+			base.AddServices(services);
+
+			services.AddConstant(new StateProbe(run));
+			services.AddImplementation<StateProbeService>().For<IExternalService>();
+		}
+	}
+
+	private sealed class ProbeResumeExternalServiceClass(InvokeData invokeData, Func<IExternalServiceState, Task<string>> run)
+		: ResumeExternalServiceClass(
+			invokeData,
+			Mock.Of<IEventDispatcher>(),
+			Mock.Of<IStateMachineSessionId>(service => service.SessionId == SessionId.FromString("parent")),
+			Mock.Of<IStateMachineLocation>(),
+			Mock.Of<ICaseSensitivity>(),
+			Mock.Of<IEventScheduler>(),
+			Mock.Of<IStateMachineInvokeData>(), Mock.Of<IStateMachineRuntimeData>())
+	{
+		public override void AddServices(IServiceCollection services)
+		{
+			base.AddServices(services);
+
+			services.AddConstant(new StateProbe(run));
+			services.AddImplementation<StateProbeService>().For<IExternalService>();
+		}
+	}
+
 	private sealed class CapturingTaskMonitor : ITaskMonitor
 	{
 		public List<Task> ForgottenTasks { get; } = [];

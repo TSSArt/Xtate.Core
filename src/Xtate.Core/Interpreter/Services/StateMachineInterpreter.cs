@@ -72,11 +72,15 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 	private readonly CancellationTokenSource _destroySource = new();
 
-	private bool _running = true;
-
 	private StateMachineDestroyedException? _stateMachineDestroyedException;
 
 	public required StateMachineRuntimeError StateMachineRuntimeError { private get; [SetByIoC] init; }
+
+	/// <summary>
+	///     The state machine has not entered a top-level final state yet. An interpreter that goes on with a state machine
+	///     from a stored state, where the final state may be entered already, sets it from that state.
+	/// </summary>
+	protected bool IsRunning { get; set; } = true;
 
 	public required IStateMachineArguments StateMachineArguments { private get; [SetByIoC] init; }
 
@@ -318,7 +322,7 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 			return await Microstep(transitions).ConfigureAwait(false);
 		}
 
-		return _running;
+		return IsRunning;
 	}
 
 	protected virtual async ValueTask<bool> Macrostep()
@@ -340,7 +344,7 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 			}
 		}
 
-		return _running;
+		return IsRunning;
 	}
 
 	protected virtual async ValueTask<bool> MacrostepIteration()
@@ -367,7 +371,7 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 			return await Microstep(transitions).ConfigureAwait(false);
 		}
 
-		return _running;
+		return IsRunning;
 	}
 
 	protected virtual async ValueTask<List<TransitionNode>> SelectInternalEventTransitions()
@@ -712,10 +716,36 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 		await ExecuteTransitionContent(enabledTransitions).ConfigureAwait(false);
 		await EnterStates(enabledTransitions).ConfigureAwait(false);
 
-		return _running;
+		return IsRunning;
 	}
 
 	protected virtual async ValueTask ExitStates(List<TransitionNode> enabledTransitions)
+	{
+		foreach (var state in await PrepareStatesToExit(enabledTransitions).ConfigureAwait(false))
+		{
+			await Logger.Write(Level.Trace, ExitingStateEventId, $@"Exiting state [{state.Id:@stateId}]", state).ConfigureAwait(false);
+
+			foreach (var onExit in state.OnExit)
+			{
+				await RunExecutableEntity(onExit.ActionEvaluators).ConfigureAwait(false);
+			}
+
+			foreach (var invoke in state.Invoke)
+			{
+				await CancelInvoke(invoke).ConfigureAwait(false);
+			}
+
+			StateMachineContext.Configuration.Delete(state);
+
+			await Logger.Write(Level.Trace, ExitedStateEventId, $@"Exited state [{state.Id:@stateId}]", state).ConfigureAwait(false);
+		}
+	}
+
+	/// <summary>
+	///     Computes the states the transitions exit, in exit order, from the configuration before any of them is exited:
+	///     they are no longer to be invoked, and the history of each is recorded.
+	/// </summary>
+	protected virtual ValueTask<List<StateEntityNode>> PrepareStatesToExit(List<TransitionNode> enabledTransitions)
 	{
 		var statesToExit = ComputeExitSet(enabledTransitions);
 
@@ -744,24 +774,7 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 			}
 		}
 
-		foreach (var state in states)
-		{
-			await Logger.Write(Level.Trace, ExitingStateEventId, $@"Exiting state [{state.Id:@stateId}]", state).ConfigureAwait(false);
-
-			foreach (var onExit in state.OnExit)
-			{
-				await RunExecutableEntity(onExit.ActionEvaluators).ConfigureAwait(false);
-			}
-
-			foreach (var invoke in state.Invoke)
-			{
-				await CancelInvoke(invoke).ConfigureAwait(false);
-			}
-
-			StateMachineContext.Configuration.Delete(state);
-
-			await Logger.Write(Level.Trace, ExitedStateEventId, $@"Exited state [{state.Id:@stateId}]", state).ConfigureAwait(false);
-		}
+		return new ValueTask<List<StateEntityNode>>(states);
 	}
 
 	private static void AddIfNotExists<T>(List<T> list, T item)
@@ -830,35 +843,44 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 			if (state is FinalNode final)
 			{
-				if (final.Parent is StateMachineNode)
-				{
-					_running = false;
-				}
-				else
-				{
-					var parent = final.Parent;
-					var grandparent = parent!.Parent;
-
-					DataModelValue doneData = default;
-
-					if (final.DoneData is not null)
-					{
-						doneData = await EvaluateDoneData(final.DoneData).ConfigureAwait(false);
-					}
-
-					StateMachineContext.InternalQueue.Enqueue(new IncomingEvent { Type = EventType.Internal, Name = EventName.GetDoneStateName(parent.Id), Data = doneData });
-
-					// A completed parallel may in turn complete the parallel that encloses it.
-					while (grandparent is ParallelNode && grandparent.States.All(IsInFinalState))
-					{
-						StateMachineContext.InternalQueue.Enqueue(new IncomingEvent { Type = EventType.Internal, Name = EventName.GetDoneStateName(grandparent.Id) });
-
-						grandparent = grandparent.Parent;
-					}
-				}
+				await EnterFinalState(final).ConfigureAwait(false);
 			}
 
 			await Logger.Write(Level.Trace, EnteredStateEventId, $@"Entered state [{state.Id:@stateId}]", state).ConfigureAwait(false);
+		}
+	}
+
+	/// <summary>
+	///     A final state that was entered ends the state machine, or completes its parent: the done events go into the
+	///     internal queue.
+	/// </summary>
+	protected virtual async ValueTask EnterFinalState(FinalNode final)
+	{
+		if (final.Parent is StateMachineNode)
+		{
+			IsRunning = false;
+
+			return;
+		}
+
+		var parent = final.Parent;
+		var grandparent = parent!.Parent;
+
+		DataModelValue doneData = default;
+
+		if (final.DoneData is not null)
+		{
+			doneData = await EvaluateDoneData(final.DoneData).ConfigureAwait(false);
+		}
+
+		StateMachineContext.InternalQueue.Enqueue(new IncomingEvent { Type = EventType.Internal, Name = EventName.GetDoneStateName(parent.Id), Data = doneData });
+
+		// A completed parallel may in turn complete the parallel that encloses it.
+		while (grandparent is ParallelNode && grandparent.States.All(IsInFinalState))
+		{
+			StateMachineContext.InternalQueue.Enqueue(new IncomingEvent { Type = EventType.Internal, Name = EventName.GetDoneStateName(grandparent.Id) });
+
+			grandparent = grandparent.Parent;
 		}
 	}
 

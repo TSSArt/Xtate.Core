@@ -58,6 +58,12 @@ public class StateMachinePersistedContext : StateMachineContext, IStateMachinePe
 
 	private EntityQueuePersistingController<IIncomingEvent>? _internalQueuePersistingController;
 
+	private int _processedEventCount;
+
+	private Bucket _processedEvents;
+
+	private int _writtenProcessedEventCount;
+
 	private Bucket _stateBucket;
 
 	private OrderedSetPersistingController<StateEntityNode>? _statesToInvokeController;
@@ -69,6 +75,9 @@ public class StateMachinePersistedContext : StateMachineContext, IStateMachinePe
 	public required IInterpreterModel InterpreterModel { private get; [SetByIoC] init; }
 
 	public required ITransactionalStorage Storage { private get; [SetByIoC] init; }
+
+	/// <summary>The external queue of the same machine: an event leaves it once this context has written that it was processed.</summary>
+	public required PersistedEventQueue EventQueue { private get; [SetByIoC] init; }
 
 #region Interface IAsyncDisposable
 
@@ -93,7 +102,30 @@ public class StateMachinePersistedContext : StateMachineContext, IStateMachinePe
 
 	public Bucket GetStateBucket() => _stateBucket;
 
-	public ValueTask CheckPoint(int level) => Storage.CheckPoint(level);
+	public void ExternalEventRecorded() => _processedEventCount = EventQueue.LastReadEvent;
+
+	/// <summary>
+	///     Writes the state of the machine together with the number of the external events whose outcome it holds: those
+	///     events are processed from now on, also for a resume, and their queue may drop them.
+	/// </summary>
+	public async ValueTask CheckPoint(int level)
+	{
+		var processedEventCount = _processedEventCount;
+
+		if (processedEventCount != _writtenProcessedEventCount)
+		{
+			_processedEvents.Add(Bucket.RootKey, processedEventCount);
+		}
+
+		await Storage.CheckPoint(level).ConfigureAwait(false);
+
+		if (processedEventCount != _writtenProcessedEventCount)
+		{
+			_writtenProcessedEventCount = processedEventCount;
+
+			EventQueue.ConsumedEvents(processedEventCount);
+		}
+	}
 
 	public ValueTask Shrink() => Storage.Shrink();
 
@@ -104,6 +136,15 @@ public class StateMachinePersistedContext : StateMachineContext, IStateMachinePe
 		var bucket = new Bucket(Storage);
 
 		_stateBucket = bucket.Nested(StorageSection.StateBag);
+		_processedEvents = bucket.Nested(StorageSection.ProcessedEvents);
+
+		// The events read before the last check point were processed: a resumed machine does not read them again.
+		if (_processedEvents.TryGet(Bucket.RootKey, out int processedEventCount))
+		{
+			_processedEventCount = _writtenProcessedEventCount = processedEventCount;
+
+			EventQueue.ConsumedEvents(processedEventCount);
+		}
 
 		var entityMap = InterpreterModel.EntityMap;
 		Infra.NotNull(entityMap);
@@ -172,7 +213,9 @@ public class StateMachinePersistedContext : StateMachineContext, IStateMachinePe
 
 		HistoryValue,
 
-		StateBag
+		StateBag,
+
+		ProcessedEvents
 	}
 
 	/*

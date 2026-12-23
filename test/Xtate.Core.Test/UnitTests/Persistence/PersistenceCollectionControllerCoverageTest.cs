@@ -57,6 +57,31 @@ public class PersistenceCollectionControllerCoverageTest
 	}
 
 	[TestMethod]
+	public void EntityQueueController_KeepsTheTailWhenTheSecondItemIsDequeued()
+	{
+		using var storage = new InMemoryStorage(writeOnly: false);
+		var bucket = new Bucket(storage);
+		var source = new EntityQueue<StoredEntity>();
+
+		using (new EntityQueuePersistingController<StoredEntity>(bucket, source, CreateStoredEntity, StoreStoredEntity))
+		{
+			source.Enqueue(new StoredEntity("first"));
+			source.Enqueue(new StoredEntity("second"));
+			source.Enqueue(new StoredEntity("third"));
+			source.Dequeue();
+			source.Dequeue();
+		}
+
+		var restored = new EntityQueue<StoredEntity>();
+
+		using (new EntityQueuePersistingController<StoredEntity>(bucket, restored, CreateStoredEntity, StoreStoredEntity))
+		{
+			Assert.HasCount(expected: 1, restored);
+			Assert.AreEqual(expected: "third", restored.Dequeue().Value);
+		}
+	}
+
+	[TestMethod]
 	public void KeyListControllerWritesAndUpdatesAStableRecord()
 	{
 		using var storage = new InMemoryStorage(writeOnly: false);

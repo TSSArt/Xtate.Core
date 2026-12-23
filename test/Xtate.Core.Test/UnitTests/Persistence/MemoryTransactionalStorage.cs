@@ -1,0 +1,82 @@
+﻿// Copyright © 2019-2026 Sergii Artemenko
+// 
+// This file is part of the Xtate project. <https://xtate.net/>
+// 
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published
+// by the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+// 
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+// 
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+
+using Xtate.Persistence;
+using Xtate.Persistence.Services;
+
+namespace Xtate.Core.Test.UnitTests.Persistence;
+
+/// <summary>A transactional storage that keeps everything in memory; a check point and a shrink only count.</summary>
+internal sealed class MemoryTransactionalStorage : ITransactionalStorage
+{
+	private readonly InMemoryStorage _storage = new(writeOnly: false);
+
+	public int CheckPointCount { get; private set; }
+
+	public int ShrinkCount { get; private set; }
+
+	/// <summary>The number of bytes of the data that the storage holds now.</summary>
+	public int GetDataSize() => _storage.GetDataSize();
+
+#region Interface IAsyncDisposable
+
+	public ValueTask DisposeAsync()
+	{
+		Dispose();
+
+		return ValueTask.CompletedTask;
+	}
+
+#endregion
+
+#region Interface IDisposable
+
+	public void Dispose() => _storage.Dispose();
+
+#endregion
+
+#region Interface IStorage
+
+	public ReadOnlyMemory<byte> Get(ReadOnlySpan<byte> key) => _storage.Get(key);
+
+	public void Set(ReadOnlySpan<byte> key, ReadOnlySpan<byte> value) => _storage.Set(key, value);
+
+	public void Remove(ReadOnlySpan<byte> key) => _storage.Remove(key);
+
+	public void RemoveAll(ReadOnlySpan<byte> prefix) => _storage.RemoveAll(prefix);
+
+#endregion
+
+#region Interface ITransactionalStorage
+
+	public ValueTask CheckPoint(int level)
+	{
+		CheckPointCount++;
+
+		return ValueTask.CompletedTask;
+	}
+
+	public ValueTask Shrink()
+	{
+		ShrinkCount++;
+
+		return ValueTask.CompletedTask;
+	}
+
+#endregion
+}

@@ -27,40 +27,6 @@ namespace Xtate.Core.Test.UnitTests.Persistence;
 public class PersistedChannelCoverageTest
 {
 	[TestMethod]
-	public async Task DirectHandoffIsRefusedWhileAStoredItemIsBeingRestored()
-	{
-		await using var storage = new TestTransactionalStorage();
-		var channel = CreateChannel(storage);
-		await channel.Writer.WriteAsync("stored");
-		storage.BlockNextCheckpoint();
-		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-		var firstWait = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
-		Task directWrite;
-
-		try
-		{
-			await storage.CheckpointEntered.Task.WaitAsync(timeout.Token);
-			_ = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
-
-			// A reader waits, but the stored item is not with a reader yet: the new item may not overtake it.
-			Assert.IsFalse(channel.Writer.TryWrite("direct"));
-
-			directWrite = channel.Writer.WriteAsync(item: "direct", timeout.Token).AsTask();
-		}
-		finally
-		{
-			storage.CheckpointRelease.TrySetResult();
-		}
-
-		await directWrite;
-		Assert.IsTrue(await firstWait);
-		var items = new[] { await channel.Reader.ReadAsync(timeout.Token), await channel.Reader.ReadAsync(timeout.Token) };
-
-		CollectionAssert.AreEqual(new[] { "stored", "direct" }, items);
-		Assert.AreEqual(expected: 0, channel.Reader.Count);
-	}
-
-	[TestMethod]
 	public async Task ChannelCompletedWhileAnItemIsBeingStored_CompletesOnlyAfterTheItemWasRead()
 	{
 		await using var storage = new TestTransactionalStorage();
@@ -126,7 +92,7 @@ public class PersistedChannelCoverageTest
 	}
 
 	[TestMethod]
-	public async Task PersistedItemsAndHeadPositionSurviveChannelRecreation()
+	public async Task PersistedItemsSurviveChannelRecreationUntilTheyAreConsumed()
 	{
 		await using var storage = new TestTransactionalStorage();
 		var first = CreateChannel(storage);
@@ -139,27 +105,10 @@ public class PersistedChannelCoverageTest
 		Assert.AreEqual(expected: "one", await second.Reader.ReadAsync());
 
 		var third = CreateChannel(storage);
+		Assert.AreEqual(expected: 2, third.Reader.Count);
+		third.Consumed(1);
 		Assert.AreEqual(expected: 1, third.Reader.Count);
 		Assert.AreEqual(expected: "two", await third.Reader.ReadAsync());
-		Assert.AreEqual(expected: 0, CreateChannel(storage).Reader.Count);
-	}
-
-	[TestMethod]
-	public async Task TryWriteHandsAnItemDirectlyToAnActiveReader()
-	{
-		await using var storage = new TestTransactionalStorage();
-		var channel = CreateChannel(storage);
-		var waitingReader = channel.Reader.WaitToReadAsync().AsTask();
-
-		while (!channel.Writer.TryWrite("direct"))
-		{
-			await Task.Yield();
-		}
-
-		Assert.IsTrue(await waitingReader);
-		Assert.IsTrue(channel.Reader.TryRead(out var item));
-		Assert.AreEqual(expected: "direct", item);
-		Assert.AreEqual(expected: 0, channel.Reader.Count);
 	}
 
 	[TestMethod]
@@ -206,7 +155,7 @@ public class PersistedChannelCoverageTest
 	}
 
 	[TestMethod]
-	public async Task FailedWriteAndRestoreRollBackIndexesAndAllowRetry()
+	public async Task FailedWriteRollsBackIndexesAndAllowsRetry()
 	{
 		await using var storage = new TestTransactionalStorage();
 		var channel = CreateChannel(storage);
@@ -217,37 +166,39 @@ public class PersistedChannelCoverageTest
 		Assert.AreSame(checkpointFailure, writeFailure);
 		Assert.AreEqual(expected: 0, channel.Reader.Count);
 
-		var restoreFailure = new InvalidOperationException("restore failed");
-		var failRestore = true;
-		var retryChannel = new PersistedChannel<string>(
-			storage,
-			static (bucket, item) => bucket.Add(key: "value", item),
+		await channel.Writer.WriteAsync("retry");
 
-			// ReSharper disable once AccessToModifiedClosure
-			bucket => failRestore ? throw restoreFailure : bucket.GetString("value")!);
-		await retryChannel.Writer.WriteAsync("retry");
-
-		var readFailure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await retryChannel.Reader.ReadAsync());
-		Assert.AreSame(restoreFailure, readFailure);
-		Assert.AreEqual(expected: 1, retryChannel.Reader.Count);
-
-		failRestore = false;
-		Assert.AreEqual(expected: "retry", await retryChannel.Reader.ReadAsync());
-		Assert.AreEqual(expected: 0, retryChannel.Reader.Count);
+		Assert.AreEqual(expected: "retry", await channel.Reader.ReadAsync());
+		Assert.AreEqual(expected: 0, channel.Reader.Count);
 	}
 
 	[TestMethod]
-	public async Task FailedReadCheckpointRestoresStoredItemAndHeadForRetry()
+	public async Task ItemWhoseStoreFailsHalfway_LeavesNothingInItsCellForTheNextItem()
 	{
 		await using var storage = new TestTransactionalStorage();
-		var channel = CreateChannel(storage);
-		await channel.Writer.WriteAsync("preserved");
-		var expected = new InvalidOperationException("read checkpoint failed");
-		storage.NextCheckpointException = expected;
-		var actual = await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await channel.Reader.ReadAsync());
-		Assert.AreSame(expected, actual);
-		Assert.AreEqual(expected: 1, channel.Reader.Count);
-		Assert.AreEqual(expected: "preserved", await CreateChannel(storage).Reader.ReadAsync());
+		var channel = new PersistedChannel<string>(storage, StoreWithExtra, RestoreWithExtra);
+
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await channel.Writer.WriteAsync("broken"));
+		await channel.Writer.WriteAsync("plain");
+
+		var reopened = new PersistedChannel<string>(storage, StoreWithExtra, RestoreWithExtra);
+
+		Assert.AreEqual(expected: 1, reopened.Reader.Count);
+		Assert.AreEqual(expected: "plain", await reopened.Reader.ReadAsync());
+
+		static void StoreWithExtra(Bucket bucket, string item)
+		{
+			if (item == "broken")
+			{
+				bucket.Add(key: "extra", value: "left over");
+
+				throw new InvalidOperationException("The item cannot be stored.");
+			}
+
+			bucket.Add(key: "value", item);
+		}
+
+		static string RestoreWithExtra(Bucket bucket) => bucket.GetString("extra") is { } extra ? bucket.GetString("value") + "+" + extra : bucket.GetString("value")!;
 	}
 
 	[TestMethod]
@@ -305,7 +256,7 @@ public class PersistedChannelCoverageTest
 	}
 
 	[TestMethod]
-	public async Task WriteAsyncHandsItemToWaitingReaderWithoutLeavingItInStorage()
+	public async Task WriteAsyncStoresTheItemAlsoWhenAReaderWaits()
 	{
 		await using var storage = new TestTransactionalStorage();
 		var channel = CreateChannel(storage);
@@ -316,7 +267,7 @@ public class PersistedChannelCoverageTest
 
 		Assert.AreEqual(expected: "direct", await read);
 		Assert.AreEqual(expected: 0, channel.Reader.Count);
-		Assert.AreEqual(expected: 0, CreateChannel(storage).Reader.Count);
+		Assert.AreEqual(expected: 1, CreateChannel(storage).Reader.Count);
 	}
 
 	[TestMethod]
@@ -397,13 +348,17 @@ public class PersistedChannelCoverageTest
 
 		Assert.AreEqual(expected: "item0", await channel.Reader.ReadAsync());
 		Assert.AreEqual(expected: "item1", await channel.Reader.ReadAsync());
+		channel.Consumed(channel.LastRead);
 
 		channel = CreateChannel(storage);
+		channel.Consumed(2);
 		Assert.AreEqual(expected: 3, channel.Reader.Count);
 		await channel.Writer.WriteAsync("item5");
 		Assert.AreEqual(expected: "item2", await channel.Reader.ReadAsync());
+		channel.Consumed(channel.LastRead);
 
 		channel = CreateChannel(storage);
+		channel.Consumed(3);
 		Assert.AreEqual(expected: 3, channel.Reader.Count);
 
 		var rest = new List<string>();
@@ -504,42 +459,6 @@ public class PersistedChannelCoverageTest
 		await channel.Reader.Completion.WaitAsync(timeout.Token);
 	}
 
-	[TestMethod]
-	public async Task StoredItemsStayAheadOfADirectHandoffWhileOnlyTheFirstIsBeingRestored()
-	{
-		await using var storage = new TestTransactionalStorage();
-		var channel = CreateChannel(storage);
-		await channel.Writer.WriteAsync("stored1");
-		await channel.Writer.WriteAsync("stored2");
-		storage.BlockNextCheckpoint();
-		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-
-		var first = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
-		var directWrite = Task.CompletedTask;
-
-		try
-		{
-			await storage.CheckpointEntered.Task.WaitAsync(timeout.Token);
-			_ = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
-			_ = channel.Reader.WaitToReadAsync(timeout.Token).AsTask();
-			directWrite = channel.Writer.WriteAsync(item: "direct", timeout.Token).AsTask();
-		}
-		finally
-		{
-			storage.CheckpointRelease.TrySetResult();
-		}
-
-		await directWrite;
-		Assert.IsTrue(await first);
-		var items = new[]
-					{
-						await channel.Reader.ReadAsync(timeout.Token),
-						await channel.Reader.ReadAsync(timeout.Token),
-						await channel.Reader.ReadAsync(timeout.Token)
-					};
-		CollectionAssert.AreEqual(new[] { "stored1", "stored2", "direct" }, items);
-	}
-
 	private static PersistedChannel<string> CreateChannel(ITransactionalStorage storage) =>
 		new(
 			storage,
@@ -556,32 +475,6 @@ public class PersistedChannelCoverageTest
 			Assert.Fail("The operation was not canceled.");
 		}
 		catch (OperationCanceledException) { }
-	}
-
-	[TestMethod]
-	public async Task ItemOnItsWayFromTheStorageToTheReader_IsCounted()
-	{
-		await using var storage = new TestTransactionalStorage();
-		var channel = CreateChannel(storage);
-
-		// Nobody reads yet, so the item is stored.
-		await channel.Writer.WriteAsync(item: "item", CancellationToken.None);
-
-		Assert.AreEqual(expected: 1, channel.Reader.Count);
-
-		storage.BlockNextCheckpoint();
-		var waitToRead = channel.Reader.WaitToReadAsync(CancellationToken.None).AsTask();
-		await storage.CheckpointEntered.Task;
-
-		// The item has left the storage and is not given to the reader yet.
-		Assert.AreEqual(expected: 1, channel.Reader.Count);
-
-		storage.CheckpointRelease.SetResult();
-
-		Assert.IsTrue(await waitToRead);
-		Assert.AreEqual(expected: 1, channel.Reader.Count);
-		Assert.IsTrue(channel.Reader.TryRead(out _));
-		Assert.AreEqual(expected: 0, channel.Reader.Count);
 	}
 
 	private sealed class TestTransactionalStorage : ITransactionalStorage

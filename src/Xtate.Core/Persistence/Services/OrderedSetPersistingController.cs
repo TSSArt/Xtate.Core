@@ -1,45 +1,45 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-// 
+//
 // This file is part of the Xtate project. <https://xtate.net/>
-// 
+//
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-// 
+//
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-// 
+//
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.Ancestor.Extensions;
 using Xtate.Interpreter;
 using Xtate.Interpreter.Internal;
+using Xtate.Persistence.Internal;
 
 namespace Xtate.Persistence.Services;
 
+/// <summary>
+///     Keeps an ordered set in its bucket as it is now: its count and every item under its position, so the bucket holds
+///     as many keys as the set has items, whatever number of changes it had.
+/// </summary>
 internal sealed class OrderedSetPersistingController<T> : IDisposable where T : class, IDocumentId
 {
 	private const int DocumentId = 0;
 
-	private const int Operation = 1;
-
-	private const int Added = 2;
-
-	private const int Deleted = 3;
-
-	private const int Item = 4;
+	private const int Item = 1;
 
 	private readonly Bucket _bucket;
+
+	/// <summary>The items in the order they are stored: a deleted item is gone from the set when it says so.</summary>
+	private readonly List<T> _items = [];
 
 	private readonly OrderedSet<T> _orderedSet;
 
 	private readonly Action<Bucket, T>? _storeItemAction;
-
-	private int _record;
 
 	public OrderedSetPersistingController(in Bucket bucket, OrderedSet<T> orderedSet, IEntityMap entityMap) : this(bucket, orderedSet, entityMap, storeItemAction: null, restoreItemAction: null) { }
 
@@ -53,69 +53,41 @@ internal sealed class OrderedSetPersistingController<T> : IDisposable where T : 
 		_orderedSet = orderedSet;
 		_storeItemAction = storeItemAction;
 
-		var shrink = !orderedSet.IsEmpty;
+		var prefilled = !orderedSet.IsEmpty;
 
-		// The state of an item (for an invoke: its invoke id) is restored from its last Added record, and only for an item that
-		// is still in the set at the end: an item that was deleted later keeps no state of the record that added it.
-		var restored = restoreItemAction is not null ? new Dictionary<T, Bucket>() : null;
+		bucket.TryGet(Key.Count, out int count);
 
-		while (true)
+		for (var position = 0; position < count; position++)
 		{
-			var recordBucket = bucket.Nested(_record);
+			var itemBucket = bucket.Nested(position);
+			itemBucket.TryGet(DocumentId, out int documentId);
 
-			if (!recordBucket.TryGet(Operation, out int operation) ||
-				!recordBucket.TryGet(DocumentId, out int documentId))
-			{
-				break;
-			}
+			var result = entityMap.TryGetEntityByDocumentId(documentId, out var entity);
+			Infra.Assert(result);
 
-			if (operation is Added or Deleted)
-			{
-				var result = entityMap.TryGetEntityByDocumentId(documentId, out var entity);
-				Infra.Assert(result);
-				var item = entity.UseAncestor.As<T>();
-
-				if (operation == Added)
-				{
-					if (restored is not null)
-					{
-						restored[item] = recordBucket.Nested(Item);
-					}
-
-					orderedSet.Add(item);
-				}
-				else
-				{
-					orderedSet.Delete(item);
-					restored?.Remove(item);
-					shrink = true;
-				}
-			}
-
-			_record++;
+			orderedSet.Add(entity.UseAncestor.As<T>());
 		}
 
-		if (restored is not null)
+		if (restoreItemAction is not null)
 		{
-			foreach (var (item, itemBucket) in restored)
+			for (var position = 0; position < count; position++)
 			{
-				restoreItemAction!(itemBucket, item);
+				restoreItemAction(bucket.Nested(position).Nested(Item), orderedSet[orderedSet.Count - count + position]);
 			}
 		}
 
-		if (shrink)
+		_items.AddRange(orderedSet);
+
+		if (prefilled)
 		{
 			bucket.RemoveSubtree(Bucket.RootKey);
 
-			_record = 0;
-
-			foreach (var entity in orderedSet)
+			for (var position = 0; position < _items.Count; position++)
 			{
-				var recordBucket = bucket.Nested(_record++);
-				recordBucket.Add(DocumentId, entity.UseAncestor.As<IDocumentId>().DocumentId);
-				_storeItemAction?.Invoke(recordBucket.Nested(Item), entity);
-				recordBucket.Add(Operation, Added);
+				StoreItem(position, replace: false);
 			}
+
+			bucket.Add(Key.Count, _items.Count);
 		}
 
 		orderedSet.Changed += OnChanged;
@@ -135,40 +107,68 @@ internal sealed class OrderedSetPersistingController<T> : IDisposable where T : 
 		switch (action)
 		{
 			case OrderedSet<T>.ChangedAction.Add:
-			{
 				Infra.NotNull(item);
 
-				var bucket = _bucket.Nested(_record++);
-				bucket.Add(DocumentId, item.UseAncestor.As<IDocumentId>().DocumentId);
-				_storeItemAction?.Invoke(bucket.Nested(Item), item);
-				bucket.Add(Operation, Added);
+				_items.Add(item);
+				StoreItem(_items.Count - 1, replace: false);
+				_bucket.Add(Key.Count, _items.Count);
 
 				break;
-			}
 
 			case OrderedSet<T>.ChangedAction.Clear:
-				_record = 0;
+				_items.Clear();
 				_bucket.RemoveSubtree(Bucket.RootKey);
 
 				break;
 
+			// Raised after the item is deleted: the items after it are moved one down.
 			case OrderedSet<T>.ChangedAction.Delete:
-				if (_orderedSet.IsEmpty)
+			{
+				Infra.NotNull(item);
+
+				var deleted = _items.IndexOf(item);
+
+				if (deleted < 0)
 				{
-					_record = 0;
-					_bucket.RemoveSubtree(Bucket.RootKey);
-				}
-				else
-				{
-					var bucket = _bucket.Nested(_record++);
-					bucket.Add(DocumentId, item!.UseAncestor.As<IDocumentId>().DocumentId);
-					bucket.Add(Operation, Deleted);
+					break;
 				}
 
+				_items.RemoveAt(deleted);
+
+				if (_items.Count == 0)
+				{
+					_bucket.RemoveSubtree(Bucket.RootKey);
+
+					break;
+				}
+
+				for (var position = deleted; position < _items.Count; position++)
+				{
+					StoreItem(position, replace: true);
+				}
+
+				_bucket.Nested(_items.Count).RemoveSubtree(Bucket.RootKey);
+				_bucket.Add(Key.Count, _items.Count);
+
 				break;
+			}
 
 			default:
 				throw Infra.Unmatched(action);
 		}
+	}
+
+	private void StoreItem(int position, bool replace)
+	{
+		var itemBucket = _bucket.Nested(position);
+
+		if (replace)
+		{
+			itemBucket.RemoveSubtree(Bucket.RootKey);
+		}
+
+		var item = _items[position];
+		itemBucket.Add(DocumentId, item.UseAncestor.As<IDocumentId>().DocumentId);
+		_storeItemAction?.Invoke(itemBucket.Nested(Item), item);
 	}
 }

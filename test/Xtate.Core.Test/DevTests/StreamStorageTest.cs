@@ -383,6 +383,11 @@ public class StreamStorageTest
 
 		var streamStorage = await _streamStorageFactory(_stream);
 		var bucket = new Bucket(streamStorage);
+
+		// The storage shrinks when its removed values take at least as many bytes as its data.
+		bucket.Add(key: "g", s);
+		await streamStorage.CheckPoint(level: 0);
+		bucket.Remove("g");
 		bucket.Add(key: "k", value: "v0");
 		await streamStorage.CheckPoint(level: 0);
 		bucket.Add(key: "k", s);

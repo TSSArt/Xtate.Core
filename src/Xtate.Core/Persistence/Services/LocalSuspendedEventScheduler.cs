@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Xtate.IoC;
 using Xtate.Logging;
@@ -49,6 +50,8 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 
 	private const int LoadedEventId = 15106;
 
+	private const int DueAgainEventId = 15107;
+
 	/// <summary>The events whose time has come and that the host did not read yet.</summary>
 	private readonly Channel<DueEvent> _dueEvents = Channel.CreateUnbounded<DueEvent>();
 
@@ -56,6 +59,12 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 	private readonly SuspendRegistration _hostSuspended;
 
 	private readonly AsyncInit<LocalSuspendedEventScheduler> _init = new(scheduler => scheduler.Init());
+
+	/// <summary>
+	///     The due events a host read and did not complete yet. The reader that comes next, the host that starts next in
+	///     this process, gets them again. Held under <see cref="_lock" />.
+	/// </summary>
+	private readonly HashSet<DueEvent> _handedOut = [];
 
 	/// <summary>The delayed events that were handed over and are not completed yet, by the record they are kept in.</summary>
 	private readonly Dictionary<int, KeptEvent> _keptEvents = [];
@@ -68,6 +77,8 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 
 	/// <summary>Cancelled when the host is suspended or gone: no kept event is due any more, all stay in the storage.</summary>
 	private readonly CancellationTokenSource _stop = new();
+
+	private bool _disposed;
 
 	public required ITransactionalStorage Storage
 	{
@@ -105,7 +116,7 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 
 #region Interface ISuspendedEventScheduler
 
-	public IAsyncEnumerable<DueEvent> ReadDueEvents() => _dueEvents.Reader.ReadAllAsync();
+	public IAsyncEnumerable<DueEvent> ReadDueEvents() => ReadDue();
 
 	public async ValueTask CompleteEvent(DueEvent dueEvent)
 	{
@@ -204,8 +215,9 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 
 	protected virtual void Dispose(bool disposing)
 	{
-		if (disposing)
+		if (disposing && !_disposed)
 		{
+			_disposed = true;
 			_hostSuspended.Dispose();
 			Stop();
 			_stop.Dispose();
@@ -216,6 +228,58 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 	{
 		_stop.Cancel();
 		_dueEvents.Writer.TryComplete();
+	}
+
+	/// <summary>
+	///     The events a reader before got and did not complete come first: the host that read them is gone. Each event is
+	///     given to one reader once.
+	/// </summary>
+	private async IAsyncEnumerable<DueEvent> ReadDue([EnumeratorCancellation] CancellationToken token = default)
+	{
+		int dueAgain;
+
+		await _lock.WaitAsync(token).ConfigureAwait(false);
+
+		try
+		{
+			dueAgain = _handedOut.Count;
+
+			foreach (var dueEvent in _handedOut)
+			{
+				_dueEvents.Writer.TryWrite(dueEvent);
+			}
+
+			_handedOut.Clear();
+		}
+		finally
+		{
+			_lock.Release();
+		}
+
+		if (dueAgain > 0)
+		{
+			await Logger.Write(Level.Info, DueAgainEventId, $@"Due events a host before did not complete are due again. Events: [{dueAgain:@events}].").ConfigureAwait(false);
+		}
+
+		await foreach (var dueEvent in _dueEvents.Reader.ReadAllAsync(token).ConfigureAwait(false))
+		{
+			await _lock.WaitAsync(token).ConfigureAwait(false);
+
+			try
+			{
+				// A dropped event is not kept any more: nobody completes it.
+				if (!dueEvent.Token.IsCancellationRequested)
+				{
+					_handedOut.Add(dueEvent);
+				}
+			}
+			finally
+			{
+				_lock.Release();
+			}
+
+			yield return dueEvent;
+		}
 	}
 
 	/// <summary>The records of the events the machine of the session handed over, all of them or those of the send.</summary>
@@ -343,8 +407,17 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 		Drop(records);
 	}
 
+	/// <summary>
+	///     An event handed over after the scheduler stopped is in the storage only: it does not become due in this process,
+	///     and the host that starts next loads it.
+	/// </summary>
 	private void Keep(int record, SessionId sessionId, PersistedScheduledEvent scheduledEvent)
 	{
+		if (_stop.IsCancellationRequested)
+		{
+			return;
+		}
+
 		var keptEvent = new KeptEvent(sessionId, scheduledEvent, _stop.Token);
 
 		_keptEvents[record] = keptEvent;
@@ -365,6 +438,7 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 		if (_keptEvents.TryGetValue(record, out var keptEvent))
 		{
 			_keptEvents.Remove(record);
+			_handedOut.Remove(keptEvent.DueEvent);
 			keptEvent.Dispose();
 		}
 	}

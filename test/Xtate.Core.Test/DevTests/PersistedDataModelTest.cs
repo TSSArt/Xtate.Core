@@ -104,7 +104,7 @@ public class PersistedDataModelTest
 
 		Assert.AreEqual(expected: 1, _restoredDataModelList.Count);
 		Console.WriteLine(StorageTest.Dump(_storage, Environment.NewLine, hex: true));
-		Assert.AreEqual(expected: 15, StorageTest.GetEntriesCount(_storage));
+		Assert.AreEqual(expected: 10, StorageTest.GetEntriesCount(_storage));
 	}
 
 	[TestMethod]
@@ -120,7 +120,7 @@ public class PersistedDataModelTest
 
 		Assert.AreEqual(expected: 0, _restoredDataModelList.Count);
 		Console.WriteLine(StorageTest.Dump(_storage, Environment.NewLine, hex: true));
-		Assert.AreEqual(expected: 13, StorageTest.GetEntriesCount(_storage));
+		Assert.AreEqual(expected: 16, StorageTest.GetEntriesCount(_storage));
 	}
 
 	[TestMethod]
@@ -133,7 +133,7 @@ public class PersistedDataModelTest
 
 		Assert.AreEqual(expected: "test", _restoredDataModelList["a"].AsList()["t"].AsString());
 		Console.WriteLine(StorageTest.Dump(_storage, Environment.NewLine, hex: true));
-		Assert.AreEqual(expected: 10, StorageTest.GetEntriesCount(_storage));
+		Assert.AreEqual(expected: 9, StorageTest.GetEntriesCount(_storage));
 	}
 
 	[TestMethod]
@@ -325,7 +325,7 @@ public class PersistedDataModelTest
 		Assert.AreEqual(expected: false, _restoredDataModelList["a"].AsList().CanSet(key: "t", caseInsensitive: false));
 		Assert.AreEqual(expected: true, _restoredDataModelList.CanSet(key: "a", caseInsensitive: false));
 		Console.WriteLine(StorageTest.Dump(_storage, Environment.NewLine, hex: true));
-		Assert.AreEqual(expected: 12, StorageTest.GetEntriesCount(_storage));
+		Assert.AreEqual(expected: 10, StorageTest.GetEntriesCount(_storage));
 	}
 
 	[TestMethod]
@@ -345,7 +345,7 @@ public class PersistedDataModelTest
 		Assert.AreEqual(expected: false, _restoredDataModelList["a"].AsList().CanSet(key: "t", caseInsensitive: false));
 		Assert.AreEqual(expected: true, _restoredDataModelList.CanSet(key: "a", caseInsensitive: false));
 		Console.WriteLine(StorageTest.Dump(_storage, Environment.NewLine, hex: true));
-		Assert.AreEqual(expected: 12, StorageTest.GetEntriesCount(_storage));
+		Assert.AreEqual(expected: 10, StorageTest.GetEntriesCount(_storage));
 	}
 
 	[TestMethod]
@@ -365,7 +365,7 @@ public class PersistedDataModelTest
 		Assert.AreEqual(expected: false, _restoredDataModelList["a"].AsList().CanSet(index: 0));
 		Assert.AreEqual(expected: true, _restoredDataModelList.CanSet(key: "a", caseInsensitive: false));
 		Console.WriteLine(StorageTest.Dump(_storage, Environment.NewLine, hex: true));
-		Assert.AreEqual(expected: 12, StorageTest.GetEntriesCount(_storage));
+		Assert.AreEqual(expected: 9, StorageTest.GetEntriesCount(_storage));
 	}
 
 	[TestMethod]
@@ -384,7 +384,7 @@ public class PersistedDataModelTest
 		Assert.AreEqual(expected: true, _restoredDataModelList["a"].AsList().CanSet(key: "t", caseInsensitive: false));
 		Assert.AreEqual(expected: false, _restoredDataModelList.CanSet(key: "a", caseInsensitive: false));
 		Console.WriteLine(StorageTest.Dump(_storage, Environment.NewLine, hex: true));
-		Assert.AreEqual(expected: 11, StorageTest.GetEntriesCount(_storage));
+		Assert.AreEqual(expected: 10, StorageTest.GetEntriesCount(_storage));
 	}
 
 	[TestMethod]

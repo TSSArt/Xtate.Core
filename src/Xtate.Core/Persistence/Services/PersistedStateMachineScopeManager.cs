@@ -49,6 +49,12 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 	private const int CleanupDoneEventId = 15406;
 
+	private const int NewRootRefusedEventId = 15407;
+
+	private const int UnregisteredRemovedEventId = 15408;
+
+	private const int KeptAfterCheckPointFailureEventId = 15409;
+
 	private readonly AsyncInit<PersistedStateMachineScopeManager> _asyncInit = new(m => m.Init());
 
 	private readonly SemaphoreSlim _lock = new(initialCount: 1, maxCount: 1);
@@ -170,11 +176,26 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 	/// <summary>
 	///     A resumed root runs with the permissions it keeps, not with those of whoever starts it again; one that keeps none
-	///     is not started, and is unregistered as in <see cref="Resume" />.
+	///     is not started, and is unregistered as in <see cref="Resume" />. A new root does not take the place, and the
+	///     permissions, of one that is kept with its session: it is refused before anything of the session is touched.
 	/// </summary>
 	/// <exception cref="PersistenceException">The root keeps nothing: it ended, or never was.</exception>
+	/// <exception cref="InvalidOperationException">A new root has the session of a root that is kept.</exception>
 	protected override async ValueTask<StateMachineResult> Run(StateMachineClass stateMachineClass, SecurityContext securityContext)
 	{
+		if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass) && await KeptPermissions.AreKept(stateMachineClass.SessionId).ConfigureAwait(false))
+		{
+			if (Logger.IsEnabled(Level.Warning))
+			{
+				await Logger.Write(
+								Level.Warning, NewRootRefusedEventId,
+								$@"New state machine is refused: a state machine with its session is kept. SessionId: [{stateMachineClass.SessionId:@sessionId}].")
+							.ConfigureAwait(false);
+			}
+
+			throw new InvalidOperationException(Resources.Exception_MoreThanOneStateMachineWithSameSessionId);
+		}
+
 		if (IsRoot(stateMachineClass) && IsResumed(stateMachineClass))
 		{
 			if (await KeptPermissions.Restore(stateMachineClass.SessionId).ConfigureAwait(false) is not { } keptSecurityContext)
@@ -207,13 +228,27 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 	/// <summary>
 	///     A resumed state machine that could not be started is still suspended: it keeps its registration and its
 	///     storage, and the next resume tries again. An invoked machine is resumed only by the invoke of its parent, which
-	///     fails with it: nothing of it is kept.
+	///     fails with it: nothing of it is kept. A root whose check point could not be written is kept too: the storage holds
+	///     the check point before, and the next start of the host resumes it from there; an invoked machine ends with the
+	///     error in its parent and is not kept. A root that ended is unregistered before its storage is removed: if the
+	///     removal fails, the next start of the host removes it (<see cref="Init" />). The storage of an invoked machine
+	///     whose removal fails stays: nothing records it.
 	/// </summary>
 	protected override async ValueTask Cleanup(StateMachineClass stateMachineClass, Exception? exception, bool isStarted)
 	{
 		await base.Cleanup(stateMachineClass, exception, isStarted).ConfigureAwait(false);
 
 		var resumeFailed = !isStarted && IsRoot(stateMachineClass) && IsResumed(stateMachineClass);
+
+		if (IsRoot(stateMachineClass) && exception is CheckPointFailedException)
+		{
+			await Logger.Write(
+							Level.Warning, KeptAfterCheckPointFailureEventId,
+							$@"State machine is stopped and kept: its check point is not written, the next start of the host resumes it. SessionId: [{stateMachineClass.SessionId:@sessionId}].")
+						.ConfigureAwait(false);
+
+			return;
+		}
 
 		if (!resumeFailed && exception is not StateMachineSuspendedException)
 		{
@@ -251,9 +286,15 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 		}
 	}
 
+	/// <summary>
+	///     Reads which roots are registered. The storage of the roots unregistered since the log was compacted is removed
+	///     again, as the removal after the unregister may have failed; the log keeps a root whose storage still cannot be
+	///     removed as unregistered, and the next start tries again.
+	/// </summary>
 	private async ValueTask Init()
 	{
 		var sessionIds = new HashSet<SessionId>();
+		var unregistered = new HashSet<SessionId>();
 
 		foreach (var (_, type, record) in _log.Read())
 		{
@@ -263,11 +304,13 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 			{
 				case RecordType.Registered:
 					sessionIds.Add(sessionId);
+					unregistered.Remove(sessionId);
 
 					break;
 
 				case RecordType.Unregistered:
 					sessionIds.Remove(sessionId);
+					unregistered.Add(sessionId);
 
 					break;
 
@@ -276,20 +319,51 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 			}
 		}
 
+		var removed = unregistered.Count;
+
+		foreach (var sessionId in unregistered.ToArray())
+		{
+			try
+			{
+				await StorageManager.RemoveStorage(sessionId).ConfigureAwait(false);
+
+				unregistered.Remove(sessionId);
+			}
+			catch (Exception ex)
+			{
+				removed--;
+
+				await Logger.Write(Level.Error, CleanupFailedEventId, $@"Error on removing data of ended state machine. SessionId: [{sessionId:@sessionId}], Step: [remove storage].", ex)
+							.ConfigureAwait(false);
+			}
+		}
+
+		if (removed > 0)
+		{
+			await Logger.Write(Level.Debug, UnregisteredRemovedEventId, $@"Storage of state machines unregistered before the host started is removed. Count: [{removed:@count}].")
+						.ConfigureAwait(false);
+		}
+
 		await _log.Compact(
-					  sessionIds.Count, () =>
-										{
-											foreach (var sessionId in sessionIds)
-											{
-												_log.Append((int)RecordType.Registered).AddId(SessionIdKey, sessionId);
-											}
-										})
+					  sessionIds.Count + unregistered.Count, () =>
+															 {
+																 foreach (var sessionId in sessionIds)
+																 {
+																	 _log.Append((int)RecordType.Registered).AddId(SessionIdKey, sessionId);
+																 }
+
+																 foreach (var sessionId in unregistered)
+																 {
+																	 _log.Append((int)RecordType.Unregistered).AddId(SessionIdKey, sessionId);
+																 }
+															 })
 				  .ConfigureAwait(false);
 
 		foreach (var sessionId in sessionIds)
 		{
 			_notResumed.TryAdd(sessionId, value: true);
 		}
+
 	}
 
 	private ValueTask Register(SessionId sessionId) => Write(RecordType.Registered, sessionId);

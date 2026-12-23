@@ -126,12 +126,13 @@ public class StreamStorageCoverageTest
 	}
 
 	[TestMethod]
-	public async Task InitializationRejectsTruncatedLevelSizeAndPayloadRecords()
+	public async Task InitializationDropsARecordCutInItsLevelSizeOrPayload()
 	{
-		await AssertMalformed([0xC2]);
-		await AssertMalformed([0x01]);
-		await AssertMalformed([0x01, 0xC2]);
-		await AssertMalformed([0x01, 0x02, 0xAA]);
+		// The rest of a check point whose write did not end: it was never committed, and it is cut off.
+		await AssertControlRecordIsEmpty([0xC2]);
+		await AssertControlRecordIsEmpty([0x01]);
+		await AssertControlRecordIsEmpty([0x01, 0xC2]);
+		await AssertControlRecordIsEmpty([0x01, 0x02, 0xAA]);
 	}
 
 	[TestMethod]
@@ -149,14 +150,6 @@ public class StreamStorageCoverageTest
 			InMemoryStorageBaselineFactory = static memory => new InMemoryStorage(memory.Span),
 			Logger = Mock.Of<ILogger<StreamStorage>>()
 		};
-
-	private static async Task AssertMalformed(byte[] bytes)
-	{
-		using var stream = new MemoryStream(bytes);
-		await using var storage = CreateStorage(stream, disposeStream: false);
-
-		await Assert.ThrowsExactlyAsync<PersistenceException>([ExcludeFromCodeCoverage] async () => await storage.InitializeAsync());
-	}
 
 	private static async Task AssertControlRecordIsEmpty(byte[] bytes)
 	{

@@ -86,12 +86,15 @@ public class PersistedInterpreterModelGetterCoverageTest
 	public void LocationAndArgumentsAreRestoredWithoutBuildingTheStateMachine()
 	{
 		using var storage = new TestTransactionalStorage();
+		var sessionId = SessionId.FromString("session");
 		var location = new Uri("https://example.test/state-machines/persisted.scxml");
 		DataModelValue arguments = "persisted arguments";
 		var bucket = new Bucket(storage);
+		bucket.Add(Key.Version, value: 1);
+		bucket.AddId(Key.SessionId, sessionId);
 		bucket.Add(Key.Location, location);
 		bucket.AddDataModelValue(Key.Arguments, arguments);
-		var getter = CreateGetter(storage, SessionId.FromString("session"));
+		var getter = CreateGetter(storage, sessionId);
 
 		Assert.AreEqual(location, getter.GetStateMachineLocation().Location);
 		Assert.AreEqual(arguments, getter.GetStateMachineArguments().Arguments);
@@ -101,9 +104,13 @@ public class PersistedInterpreterModelGetterCoverageTest
 	public void InheritedInvokeDataAreRestoredFromTheDefinitionStorage()
 	{
 		using var storage = new TestTransactionalStorage();
-		new Bucket(storage).AddDataModelValue(Key.InvokeData, item: "inherited");
+		var sessionId = SessionId.FromString("session");
+		var bucket = new Bucket(storage);
+		bucket.Add(Key.Version, value: 1);
+		bucket.AddId(Key.SessionId, sessionId);
+		bucket.AddDataModelValue(Key.InvokeData, item: "inherited");
 		var data = new ResumedStateMachineData();
-		_ = CreateGetter(storage, SessionId.FromString("session"), data);
+		_ = CreateGetter(storage, sessionId, data);
 
 		Assert.AreEqual(expected: "inherited", data.InheritedInvokeData.AsString());
 	}
@@ -112,7 +119,11 @@ public class PersistedInterpreterModelGetterCoverageTest
 	public void MissingStateMachineDefinitionIsRejectedWhenRequested()
 	{
 		using var storage = new TestTransactionalStorage();
-		var getter = CreateGetter(storage, SessionId.FromString("session"));
+		var sessionId = SessionId.FromString("session");
+		var bucket = new Bucket(storage);
+		bucket.Add(Key.Version, value: 1);
+		bucket.AddId(Key.SessionId, sessionId);
+		var getter = CreateGetter(storage, sessionId);
 
 		Assert.ThrowsExactly<PersistenceException>(getter.GetStateMachine);
 	}

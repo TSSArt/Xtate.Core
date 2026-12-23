@@ -44,14 +44,11 @@ public class InMemoryStorageCoverageTest
 		CollectionAssert.AreEqual(new byte[] { 80 }, storage.Get([8]).ToArray());
 
 		var data = new byte[storage.GetDataSize()];
-		storage.WriteDataToSpan(data, shrink: false);
+		storage.WriteDataToSpan(data);
 		using var restored = new InMemoryStorage(data);
 		CollectionAssert.AreEqual(new byte[] { 11, 12 }, restored.Get([1, 1]).ToArray());
 		CollectionAssert.AreEqual(new byte[] { 80 }, restored.Get([8]).ToArray());
 
-		var compacted = new byte[storage.GetDataSize()];
-		storage.WriteDataToSpan(compacted, shrink: true);
-		CollectionAssert.AreEqual(data, compacted);
 		storage.RemoveAll([]);
 		Assert.AreEqual(expected: 0, storage.GetDataSize());
 

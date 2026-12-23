@@ -158,7 +158,6 @@ public class LocalSuspendedEventSchedulerTest
 	}
 
 	[TestMethod]
-	[Ignore("LocalSuspendedEventScheduler.Keep reads the token of _stop, which Dispose disposed: events that are written down already fail with ObjectDisposedException")]
 	public async Task EventsHandedOverAfterTheSchedulerWasDisposed_AreKeptForTheNextHost()
 	{
 		await Stay(scheduler =>

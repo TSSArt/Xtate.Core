@@ -25,7 +25,10 @@ namespace Xtate.Persistence.Services;
 
 public class ResumedStateMachineGetter
 {
-	private readonly IStateMachine? _stateMachine;
+	/// <summary>The kept definition, read only when the machine is asked for: a container that has the machine does not ask.</summary>
+	private readonly byte[]? _definition;
+
+	private readonly Func<ReadOnlyMemory<byte>, InMemoryStorage> _storageFactory;
 
 	private readonly IStateMachineArguments _stateMachineArguments;
 
@@ -36,18 +39,26 @@ public class ResumedStateMachineGetter
 									 Func<ReadOnlyMemory<byte>, InMemoryStorage> storageFactory,
 									 ResumedStateMachineData data)
 	{
+		_storageFactory = storageFactory;
+
 		try
 		{
 			var bucket = new Bucket(storage);
 
-			if (bucket.TryGet(Key.Version, out int version) && version != 1)
+			// What a state machine kept always has its version and session: a storage without them is not one of its.
+			if (!bucket.TryGet(Key.Version, out int version))
+			{
+				throw new PersistenceException(Resources.Exception_IncorrectDataFormat);
+			}
+
+			if (version != 1)
 			{
 				throw new PersistenceException(Resources.Exception_PersistedStateCantBeReadUnsupportedVersion);
 			}
 
-			var storedSessionId = bucket.GetSessionId(Key.SessionId);
+			var storedSessionId = bucket.GetSessionId(Key.SessionId) ?? throw new PersistenceException(Resources.Exception_IncorrectDataFormat);
 
-			if (storedSessionId is not null && storedSessionId != sessionId.SessionId)
+			if (storedSessionId != sessionId.SessionId)
 			{
 				throw new PersistenceException(Resources.Exception_PersistedStateCantBeReadStoredAndProvidedSessionIdsDoesNotMatch);
 			}
@@ -60,7 +71,7 @@ public class ResumedStateMachineGetter
 
 			data.InheritedInvokeData = bucket.GetDataModelValue(Key.InvokeData);
 
-			_stateMachine = bucket.TryGet(Key.StateMachineDefinition, out var memory) ? new StateMachineReader().Build(new Bucket(storageFactory(memory))) : null;
+			_definition = bucket.TryGet(Key.StateMachineDefinition, out var memory) ? memory.ToArray() : null;
 		}
 		finally
 		{
@@ -69,7 +80,10 @@ public class ResumedStateMachineGetter
 	}
 
 	[CalledByIoC]
-	public IStateMachine GetStateMachine() => _stateMachine ?? throw new PersistenceException(Resources.Exception_StateMachineDefinitionIsMissing);
+	public IStateMachine GetStateMachine() =>
+		_definition is not null
+			? new StateMachineReader().Build(new Bucket(_storageFactory(_definition)))
+			: throw new PersistenceException(Resources.Exception_StateMachineDefinitionIsMissing);
 
 	[CalledByIoC]
 	public IStateMachineLocation GetStateMachineLocation() => _stateMachineLocation;

@@ -23,8 +23,6 @@ internal enum Key
 
 	Action,
 
-	Append,
-
 	Arguments,
 
 	Array,
@@ -40,6 +38,8 @@ internal enum Key
 	CaseInsensitive,
 
 	Condition,
+
+	Count,
 
 	Content,
 
@@ -73,6 +73,8 @@ internal enum Key
 
 	FireOn,
 
+	Head,
+
 	HistoryStates,
 
 	HistoryType,
@@ -88,8 +90,6 @@ internal enum Key
 	Initial,
 
 	InlineContent,
-
-	Insert,
 
 	Invoke,
 
@@ -119,8 +119,6 @@ internal enum Key
 
 	OnExit,
 
-	Operation,
-
 	OptionPersistenceLevel,
 
 	OptionSynchronousEventProcessing,
@@ -137,8 +135,6 @@ internal enum Key
 
 	RefId,
 
-	Remove,
-
 	Script,
 
 	Sender,
@@ -151,16 +147,6 @@ internal enum Key
 
 	SessionId,
 
-	Set,
-
-	SetCsKey,
-
-	SetCiKey,
-
-	SetLength,
-
-	SetMetadata,
-
 	Source,
 
 	SourceExpression,
@@ -170,6 +156,8 @@ internal enum Key
 	States,
 
 	InvokeUniqueId,
+
+	Tail,
 
 	Target,
 

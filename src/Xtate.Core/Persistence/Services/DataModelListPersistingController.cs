@@ -1,17 +1,17 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-// 
+//
 // This file is part of the Xtate project. <https://xtate.net/>
-// 
+//
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-// 
+//
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-// 
+//
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -21,6 +21,11 @@ using Xtate.Persistence.Internal;
 
 namespace Xtate.Persistence.Services;
 
+/// <summary>
+///     Keeps a list in its bucket as it is now: the access and case of the list, its metadata, its count and every entry
+///     under its index. A change writes the keys of the entries it changes, so the bucket holds as many keys as the list
+///     has entries, whatever number of changes it had.
+/// </summary>
 internal sealed class DataModelListPersistingController : DataModelPersistingController
 {
 	private readonly Bucket _bucket;
@@ -29,9 +34,14 @@ internal sealed class DataModelListPersistingController : DataModelPersistingCon
 
 	private readonly DataModelReferenceTracker _referenceTracker;
 
-	private int _record;
+	/// <summary>
+	///     The count is stored once the list holds anything: a list that is restored without it was never stored, and the
+	///     entries it has are written then.
+	/// </summary>
+	private bool _countStored;
 
-	private bool _shrink;
+	/// <summary>The count that is stored: the indexes from it on have no keys.</summary>
+	private int _storedCount;
 
 	public DataModelListPersistingController(in Bucket bucket, DataModelReferenceTracker referenceTracker, DataModelList dataModelList)
 	{
@@ -39,13 +49,17 @@ internal sealed class DataModelListPersistingController : DataModelPersistingCon
 		_referenceTracker = referenceTracker ?? throw new ArgumentNullException(nameof(referenceTracker));
 		_list = dataModelList ?? throw new ArgumentNullException(nameof(dataModelList));
 
-		dataModelList.Change += OnRestoreChange;
-		Restore();
-		dataModelList.Change -= OnRestoreChange;
+		_countStored = bucket.TryGet(Key.Count, out _storedCount);
 
-		if (_shrink)
+		if (_countStored)
 		{
-			Shrink();
+			dataModelList.Change += OnRestoreChange;
+			Restore();
+			dataModelList.Change -= OnRestoreChange;
+		}
+		else
+		{
+			StoreList();
 		}
 
 		dataModelList.Change += OnChange;
@@ -57,16 +71,10 @@ internal sealed class DataModelListPersistingController : DataModelPersistingCon
 		{
 			case DataModelList.ChangeAction.RemoveAt:
 			case DataModelList.ChangeAction.Reset:
-			{
-				if (!entry.Value.IsUndefined || entry.Metadata is not null)
-				{
-					_shrink = true;
-				}
-
 				RemoveReferences(entry);
 
 				break;
-			}
+
 			case DataModelList.ChangeAction.Append:
 			case DataModelList.ChangeAction.SetAt:
 			case DataModelList.ChangeAction.InsertAt:
@@ -77,12 +85,9 @@ internal sealed class DataModelListPersistingController : DataModelPersistingCon
 				break;
 
 			case DataModelList.ChangeAction.SetCount:
-				var length = entry.Index;
-				_shrink = length < _list.Count;
-
 				foreach (var item in _list.Entries)
 				{
-					if (item.Index >= length)
+					if (item.Index >= entry.Index)
 					{
 						RemoveReferences(item);
 					}
@@ -98,127 +103,40 @@ internal sealed class DataModelListPersistingController : DataModelPersistingCon
 		}
 	}
 
+	/// <summary>
+	///     Sets every stored entry at its index. A list that is restored over a prefilled one (for example, the state
+	///     machine arguments, which are read from their own record on resume) keeps its entries that are not writable,
+	///     which are stored at the same indexes; its writable entries are cleared first, so their keys are not found twice.
+	/// </summary>
 	private void Restore()
 	{
-		// A list with entries, or with metadata only (an empty array is marked as an array), is written as a whole first.
-		if (_list.Count > 0 || _list.GetMetadata() is not null)
-		{
-			_shrink = true;
+		ClearWritableEntries();
 
-			if (_bucket.Nested(0).TryGet(Key.Operation, out Key _))
-			{
-				RemoveWritableEntries();
-			}
+		var metadata = _bucket.Nested(Key.Metadata).GetDataModelValue(_referenceTracker, _list.GetMetadata()).AsListOrDefault();
+
+		if (metadata != _list.GetMetadata())
+		{
+			_list.SetMetadataInternal(metadata, throwOnDeny: false);
 		}
 
-		while (true)
+		for (var index = 0; index < _storedCount; index++)
 		{
-			var recordBucket = _bucket.Nested(_record);
+			var entryBucket = _bucket.Nested(index);
 
-			if (!recordBucket.TryGet(Key.Operation, out Key operation))
-			{
-				break;
-			}
+			_list.TryGet(index, out var baseEntry);
 
-			switch (operation)
-			{
-				case Key.SetCsKey:
-				case Key.SetCiKey:
-				{
-					var caseInsensitive = operation == Key.SetCiKey;
-					recordBucket.TryGet(Key.Access, out DataModelAccess access);
-					var key = recordBucket.GetString(Key.Key);
+			entryBucket.TryGet(Key.Access, out DataModelAccess access);
+			var key = entryBucket.GetString(Key.Key);
+			var value = entryBucket.GetDataModelValue(_referenceTracker, baseEntry.Value);
+			var entryMetadata = entryBucket.Nested(Key.Metadata).GetDataModelValue(_referenceTracker, baseEntry.Metadata).AsListOrDefault();
 
-					Infra.NotNull(key);
-
-					_list.TryGet(key, caseInsensitive, out var baseEntry);
-
-					var value = recordBucket.GetDataModelValue(_referenceTracker, baseEntry.Value);
-					var metadata = recordBucket.Nested(Key.Metadata).GetDataModelValue(_referenceTracker, baseEntry.Metadata).AsListOrDefault();
-
-					_list.SetInternal(key, caseInsensitive, value, access, metadata, throwOnDeny: false);
-
-					break;
-				}
-				case Key.Append:
-				{
-					recordBucket.TryGet(Key.Access, out DataModelAccess access);
-					var key = recordBucket.GetString(Key.Key);
-
-					var value = recordBucket.GetDataModelValue(_referenceTracker, baseValue: default);
-					var metadata = recordBucket.Nested(Key.Metadata).GetDataModelValue(_referenceTracker, baseValue: default).AsListOrDefault();
-
-					_list.AddInternal(key, value, access, metadata, throwOnDeny: false);
-
-					break;
-				}
-				case Key.Set:
-				{
-					var index = recordBucket.GetInt32(Key.Index);
-					recordBucket.TryGet(Key.Access, out DataModelAccess access);
-					var key = recordBucket.GetString(Key.Key);
-
-					_list.TryGet(index, out var baseEntry);
-
-					var value = recordBucket.GetDataModelValue(_referenceTracker, baseEntry.Value);
-					var metadata = recordBucket.Nested(Key.Metadata).GetDataModelValue(_referenceTracker, baseEntry.Metadata).AsListOrDefault();
-
-					_list.SetInternal(index, key, value, access, metadata, throwOnDeny: false);
-
-					break;
-				}
-
-				case Key.Insert:
-				{
-					var index = recordBucket.GetInt32(Key.Index);
-					recordBucket.TryGet(Key.Access, out DataModelAccess access);
-					var key = recordBucket.GetString(Key.Key);
-
-					var value = recordBucket.GetDataModelValue(_referenceTracker, baseValue: default);
-					var metadata = recordBucket.Nested(Key.Metadata).GetDataModelValue(_referenceTracker, baseValue: default).AsListOrDefault();
-
-					_list.InsertInternal(index, key, value, access, metadata, throwOnDeny: false);
-
-					break;
-				}
-
-				case Key.Remove:
-				{
-					var index = recordBucket.GetInt32(Key.Index);
-					_list.RemoveInternal(index, throwOnDeny: false);
-
-					break;
-				}
-
-				case Key.SetLength:
-				{
-					var length = recordBucket.GetInt32(Key.Index);
-					_list.SetLengthInternal(length, throwOnDeny: false);
-
-					break;
-				}
-				case Key.SetMetadata:
-				{
-					var metadata = recordBucket.Nested(Key.Metadata).GetDataModelValue(_referenceTracker, _list.GetMetadata()).AsListOrDefault();
-					_list.SetMetadataInternal(metadata, throwOnDeny: false);
-
-					break;
-				}
-				default:
-					throw Infra.Unmatched(operation);
-			}
-
-			_record++;
+			_list.SetInternal(index, key, value, access, entryMetadata, throwOnDeny: false);
 		}
+
+		_list.SetLengthInternal(_storedCount, throwOnDeny: false);
 	}
 
-	/// <summary>
-	///     The log describes the whole list: its non-writable entries are written by index and its writable entries are
-	///     appended (see <see cref="Shrink" />). A list that is restored over a prefilled one (for example, the state
-	///     machine arguments, which are read from their own record on resume) keeps the entries the log sets by index and
-	///     drops its writable entries, which the log appends again.
-	/// </summary>
-	private void RemoveWritableEntries()
+	private void ClearWritableEntries()
 	{
 		if (_list.Access != DataModelAccess.Writable)
 		{
@@ -232,19 +150,18 @@ internal sealed class DataModelListPersistingController : DataModelPersistingCon
 			return;
 		}
 
-		for (var index = _list.Count - 1; index >= 0; index--)
+		foreach (var entry in _list.Entries)
 		{
-			if (_list.TryGet(index, out var entry) && entry.Access == DataModelAccess.Writable)
+			if (entry.Access == DataModelAccess.Writable)
 			{
-				_list.RemoveInternal(index, throwOnDeny: false);
+				_list.SetInternal(entry.Index, key: null, value: default, DataModelAccess.Writable, metadata: null, throwOnDeny: false);
 			}
 		}
 	}
 
-	private void Shrink()
+	/// <summary>The list is stored for the first time: the objects it holds get the references of this list.</summary>
+	private void StoreList()
 	{
-		_bucket.RemoveSubtree(Bucket.RootKey);
-
 		if (_list.Access != DataModelAccess.Writable)
 		{
 			_bucket.Add(Key.Access, _list.Access);
@@ -255,66 +172,19 @@ internal sealed class DataModelListPersistingController : DataModelPersistingCon
 			_bucket.Add(Key.CaseInsensitive, value: true);
 		}
 
-		_record = 0;
+		var metadata = new DataModelList.Entry(_list.GetMetadata());
+		StoreMetadata(metadata, replace: false);
+		AddReferences(metadata);
 
-		var metadata = _list.GetMetadata();
-
-		if (metadata is not null)
+		foreach (var entry in _list.Entries)
 		{
-			var recordBucket = _bucket.Nested(_record++);
-			recordBucket.Add(Key.Operation, Key.SetMetadata);
-			var entry = new DataModelList.Entry(metadata);
-			AddEntry(recordBucket, entry);
+			StoreEntry(entry.Index, entry);
+			AddReferences(entry);
 		}
 
-		if (_list.Access != DataModelAccess.Writable)
+		if (_list.Count > 0 || metadata.Metadata is not null)
 		{
-			foreach (var entry in _list.Entries)
-			{
-				Set(entry);
-			}
-		}
-		else if (!_list.HasItemAccess)
-		{
-			foreach (var entry in _list.Entries)
-			{
-				Append(entry);
-			}
-		}
-		else
-		{
-			foreach (var entry in _list.Entries)
-			{
-				if (entry.Access != DataModelAccess.Writable)
-				{
-					Set(entry);
-				}
-			}
-
-			foreach (var entry in _list.Entries)
-			{
-				if (entry.Access == DataModelAccess.Writable)
-				{
-					Append(entry);
-				}
-			}
-		}
-
-		return;
-
-		void Set(in DataModelList.Entry entry)
-		{
-			var recordBucket = _bucket.Nested(_record++);
-			recordBucket.Add(Key.Operation, Key.Set);
-			recordBucket.Add(Key.Index, entry.Index);
-			AddEntry(recordBucket, entry);
-		}
-
-		void Append(in DataModelList.Entry entry)
-		{
-			var recordBucket = _bucket.Nested(_record++);
-			recordBucket.Add(Key.Operation, Key.Append);
-			AddEntry(recordBucket, entry);
+			StoreCount(_list.Count);
 		}
 	}
 
@@ -322,119 +192,138 @@ internal sealed class DataModelListPersistingController : DataModelPersistingCon
 	{
 		switch (action)
 		{
+			// Raised before the entry is replaced.
 			case DataModelList.ChangeAction.Reset:
 				RemoveReferences(entry);
 
 				break;
 
+			// Raised after the entry is set: the count may have grown.
 			case DataModelList.ChangeAction.Append:
-			{
-				var recordBucket = _bucket.Nested(_record++);
-				recordBucket.Add(Key.Operation, Key.Append);
-				AddEntry(recordBucket, entry);
-				AddReferences(entry);
-
-				break;
-			}
 			case DataModelList.ChangeAction.SetCsKey:
-			{
-				var recordBucket = _bucket.Nested(_record++);
-				recordBucket.Add(Key.Operation, Key.SetCsKey);
-				AddEntry(recordBucket, entry);
-				AddReferences(entry);
-
-				break;
-			}
 			case DataModelList.ChangeAction.SetCiKey:
-			{
-				var recordBucket = _bucket.Nested(_record++);
-				recordBucket.Add(Key.Operation, Key.SetCiKey);
-				AddEntry(recordBucket, entry);
-				AddReferences(entry);
-
-				break;
-			}
 			case DataModelList.ChangeAction.SetAt:
-			{
-				var recordBucket = _bucket.Nested(_record++);
-				recordBucket.Add(Key.Index, entry.Index);
-				recordBucket.Add(Key.Operation, Key.Set);
-				AddEntry(recordBucket, entry);
+				StoreEntry(entry.Index, entry);
 				AddReferences(entry);
+				StoreCount(_list.Count);
 
 				break;
-			}
+
+			// Raised after the entries from the index on are moved one up.
 			case DataModelList.ChangeAction.InsertAt:
-			{
-				var recordBucket = _bucket.Nested(_record++);
-				recordBucket.Add(Key.Index, entry.Index);
-				recordBucket.Add(Key.Operation, Key.Insert);
-				AddEntry(recordBucket, entry);
+				for (var index = entry.Index; index < _list.Count; index++)
+				{
+					_list.TryGet(index, out var moved);
+					StoreEntry(index, moved);
+				}
+
 				AddReferences(entry);
+				StoreCount(_list.Count);
 
 				break;
-			}
+
+			// Raised before the entry is removed: the entries after it are moved one down.
 			case DataModelList.ChangeAction.RemoveAt:
 			{
 				RemoveReferences(entry);
 
-				var recordBucket = _bucket.Nested(_record++);
-				recordBucket.Add(Key.Operation, Key.Remove);
-				recordBucket.Add(Key.Index, entry.Index);
+				var last = _list.Count - 1;
+
+				for (var index = entry.Index; index < last; index++)
+				{
+					_list.TryGet(index + 1, out var moved);
+					StoreEntry(index, moved);
+				}
+
+				_bucket.Nested(last).RemoveSubtree(Bucket.RootKey);
+				StoreCount(last);
 
 				break;
 			}
+
+			// Raised before the count is set: the entry carries the new count in its index.
 			case DataModelList.ChangeAction.SetCount:
-			{
-				if (entry.Index < _list.Count)
+				foreach (var item in _list.Entries)
 				{
-					foreach (var e in _list.Entries)
+					if (item.Index >= entry.Index)
 					{
-						if (e.Index >= entry.Index)
-						{
-							RemoveReferences(e);
-						}
+						RemoveReferences(item);
+						_bucket.Nested(item.Index).RemoveSubtree(Bucket.RootKey);
 					}
 				}
 
-				var recordBucket = _bucket.Nested(_record++);
-				recordBucket.Add(Key.Operation, Key.SetLength);
-				recordBucket.Add(Key.Index, entry.Index);
+				StoreCount(entry.Index);
 
 				break;
-			}
+
+			// Raised before the metadata is set.
 			case DataModelList.ChangeAction.SetMetadata:
-			{
 				RemoveReferences(new DataModelList.Entry(_list.GetMetadata()));
-
-				var recordBucket = _bucket.Nested(_record++);
-				recordBucket.Add(Key.Operation, Key.SetMetadata);
-				AddEntry(recordBucket, entry);
+				StoreMetadata(entry, replace: _list.GetMetadata() is not null);
 				AddReferences(entry);
+				StoreCount(_list.Count);
 
 				break;
-			}
 
 			default:
 				throw Infra.Unmatched(action);
 		}
 	}
 
-	private void AddEntry(in Bucket bucket, in DataModelList.Entry entry)
+	private void StoreCount(int count)
 	{
-		bucket.Add(Key.Key, entry.Key);
-
-		if (entry.Access != DataModelAccess.Writable)
+		if (!_countStored || count != _storedCount)
 		{
-			bucket.Add(Key.Access, entry.Access);
+			_bucket.Add(Key.Count, count);
+			_storedCount = count;
+			_countStored = true;
+		}
+	}
+
+	private void StoreMetadata(in DataModelList.Entry entry, bool replace)
+	{
+		var metadataBucket = _bucket.Nested(Key.Metadata);
+
+		if (replace)
+		{
+			metadataBucket.RemoveSubtree(Bucket.RootKey);
 		}
 
 		if (entry.Metadata is not null)
 		{
-			bucket.Nested(Key.Metadata).SetDataModelValue(_referenceTracker, entry.Metadata);
+			metadataBucket.SetDataModelValue(_referenceTracker, entry.Metadata);
+		}
+	}
+
+	/// <summary>
+	///     Writes the entry under the index, in place of what was stored there (an index from the stored count on has
+	///     nothing): an empty entry leaves no keys.
+	/// </summary>
+	private void StoreEntry(int index, in DataModelList.Entry entry)
+	{
+		var entryBucket = _bucket.Nested(index);
+
+		if (index < _storedCount)
+		{
+			entryBucket.RemoveSubtree(Bucket.RootKey);
 		}
 
-		bucket.SetDataModelValue(_referenceTracker, entry.Value);
+		if (entry.Key is not null)
+		{
+			entryBucket.Add(Key.Key, entry.Key);
+		}
+
+		if (entry.Access != DataModelAccess.Writable)
+		{
+			entryBucket.Add(Key.Access, entry.Access);
+		}
+
+		if (entry.Metadata is not null)
+		{
+			entryBucket.Nested(Key.Metadata).SetDataModelValue(_referenceTracker, entry.Metadata);
+		}
+
+		entryBucket.SetDataModelValue(_referenceTracker, entry.Value);
 	}
 
 	private void AddReferences(in DataModelList.Entry entry)

@@ -177,7 +177,6 @@ public class OnDemandStateMachineHostTest
 	}
 
 	[TestMethod]
-	[Ignore("OnDemandStateMachineHost goes on after Stop: an event that becomes due then, and an unfinished tree that is not resumed yet, bring a state machine to memory in a stopped host")]
 	public async Task EventThatIsDueAfterTheHostStopped_IsNotReturned()
 	{
 		IStateMachineHost host = CreateHost();
@@ -190,6 +189,27 @@ public class OnDemandStateMachineHostTest
 		await WhenAllEnded();
 
 		VerifyReturned(Times.Never());
+	}
+
+	[TestMethod]
+	public async Task EventRefusedBeforeTheHostStopped_IsNotReturnedAgainAndStaysKept()
+	{
+		_scopeManager.Setup(static manager => manager.ReturnDueEvent(It.IsAny<SessionId>(), It.IsAny<SessionId>(), It.IsAny<PersistedScheduledEvent>(), It.IsAny<CancellationToken>()))
+					 .Throws(new EventRefusedException("Not in memory."));
+		_dueEvents.Writer.TryWrite(CreateDueEvent(CancellationToken.None));
+
+		IStateMachineHost host = CreateHost();
+
+		await host.Start();
+
+		VerifyReturned(Times.Once());
+
+		await host.Stop();
+		await WhenAllEnded();
+
+		VerifyReturned(Times.Once());
+		_scheduler.Verify(static scheduler => scheduler.CompleteEvent(It.IsAny<DueEvent>()), Times.Never);
+		Assert.IsEmpty(_recorder.Records.Where(static record => record.Level is Level.Error or Level.Warning));
 	}
 
 	/// <summary>Starts the host with these events due, and waits until it is done with them.</summary>

@@ -16,15 +16,16 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.Interpreter.Internal;
+using Xtate.Persistence.Internal;
 
 namespace Xtate.Persistence.Services;
 
+/// <summary>
+///     Keeps a queue in its bucket: every item under its index, and the indexes of the first item and of the one after
+///     the last under <see cref="Key.Head" /> and <see cref="Key.Tail" />, keys of their own that no item subtree holds.
+/// </summary>
 internal sealed class EntityQueuePersistingController<T> : IDisposable where T : class
 {
-	private const int Head = 0;
-
-	private const int Tail = 1;
-
 	private readonly Bucket _bucket;
 
 	private readonly EntityQueue<T> _entityQueue;
@@ -46,8 +47,8 @@ internal sealed class EntityQueuePersistingController<T> : IDisposable where T :
 		_entityQueue = entityQueue ?? throw new ArgumentNullException(nameof(entityQueue));
 		_store = store ?? throw new ArgumentNullException(nameof(store));
 
-		bucket.TryGet(Head, out _headIndex);
-		bucket.TryGet(Tail, out _tailIndex);
+		bucket.TryGet(Key.Head, out _headIndex);
+		bucket.TryGet(Key.Tail, out _tailIndex);
 
 		for (var i = _headIndex; i < _tailIndex; i++)
 		{
@@ -72,7 +73,7 @@ internal sealed class EntityQueuePersistingController<T> : IDisposable where T :
 		{
 			case EntityQueue<T>.ChangedAction.Enqueue:
 				var bucket = _bucket.Nested(_tailIndex++);
-				_bucket.Add(Tail, _tailIndex);
+				_bucket.Add(Key.Tail, _tailIndex);
 				_store(bucket, entity!);
 
 				break;
@@ -81,7 +82,7 @@ internal sealed class EntityQueuePersistingController<T> : IDisposable where T :
 				if (_entityQueue.Count > 1)
 				{
 					_bucket.RemoveSubtree(_headIndex++);
-					_bucket.Add(Head, _headIndex);
+					_bucket.Add(Key.Head, _headIndex);
 				}
 				else
 				{

@@ -65,36 +65,6 @@ public class PersistedEventSchedulerCoverageTest
 	}
 
 	[TestMethod]
-	public async Task DispatchStartRemovesPersistedEventBeforeSchedulerDisposal()
-	{
-		await using var storage = new TestTransactionalStorage();
-		var type = new FullUri("urn:persistent-scheduler");
-		var sendId = SendId.FromString("interrupted-dispatch");
-		var dispatchStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-		var firstRouter = CreateRouter(type);
-		firstRouter
-			.Setup(router => router.Dispatch(It.IsAny<IRouterEvent>(), It.IsAny<CancellationToken>()))
-			.Returns((IRouterEvent _, CancellationToken cancellationToken) => WaitUntilCancelled(dispatchStarted, cancellationToken));
-		var firstScheduler = CreateScheduler(storage, firstRouter.Object, new CapturingTaskMonitor());
-		await firstScheduler.InitializeAsync();
-
-		await firstScheduler.ScheduleEvent(CreateRouterEvent(delayMs: 0, type, sendId), CancellationToken.None);
-		var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-		await dispatchStarted.Task.WaitAsync(cts.Token);
-		await firstScheduler.DisposeAsync();
-
-		Assert.AreEqual(expected: 2, storage.CheckPointCount);
-
-		var resumedRouter = CreateRouter(type);
-		await using var resumedScheduler = CreateScheduler(storage, resumedRouter.Object, new CapturingTaskMonitor());
-		await resumedScheduler.InitializeAsync();
-
-		resumedRouter.Verify(
-			router => router.Dispatch(It.Is<IRouterEvent>(routerEvent => routerEvent.SendId == sendId), It.IsAny<CancellationToken>()),
-			Times.Never);
-	}
-
-	[TestMethod]
 	public async Task CancelEventCheckpointsAllEventsWithSameSendIdAsSingleBatch()
 	{
 		await using var storage = new TestTransactionalStorage();
@@ -162,7 +132,7 @@ public class PersistedEventSchedulerCoverageTest
 	}
 
 	[TestMethod]
-	public async Task DueEventThatCannotBeRemovedFromTheStorage_IsLoggedAsAnErrorWithItsSendIdAndNotSent()
+	public async Task DueEventThatCannotBeRemovedFromTheStorage_IsSentAndLoggedAsAWarningWithItsSendId()
 	{
 		await using var storage = new TestTransactionalStorage();
 		var type = new FullUri("urn:removal-fails");
@@ -179,10 +149,10 @@ public class PersistedEventSchedulerCoverageTest
 		await recorder.WaitFor(RemoveFailedEventId);
 
 		var record = recorder.Records.Single();
-		Assert.AreEqual(Level.Error, record.Level);
+		Assert.AreEqual(Level.Warning, record.Level);
 		Assert.Contains(substring: "not-removed-send", record.Message);
 		Assert.IsInstanceOfType<InvalidOperationException>(record.Entity);
-		router.Verify(static candidate => candidate.Dispatch(It.IsAny<IRouterEvent>(), It.IsAny<CancellationToken>()), Times.Never);
+		router.Verify(candidate => candidate.Dispatch(It.Is<IRouterEvent>(routerEvent => routerEvent.SendId == sendId), It.IsAny<CancellationToken>()), Times.Once);
 	}
 
 	[TestMethod]
@@ -229,13 +199,6 @@ public class PersistedEventSchedulerCoverageTest
 		router.Setup(candidate => candidate.CanHandle(type)).Returns(true);
 
 		return router;
-	}
-
-	private static async ValueTask WaitUntilCancelled(TaskCompletionSource dispatchStarted, CancellationToken cancellationToken)
-	{
-		dispatchStarted.SetResult();
-
-		await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
 	}
 
 	private static IRouterEvent CreateRouterEvent(int delayMs, FullUri type, SendId sendId)

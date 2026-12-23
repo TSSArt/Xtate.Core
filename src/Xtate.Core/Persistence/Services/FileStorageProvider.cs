@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.IO;
+using System.Text;
 using Xtate.IoBoundTask;
 using Xtate.Logging;
 
@@ -24,7 +25,7 @@ namespace Xtate.Persistence.Services;
 /// <summary>
 ///     Persists to the file system: a folder per partition (<c>host</c>, <c>sm-&lt;session id&gt;</c>) and a file per
 ///     key in it; storages without a partition are files directly in the directory. Partition and key are escaped
-///     (<see cref="Uri.EscapeDataString(string)" />) so any session id gives a valid file name.
+///     (<see cref="Escape" />) so any session id gives a valid file name of its own inside the directory.
 /// </summary>
 [InstantiatedByIoC]
 public class FileStorageProvider : IStorageProvider
@@ -160,5 +161,40 @@ public class FileStorageProvider : IStorageProvider
 
 	private string GetDirectory(string? partition) => partition is null ? RootDirectory : Path.Combine(RootDirectory, Escape(partition));
 
-	private static string Escape(string name) => Uri.EscapeDataString(name);
+	/// <summary>
+	///     The file name of a partition or a key. Lowercase ASCII letters, digits, <c>-</c> and <c>_</c> stay; every other
+	///     byte of the UTF-8 name, a capital letter and a dot too, is <c>%XX</c>. Two names never give file names that
+	///     differ by case only, and no file name is <c>.</c>, <c>..</c>, ends with a dot or is a device of Windows. The
+	///     empty name is refused: it would be the directory itself.
+	/// </summary>
+	/// <exception cref="ArgumentException">The name is empty.</exception>
+	private static string Escape(string name)
+	{
+		Infra.RequiresNonEmptyString(name);
+
+		var bytes = Encoding.UTF8.GetBytes(name);
+		var escaped = new StringBuilder(bytes.Length);
+
+		foreach (var b in bytes)
+		{
+			if (b is >= (byte)'a' and <= (byte)'z' or >= (byte)'0' and <= (byte)'9' or (byte)'-' or (byte)'_')
+			{
+				escaped.Append((char)b);
+			}
+			else
+			{
+				escaped.Append('%').Append(b.ToString(@"X2"));
+			}
+		}
+
+		var fileName = escaped.ToString();
+
+		return IsDeviceName(fileName) ? @"%" + ((byte)fileName[0]).ToString(@"X2") + fileName.Substring(1) : fileName;
+	}
+
+	/// <summary>The name opens a device on Windows (<c>con</c>, <c>prn</c>, <c>aux</c>, <c>nul</c>, <c>com1</c>–<c>com9</c>, <c>lpt1</c>–<c>lpt9</c>), not a file.</summary>
+	private static bool IsDeviceName(string name) =>
+		name is @"con" or @"prn" or @"aux" or @"nul"
+			or ['c', 'o', 'm', >= '1' and <= '9']
+			or ['l', 'p', 't', >= '1' and <= '9'];
 }

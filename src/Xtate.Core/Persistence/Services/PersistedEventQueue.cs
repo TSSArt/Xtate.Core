@@ -20,10 +20,32 @@ using Xtate.Interpreter.Services;
 
 namespace Xtate.Persistence.Services;
 
+/// <summary>
+///     The external queue of a persisted state machine. An event stays in the storage after it is read, until the context
+///     of the machine has written that it was processed (<see cref="ConsumedEvents" />).
+/// </summary>
 [InstantiatedByIoC]
-public class PersistedEventQueue(ITransactionalStorage storage)
-	: EventQueue(new PersistedChannel<IIncomingEvent>(storage, PersistedIncomingEvent.Store, PersistedIncomingEvent.Restore)), IAsyncDisposable
+public class PersistedEventQueue : EventQueue, IAsyncDisposable
 {
+	private readonly PersistedChannel<IIncomingEvent> _channel;
+
+	private readonly ITransactionalStorage _storage;
+
+	[CalledByIoC]
+	public PersistedEventQueue(ITransactionalStorage storage) : this(storage, new PersistedChannel<IIncomingEvent>(storage, PersistedIncomingEvent.Store, PersistedIncomingEvent.Restore)) { }
+
+	private PersistedEventQueue(ITransactionalStorage storage, PersistedChannel<IIncomingEvent> channel) : base(channel)
+	{
+		_storage = storage;
+		_channel = channel;
+	}
+
+	/// <summary>The number of the event read last. Events are numbered from one in the order they were dispatched.</summary>
+	public int LastReadEvent => _channel.LastRead;
+
+	/// <summary>The events up to <paramref name="number" /> are processed: they are not read again, also after a resume.</summary>
+	public void ConsumedEvents(int number) => _channel.Consumed(number);
+
 #region Interface IAsyncDisposable
 
 	public async ValueTask DisposeAsync()
@@ -41,11 +63,11 @@ public class PersistedEventQueue(ITransactionalStorage storage)
 	{
 		if (disposing)
 		{
-			storage.Dispose();
+			_storage.Dispose();
 		}
 
 		base.Dispose(disposing);
 	}
 
-	protected virtual ValueTask DisposeAsyncCore() => storage.DisposeAsync();
+	protected virtual ValueTask DisposeAsyncCore() => _storage.DisposeAsync();
 }

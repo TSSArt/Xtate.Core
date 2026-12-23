@@ -54,6 +54,8 @@ public class NoStateMachineContext : IStateMachinePersistenceContext
 	public Bucket GetStateBucket() => new(StateStorage);
 
 	[ExcludeFromCodeCoverage]
+	public void ExternalEventRecorded() { }
+
 	public ValueTask CheckPoint(int level) => default;
 
 	[ExcludeFromCodeCoverage]

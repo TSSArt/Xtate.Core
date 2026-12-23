@@ -24,6 +24,9 @@ namespace Xtate.Security;
 /// </summary>
 public sealed class SecurityContext
 {
+	/// <summary>Every permission that exists: the named values of <see cref="SecurityPermissions" /> without <see cref="SecurityPermissions.All" />.</summary>
+	private static readonly SecurityPermissions DefinedPermissions = GetDefinedPermissions();
+
 	private SecurityContext(SecurityPermissions permissions) => Permissions = permissions;
 
 	public SecurityPermissions Permissions { get; }
@@ -48,16 +51,21 @@ public sealed class SecurityContext
 	public static SecurityContext NoAccess { get; } = new(SecurityPermissions.None);
 
 	/// <summary>
-	///     The context with exactly <paramref name="permissions" />, for example the one a persisted state machine was
-	///     started with.
+	///     The context with <paramref name="permissions" />, for example the one a persisted state machine was started
+	///     with. Only <see cref="SecurityPermissions.All" /> grants a permission added later: a bit of any other value that
+	///     is no permission is dropped.
 	/// </summary>
-	public static SecurityContext Create(SecurityPermissions permissions) =>
-		permissions switch
+	public static SecurityContext Create(SecurityPermissions permissions)
+	{
+		if (permissions == SecurityPermissions.All)
 		{
-			SecurityPermissions.All  => FullAccess,
-			SecurityPermissions.None => NoAccess,
-			_                        => new SecurityContext(permissions)
-		};
+			return FullAccess;
+		}
+
+		var defined = permissions & DefinedPermissions;
+
+		return defined == SecurityPermissions.None ? NoAccess : new SecurityContext(defined);
+	}
 
 	/// <summary>The context has all of <paramref name="permissions" />.</summary>
 	public bool IsGranted(SecurityPermissions permissions) => (Permissions & permissions) == permissions;
@@ -99,4 +107,19 @@ public sealed class SecurityContext
 	}
 
 	public override string ToString() => Permissions.ToString();
+
+	private static SecurityPermissions GetDefinedPermissions()
+	{
+		var defined = SecurityPermissions.None;
+
+		foreach (SecurityPermissions permission in Enum.GetValues(typeof(SecurityPermissions)))
+		{
+			if (permission != SecurityPermissions.All)
+			{
+				defined |= permission;
+			}
+		}
+
+		return defined;
+	}
 }

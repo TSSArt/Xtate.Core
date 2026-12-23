@@ -167,7 +167,8 @@ public class StateMachinePersistedContextCoverageTest
 				   XDataModelProperties = [],
 				   StateMachineSessionId = Mock.Of<IStateMachineSessionId>(static value => value.SessionId == SessionId.FromString("persisted-session")),
 				   InterpreterModel = Mock.Of<IInterpreterModel>(value => value.EntityMap == entityMap),
-				   Storage = storage
+				   Storage = storage,
+				   EventQueue = new PersistedEventQueue(new MemoryTransactionalStorage())
 			   };
 	}
 
