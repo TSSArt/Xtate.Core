@@ -184,7 +184,7 @@ public class OnDemandLogRecordsTest
 
 		Assert.AreEqual(level, problem.Level);
 		Assert.AreEqual(eventId, problem.EventId);
-		Assert.Contains(sessionId.Value, problem.Message);
+		Assert.Contains(sessionId.Value, problem.Message!);
 	}
 
 	/// <summary>A machine that was started, suspended, and is not in memory.</summary>

@@ -21,6 +21,10 @@ namespace Xtate.StateMachineHost;
 
 public interface IExternalService
 {
+	/// <summary>
+	///     The result of the service. It ends, cancelled if need be, once the scope of the service is disposed: the suspend of
+	///     the invoking machine waits for it.
+	/// </summary>
 	ValueTask<DataModelValue> GetResult();
 
 	/// <summary>

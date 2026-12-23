@@ -95,5 +95,7 @@ internal sealed class Labels : ILogController
 		}
 	}
 
+	public Task WaitForAny(params string[] labels) => _changed.WaitFor(() => labels.Any(label => Count(label) > 0), () => $"any of '{string.Join(separator: "', '", labels)}'. Labels: {this}");
+
 	public Task WaitFor(string label, int count) => _changed.WaitFor(() => Count(label) >= count, () => $"'{label}' #{count}. Labels: {this}");
 }

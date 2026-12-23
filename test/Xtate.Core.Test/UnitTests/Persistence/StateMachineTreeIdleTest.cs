@@ -312,7 +312,7 @@ public class StateMachineTreeIdleTest
 		var record = _recorder.Records.Single(r => r.Level is Level.Warning or Level.Error);
 		Assert.AreEqual(Level.Warning, record.Level);
 		Assert.AreEqual(HandOverFailedEventId, record.EventId);
-		Assert.Contains(Root.Value, record.Message);
+		Assert.Contains(Root.Value, record.Message!);
 		Assert.IsInstanceOfType<InvalidOperationException>(record.Entity);
 	}
 
@@ -328,7 +328,7 @@ public class StateMachineTreeIdleTest
 		var record = _recorder.Records.Single(r => r.Level is Level.Warning or Level.Error);
 		Assert.AreEqual(Level.Error, record.Level);
 		Assert.AreEqual(MachineCannotAnswerEventId, record.EventId);
-		Assert.Contains(Root.Value, record.Message);
+		Assert.Contains(Root.Value, record.Message!);
 		Assert.IsInstanceOfType<InvalidOperationException>(record.Entity);
 	}
 

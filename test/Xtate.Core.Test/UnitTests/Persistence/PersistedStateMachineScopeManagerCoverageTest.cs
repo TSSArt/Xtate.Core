@@ -229,7 +229,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 
 		var record = recorder.Records.Single(r => r.Level == Level.Warning);
 		Assert.AreEqual(NotKeptEventId, record.EventId);
-		Assert.Contains(substring: "not-kept-session", record.Message);
+		Assert.Contains(substring: "not-kept-session", record.Message!);
 		Assert.IsEmpty(snapshots.Items, message: "A machine that keeps nothing is not resumed.");
 	}
 
@@ -255,7 +255,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 
 		var record = recorder.Records.Single(r => r.Level == Level.Error);
 		Assert.AreEqual(ResumeFailedEventId, record.EventId);
-		Assert.Contains(substring: "resume-fails-session", record.Message);
+		Assert.Contains(substring: "resume-fails-session", record.Message!);
 		Assert.IsInstanceOfType<DependencyInjectionException>(record.Entity);
 	}
 
@@ -279,7 +279,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		await Assert.ThrowsExactlyAsync<DependencyInjectionException>(async () => await secondManager.ResumeAll());
 		await Assert.ThrowsExactlyAsync<DependencyInjectionException>(async () => await secondManager.ResumeAll());
 
-		Assert.HasCount(expected: 2, recorder.Records.Where(r => r.EventId == ResumeFailedEventId && r.Message.Contains("resume-again-session")));
+		Assert.HasCount(expected: 2, recorder.Records.Where(r => r.EventId == ResumeFailedEventId && r.Message!.Contains("resume-again-session")));
 	}
 
 	[TestMethod]
@@ -305,8 +305,8 @@ public class PersistedStateMachineScopeManagerCoverageTest
 
 		var record = recorder.Records.Single(r => r.Level == Level.Error);
 		Assert.AreEqual(CleanupFailedEventId, record.EventId);
-		Assert.Contains(substring: "cleanup-fails-session", record.Message);
-		Assert.Contains(substring: "remove storage", record.Message);
+		Assert.Contains(substring: "cleanup-fails-session", record.Message!);
+		Assert.Contains(substring: "remove storage", record.Message!);
 		Assert.IsInstanceOfType<IOException>(record.Entity);
 	}
 

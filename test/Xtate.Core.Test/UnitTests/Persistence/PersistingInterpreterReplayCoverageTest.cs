@@ -362,6 +362,7 @@ public class PersistingInterpreterReplayCoverageTest
 			StateMachinePersistenceContext = context,
 			PersistenceOptions = Mock.Of<IPersistenceOptions>(value => value.PersistenceLevel == level),
 			SuspendSignal = suspend ?? Mock.Of<ISuspendSignal>(),
+			ParentStateMachineSessionId = null,
 			InterpreterModel = model!, StateMachineRuntimeError = new StateMachineRuntimeError(new ScopeObject()),
 			StateMachineArguments = null!, DataConverter = new DataConverter(Mock.Of<ICaseSensitivity>()), CaseSensitivity = Mock.Of<ICaseSensitivity>(), EventReader = reader!,
 			Logger = Mock.Of<ILogger<StateMachineInterpreter>>(), PersistingLogger = Mock.Of<ILogger<StateMachinePersistingInterpreter>>(),

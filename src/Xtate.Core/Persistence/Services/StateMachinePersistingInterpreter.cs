@@ -23,6 +23,7 @@ using Xtate.Interpreter.Services;
 using Xtate.Logging;
 using Xtate.Persistence.Extensions;
 using Xtate.StateMachine;
+using Xtate.StateMachineHost;
 
 namespace Xtate.Persistence.Services;
 
@@ -62,6 +63,9 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 	}
 
 	public required ISuspendSignal SuspendSignal { private get; [SetByIoC] init; }
+
+	/// <summary>Set for a state machine that another one invoked.</summary>
+	public required IParentStateMachineSessionId? ParentStateMachineSessionId { private get; [SetByIoC] init; }
 
 	public required ILogger<StateMachinePersistingInterpreter> PersistingLogger { private get; [SetByIoC] init; }
 
@@ -337,16 +341,25 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 		Exit(StateBagKey.Interpret);
 	}
 
+	/// <summary>
+	///     An invoked state machine that gets to its final state during a suspend is suspended in it: the one that invoked it
+	///     takes no event any more and would not learn of the end. The invoked one ends after the resume.
+	/// </summary>
 	protected override async ValueTask MainEventLoop()
 	{
-		if (Enter(StateBagKey.MainEventLoop))
+		if (!Enter(StateBagKey.MainEventLoop))
 		{
-			return;
+			await base.MainEventLoop().ConfigureAwait(false);
+
+			Exit(StateBagKey.MainEventLoop);
 		}
 
-		await base.MainEventLoop().ConfigureAwait(false);
+		if (ParentStateMachineSessionId is not null && SuspendSignal.IsSuspendRequested)
+		{
+			await CheckPoint(PersistenceLevel.StableState).ConfigureAwait(false);
 
-		Exit(StateBagKey.MainEventLoop);
+			await ExternalQueueCompleted().ConfigureAwait(false);
+		}
 	}
 
 	protected override async ValueTask ExitSteps()

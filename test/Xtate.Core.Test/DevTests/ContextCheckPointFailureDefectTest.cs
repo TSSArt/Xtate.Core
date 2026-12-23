@@ -16,7 +16,13 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.IO;
+using System.Threading;
 using Xtate.Core.Test.UnitTests.Persistence;
+using Xtate.DataModel;
+using Xtate.DataTypes;
+using Xtate.ExternalServices;
+using Xtate.IoC;
+using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
@@ -77,6 +83,47 @@ public class ContextCheckPointFailureDefectTest
 
 		// The machine is resumed in 's', and 'go' is still in its queue: it takes the machine to 't' before 'probe'.
 		Assert.AreEqual(expected: "probe-in-t", resumed.Labels.ToString());
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(60000)]
+	public async Task ContextCheckPointFailsWhileAnInvokeRuns_TheInvokeRunsAgainAfterTheResume()
+	{
+		const string invoking = $"""
+								 <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="s">
+								   <state id="s">
+								     <invoke id="work" type="{WorkService.ServiceType}" />
+								     <transition event="go" target="t" />
+								     <transition event="error"><log label="error" /></transition>
+								   </state>
+								   <state id="t" />
+								 </scxml>
+								 """;
+
+		var sessionId = SessionId.FromString("context-checkpoint-failure-invoke");
+		var storage = new FailingMachineStorage(new CrashStorage());
+		CrashStorage crashed;
+
+		await using (var host = new PersistedTestHost(storage, configure: WorkService.Register))
+		{
+			var result = await host.Start(invoking, sessionId);
+			await host.Labels.WaitFor(label: "work-run", count: 1);
+			await host.States.WaitFor(state: "Waiting", count: 1);
+
+			storage.FailNextContextCheckPoint();
+			await host.Send(sessionId, name: "ping");
+
+			await Assert.ThrowsExactlyAsync<CheckPointFailedException>(async () => await result.GetResult());
+
+			crashed = await storage.Copy();
+		}
+
+		await using var resumed = new PersistedTestHost(crashed, configure: WorkService.Register);
+		await resumed.Resume();
+		await resumed.Labels.WaitFor(label: "work-run", count: 1);
+
+		Assert.AreEqual(expected: "work-restore, work-run", resumed.Labels.ToString());
 	}
 
 	[TestMethod]
@@ -169,5 +216,37 @@ public class ContextCheckPointFailureDefectTest
 		await result.GetResult();
 
 		Assert.AreEqual(expected: "probe-in-t", host.Labels.ToString());
+	}
+
+	/// <summary>Works until it is cancelled, and tells in the labels of the host when it is restored and when it runs.</summary>
+	[InstantiatedByIoC]
+	private sealed class WorkService : ExternalServiceBase, IResumableExternalService
+	{
+		public const string ServiceType = "urn:test:context-checkpoint-failure";
+
+		[InstantiatedByIoC]
+		public sealed class Provider() : ExternalServiceProviderBase<WorkService>(ServiceType);
+
+		public required ILogController Labels { private get; [SetByIoC] init; }
+
+	#region Interface IResumableExternalService
+
+		public ValueTask RestoreExecutionState() => Labels.Log(Level.Info, message: "work-restore", arguments: default);
+
+	#endregion
+
+		public static void Register(IServiceCollection services)
+		{
+			services.AddType<WorkService>();
+			services.AddImplementation<Provider>().For<IExternalServiceProvider>();
+		}
+
+		protected override async ValueTask<DataModelValue> Execute()
+		{
+			await Labels.Log(Level.Info, message: "work-run", arguments: default);
+			await Task.Delay(Timeout.Infinite, DestroyToken);
+
+			return default;
+		}
 	}
 }

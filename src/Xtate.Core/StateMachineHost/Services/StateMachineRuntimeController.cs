@@ -75,11 +75,14 @@ public class StateMachineRuntimeController : IStateMachineController, IAsyncInit
 		await StateMachineStatus.WhenAccepted().ConfigureAwait(false);
 	}
 
+	/// <summary>Runs the state machine to its end. Its scope is disposed only after this returned.</summary>
+	protected virtual ValueTask<DataModelValue> Run() => StateMachineInterpreter.Run();
+
 	private async ValueTask<DataModelValue> ExecuteAsync()
 	{
 		try
 		{
-			var result = await StateMachineInterpreter.Run().ConfigureAwait(false);
+			var result = await Run().ConfigureAwait(false);
 
 			StateMachineStatus.ForceCompleted();
 

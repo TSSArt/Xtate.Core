@@ -66,7 +66,7 @@ public class PersistedExternalServiceController : ExternalServiceController
 			return ValueTask.FromException(suspendedException);
 		}
 
-		if (exception is OperationCanceledException && SuspendSignal.IsSuspendRequested)
+		if (SuspendSignal.IsSuspendRequested)
 		{
 			return Suspend(exception);
 		}
@@ -74,15 +74,23 @@ public class PersistedExternalServiceController : ExternalServiceController
 		return base.HandleExecutionException(exception);
 	}
 
-	/// <summary>The cancellation of the invoke is a suspend: the invoke is kept and runs again after the resume.</summary>
-	private async ValueTask Suspend(Exception cancellation)
+	/// <summary>
+	///     The suspend cancelled the service, or the state machine takes no event any more and would never learn how the invoke
+	///     ended: the invoke is kept and runs again after the resume.
+	/// </summary>
+	private async ValueTask Suspend(Exception exception)
 	{
-		if (Logger.IsEnabled(Level.Debug))
+		// The state machine does not learn of a service that failed at the suspend: the failure is told only here.
+		var level = exception is OperationCanceledException ? Level.Debug : Level.Warning;
+
+		if (Logger.IsEnabled(level))
 		{
-			await Logger.Write(Level.Debug, SuspendedEventId, $@"The invoke is cancelled by the suspend and is suspended. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}].")
+			await Logger.Write(
+							level, SuspendedEventId,
+							$@"The invoke is suspended with its state machine. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Exception: [{exception.GetType().Name:@exceptionType}].", exception)
 						.ConfigureAwait(false);
 		}
 
-		throw new ExternalServiceSuspendedException(Resources.Exception_ExternalServiceHasBeenSuspended, cancellation) { Owner = this };
+		throw new ExternalServiceSuspendedException(Resources.Exception_ExternalServiceHasBeenSuspended, exception) { Owner = this };
 	}
 }

@@ -66,9 +66,9 @@ public class FileStorageProviderRecordsTest
 		var record = recorder.Records.Single();
 		Assert.AreEqual(Level.Error, record.Level);
 		Assert.AreEqual(StorageUnreadableEventId, record.EventId);
-		Assert.Contains(substring: "sm-damaged", record.Message);
-		Assert.Contains(substring: "ctx", record.Message);
-		Assert.Contains(_directory, record.Message);
+		Assert.Contains(substring: "sm-damaged", record.Message!);
+		Assert.Contains(substring: "ctx", record.Message!);
+		Assert.Contains(_directory, record.Message!);
 		Assert.IsInstanceOfType<PersistenceException>(record.Entity);
 
 		// The file is closed: it can be deleted.
@@ -101,7 +101,7 @@ public class FileStorageProviderRecordsTest
 		var record = recorder.Records.Single();
 		Assert.AreEqual(Level.Debug, record.Level);
 		Assert.AreEqual(StorageRemovedEventId, record.EventId);
-		Assert.Contains(substring: "sm-removed", record.Message);
+		Assert.Contains(substring: "sm-removed", record.Message!);
 		Assert.IsFalse(Directory.Exists(Path.Combine(_directory, path2: "sm-removed")));
 	}
 

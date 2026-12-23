@@ -293,8 +293,8 @@ public class OnDemandStateMachineHostTest
 
 		Assert.AreEqual(level, record.Level);
 		Assert.AreEqual(eventId, record.EventId);
-		Assert.Contains(substring: "kept-machine", record.Message);
-		Assert.Contains(substring: "kept-send", record.Message);
+		Assert.Contains(substring: "kept-machine", record.Message!);
+		Assert.Contains(substring: "kept-send", record.Message!);
 	}
 
 	private DueEvent CreateDueEvent(CancellationToken token)

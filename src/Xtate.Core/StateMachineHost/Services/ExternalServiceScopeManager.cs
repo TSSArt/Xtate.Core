@@ -256,17 +256,33 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 		}
 	}
 
+	/// <summary>Disposes the scope of every invoke, also when one of them fails: a scope that is left out keeps its service running.</summary>
 	protected virtual async ValueTask DisposeAsyncCore()
 	{
 		if (_scopes is { } scopes)
 		{
+			List<Exception>? exceptions = null;
+
 			_scopes = null;
 
 			while (scopes.TryTake(out var invokeId, out var serviceScope))
 			{
-				ExternalServiceCollection.Unregister(invokeId);
+				try
+				{
+					ExternalServiceCollection.Unregister(invokeId);
 
-				await serviceScope.DisposeAsync().ConfigureAwait(false);
+					await serviceScope.DisposeAsync().ConfigureAwait(false);
+				}
+				catch (Exception ex)
+				{
+					exceptions ??= [];
+					exceptions.Add(ex);
+				}
+			}
+
+			if (exceptions is not null)
+			{
+				throw new AggregateException(exceptions);
 			}
 		}
 	}

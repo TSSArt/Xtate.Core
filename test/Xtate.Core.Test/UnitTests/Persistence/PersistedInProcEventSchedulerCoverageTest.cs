@@ -150,7 +150,7 @@ public class PersistedEventSchedulerCoverageTest
 
 		var record = recorder.Records.Single();
 		Assert.AreEqual(Level.Warning, record.Level);
-		Assert.Contains(substring: "not-removed-send", record.Message);
+		Assert.Contains(substring: "not-removed-send", record.Message!);
 		Assert.IsInstanceOfType<InvalidOperationException>(record.Entity);
 		router.Verify(candidate => candidate.Dispatch(It.Is<IRouterEvent>(routerEvent => routerEvent.SendId == sendId), It.IsAny<CancellationToken>()), Times.Once);
 	}

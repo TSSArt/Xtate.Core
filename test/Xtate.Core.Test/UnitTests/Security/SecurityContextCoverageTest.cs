@@ -117,9 +117,11 @@ public class SecurityContextCoverageTest
 	{
 		var ioBoundTask = new GuardedIoBoundTask { SchedulerLogger = Mock.Of<ILogger<IoBoundTaskScheduler>>(), SecurityContext = SecurityContext.Restricted };
 
-		Assert.AreSame(ioBoundTask.Factory, ioBoundTask.Factory);
-		Assert.AreEqual(expected: 2, ioBoundTask.Factory.Scheduler!.MaximumConcurrencyLevel);
-		Assert.AreEqual(expected: 5, await ioBoundTask.Factory.StartNew(static () => 5));
+		var factory = ioBoundTask.Factory;
+
+		Assert.AreSame(factory, ioBoundTask.Factory);
+		Assert.AreEqual(expected: 2, factory.Scheduler!.MaximumConcurrencyLevel);
+		Assert.AreEqual(expected: 5, await factory.StartNew(static () => 5));
 	}
 
 	[TestMethod]

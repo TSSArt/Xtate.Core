@@ -249,7 +249,9 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 		{
 			var result = await Start(externalServiceClass, new PersistedExternalServiceState(this, invokeData), token).ConfigureAwait(false);
 
-			return new ExternalServiceResult(WaitForCompletionAndRemoveStorage(invokeData, result));
+			invokeData.End = WaitForCompletionAndRemoveStorage(invokeData, result);
+
+			return new ExternalServiceResult(invokeData.End);
 		}
 		catch (Exception ex)
 		{
@@ -374,27 +376,41 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 		try
 		{
-			if (!_invokes.TryRemove(new KeyValuePair<InvokeId, PersistedInvokeData>(invokeData.InvokeId, invokeData)))
+			if (!_invokes.TryGetValue(invokeData.InvokeId, out var keptInvoke) || !ReferenceEquals(keptInvoke, invokeData))
 			{
 				return;
 			}
 
 			_log.Append((int)RecordType.Removed).Add(RefIdKey, invokeData.RefId);
 
-			try
-			{
-				await _log.Commit().ConfigureAwait(false);
-			}
-			catch
-			{
-				_invokes[invokeData.InvokeId] = invokeData;
+			await _log.Commit().ConfigureAwait(false);
 
-				throw;
-			}
+			_invokes.TryRemove(new KeyValuePair<InvokeId, PersistedInvokeData>(invokeData.InvokeId, invokeData));
 		}
 		finally
 		{
 			_lock.Release();
+		}
+	}
+
+	/// <summary>
+	///     Returns when the end of every invoke is written: the state machine may know already that an invoke has ended, and
+	///     without its record the next host would start that invoke again. The disposal of its scope ends a service that still
+	///     runs.
+	/// </summary>
+	protected override async ValueTask DisposeAsyncCore()
+	{
+		try
+		{
+			await base.DisposeAsyncCore().ConfigureAwait(false);
+		}
+		finally
+		{
+			foreach (var invokeData in _invokes.Values)
+			{
+				// Only its end matters here: its failure is logged where it happened.
+				await Task.WhenAny(invokeData.End).ConfigureAwait(false);
+			}
 		}
 	}
 

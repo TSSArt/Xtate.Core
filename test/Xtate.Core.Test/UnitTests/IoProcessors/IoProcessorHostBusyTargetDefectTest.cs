@@ -55,7 +55,7 @@ public class IoProcessorHostBusyTargetDefectTest
 		var options = Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == new HttpIoProcessorOptions { Binding = address, PublicBaseUrl = address });
 		var monitor = new RecordingTaskMonitor();
 		using var client = new HttpClient(new HttpClientHandler { UseProxy = false });
-		using var host = new HttpIoProcessorHost(options)
+		using var host = new LoopbackHttpHost(options)
 						 {
 							 Logger = Mock.Of<ILogger<HttpIoProcessorHost>>(),
 							 HttpController = new HttpController(options)
@@ -65,7 +65,12 @@ public class IoProcessorHostBusyTargetDefectTest
 							 DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor, LoggerBase = Mock.Of<ILogger<ResilientIoProcessorHostBase>>()
 						 };
 
-		await AssertFreeIsNotHeldUp(host, monitor, (target, token) => client.PostAsync(address + "session/" + target.Value, content: null, token));
+		await AssertFreeIsNotHeldUp(
+			host, monitor, async (target, token) =>
+						   {
+							   await host.Started.Task.WaitAsync(token);
+							   await client.PostAsync(address + "session/" + target.Value, content: null, token);
+						   });
 	}
 
 	[TestMethod]

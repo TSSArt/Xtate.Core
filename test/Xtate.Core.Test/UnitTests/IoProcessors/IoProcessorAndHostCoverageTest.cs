@@ -731,19 +731,6 @@ public class IoProcessorAndHostCoverageTest
 		return routerEvent.Object;
 	}
 
-	private sealed class LoopbackHttpHost(IOptions<HttpIoProcessorOptions> options) : HttpIoProcessorHost(options)
-	{
-		public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-		public bool IsListening => Listener.IsListening;
-
-		protected override void StartListener()
-		{
-			base.StartListener();
-			Started.SetResult();
-		}
-	}
-
 	[SuppressMessage(category: "ReSharper", checkId: "RedundantOverriddenMember")]
 	private sealed class TestIoProcessorHost : IoProcessorHostBase
 	{

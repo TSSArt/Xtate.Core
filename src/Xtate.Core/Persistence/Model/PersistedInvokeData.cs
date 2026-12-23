@@ -57,6 +57,9 @@ public record PersistedInvokeData : InvokeData, IStoreSupport
 	/// </summary>
 	public DataModelValue State { get; set; }
 
+	/// <summary>Completes when the invoke is suspended, or has ended and this is written.</summary>
+	internal Task End { get; set; } = Task.CompletedTask;
+
 #region Interface IStoreSupport
 
 	public void Store(Bucket bucket)

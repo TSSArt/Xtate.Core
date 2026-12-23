@@ -55,11 +55,7 @@ public class LazyIdCoverageTest
 
 		Assert.IsTrue(left.Equals(TestHelper.Opaque<object>(left)));
 		Assert.IsTrue(left.Equals(same));
-		Assert.IsTrue(left == same);
-		Assert.IsFalse(left != same);
 		Assert.IsFalse(left.Equals(different));
-		Assert.IsFalse(left == different);
-		Assert.IsTrue(left != different);
 		Assert.IsFalse(left.Equals(TestHelper.Opaque<object>(otherType)));
 		Assert.IsFalse(left.Equals(null));
 		Assert.IsFalse(unmaterialized.Equals(new TestLazyId()));
@@ -99,10 +95,6 @@ public class LazyIdCoverageTest
 
 			return $"generated-{GetHashCode():x8}";
 		}
-
-		public static bool operator ==(TestLazyId? left, TestLazyId? right) => Equals(left, right);
-
-		public static bool operator !=(TestLazyId? left, TestLazyId? right) => !Equals(left, right);
 	}
 
 	private sealed class OtherLazyId(string id) : LazyId(id)

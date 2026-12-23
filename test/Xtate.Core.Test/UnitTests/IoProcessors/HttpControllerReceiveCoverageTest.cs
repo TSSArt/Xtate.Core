@@ -247,7 +247,7 @@ public class HttpControllerReceiveCoverageTest
 	{
 		var baseUrl = $"http://localhost:{TestPort.Next()}/";
 		var options = new HttpIoProcessorOptions { Binding = baseUrl, PublicBaseUrl = baseUrl, MaxMessageSize = kind == "oversize" ? 2 : 4096 };
-		using var host = new LoopbackHost(Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options))
+		using var host = new LoopbackHttpHost(Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options))
 						 {
 							 Logger = Mock.Of<ILogger<HttpIoProcessorHost>>(),
 							 HttpController = CreateController(options, dispatcher),
@@ -289,15 +289,4 @@ public class HttpControllerReceiveCoverageTest
 			ExternalEventDispatcher = dispatcher,
 			HttpClientFactory = () => new HttpClient()
 		};
-
-	private sealed class LoopbackHost(IOptions<HttpIoProcessorOptions> options) : HttpIoProcessorHost(options)
-	{
-		public TaskCompletionSource<bool> Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-		protected override void StartListener()
-		{
-			base.StartListener();
-			Started.SetResult(true);
-		}
-	}
 }

@@ -81,11 +81,30 @@ public class SessionIdOfRecordsTest
 	}
 
 	[TestMethod]
+	[Timeout(30000)]
 	public async Task RecordsOfAnInvoke_HaveTheSessionIdOfTheStateMachineThatInvokes()
 	{
-		var log = await Run();
+		var written = new TaskCompletionSource<RecordingLog.Entry>(TaskCreationOptions.RunContinuationsAsynchronously);
+		var log = new RecordingLog
+				  {
+					  OnWrite = entry =>
+								{
+									if (entry.Source == typeof(ExternalServiceScopeManager))
+									{
+										written.TrySetResult(entry);
+									}
 
-		var record = log.Entries.First(static entry => entry.Source == typeof(ExternalServiceScopeManager));
+									return default;
+								}
+				  };
+
+		await using var container = CreateContainer(log);
+		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
+
+		// The end of the invoke is recorded in the background: the state machine must not end before.
+		await scopeManager.Start(CreateParent(Parent.Replace(oldValue: "done.invoke", newValue: "never")), SecurityContext.Standard);
+		var record = await written.Task;
+		await scopeManager.DestroyAll();
 
 		Assert.AreEqual(expected: "parent-session", record.Parameters.Single(static parameter => parameter.Name == ContextSessionId).Value?.ToString());
 	}
@@ -102,11 +121,15 @@ public class SessionIdOfRecordsTest
 	{
 		var log = new RecordingLog();
 
-		await using var container = Container.Create<StateMachineProcessorModule>(services => services.AddConstant<ILogProvider>(log));
+		await using var container = CreateContainer(log);
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 
-		await scopeManager.Execute(new ScxmlStringStateMachine(Parent) { SessionId = SessionId.FromString("parent-session") }, SecurityContext.Standard);
+		await scopeManager.Execute(CreateParent(Parent), SecurityContext.Standard);
 
 		return log;
 	}
+
+	private static Container CreateContainer(RecordingLog log) => Container.Create<StateMachineProcessorModule>(services => services.AddConstant<ILogProvider>(log));
+
+	private static ScxmlStringStateMachine CreateParent(string scxml) => new(scxml) { SessionId = SessionId.FromString("parent-session") };
 }

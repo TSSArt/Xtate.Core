@@ -153,7 +153,7 @@ public class LocalSuspendedEventSchedulerTest
 
 		var problem = _recorder.Records.Single(static record => record.Level is Level.Error);
 		Assert.AreEqual(expected: 15101, problem.EventId);
-		Assert.Contains(Session.Value, problem.Message);
+		Assert.Contains(Session.Value, problem.Message!);
 		Assert.AreEqual(expected: 1, await CountRecords());
 	}
 

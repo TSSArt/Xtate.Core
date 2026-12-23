@@ -18,13 +18,16 @@
 using System.IO;
 using System.Threading;
 using Xtate.Class;
+using Xtate.Core.Test.UnitTests.Persistence;
 using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.ExternalServices;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
+using Xtate.Persistence.Services;
 using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
@@ -44,6 +47,8 @@ namespace Xtate.Core.Test.DevTests;
 public class PersistedInvokesKeptTest
 {
 	private const string ServiceType = "urn:test:persisted-invokes-kept";
+
+	private const int InvokesNotEndedEventId = 15931;
 
 	private const string None = "(none)";
 
@@ -129,6 +134,71 @@ public class PersistedInvokesKeptTest
 		CollectionAssert.AreEqual(new[] { None }, run.Works.Seen("b"));
 		CollectionAssert.AreEqual(new[] { None }, run.Works.Seen("c"));
 		Assert.AreEqual(expected: 0, run.Labels.Count("error"));
+	}
+
+	/// <summary>The state machine has learned that the invoke ended; the suspend comes before this is written.</summary>
+	[TestMethod]
+	[Timeout(60000)]
+	public async Task HostSuspendedWhileTheEndOfAnInvokeIsWritten_TheInvokeIsNotStartedAgain()
+	{
+		var run = new Run("persisted-invokes-end-held");
+
+		await using (var host = await run.StartHost())
+		{
+			await host.StartMachine(Machine);
+			var a = await run.Works.Running(invokeId: "a", run: 1);
+			var b = await run.Works.Running(invokeId: "b", run: 1);
+			await run.Works.Running(invokeId: "c", run: 1);
+
+			// The suspend ends the other services when it ends the invokes.
+			var writing = run.Storage.HoldNextInvokeWrite(b.Ended);
+			a.Complete();
+			await run.Labels.WaitFor(label: "a-done", count: 1);
+			await writing;
+
+			await host.Suspend();
+		}
+
+		await using (var host = await run.StartHost())
+		{
+			await host.Resumed();
+			await host.Suspend();
+		}
+
+		CollectionAssert.AreEqual(new[] { None }, run.Works.Seen("a"));
+		CollectionAssert.AreEqual(new[] { None, None }, run.Works.Seen("b"));
+		CollectionAssert.AreEqual(new[] { None, None }, run.Works.Seen("c"));
+	}
+
+	[TestMethod]
+	[Timeout(60000)]
+	public async Task ServicesThatFailToBeDisposedOnASuspend_AreToldInTheLogAndEveryInvokeIsStartedAgain()
+	{
+		var run = new Run("persisted-invokes-dispose-fails");
+
+		await using (var host = await run.StartHost())
+		{
+			await host.StartMachine(Machine);
+			(await run.Works.Running(invokeId: "a", run: 1)).FailsToBeDisposed = true;
+			(await run.Works.Running(invokeId: "b", run: 1)).FailsToBeDisposed = true;
+			(await run.Works.Running(invokeId: "c", run: 1)).FailsToBeDisposed = true;
+
+			await host.Suspend();
+		}
+
+		var record = run.ControllerRecords.Records.Single();
+		Assert.AreEqual(Level.Error, record.Level);
+		Assert.AreEqual(InvokesNotEndedEventId, record.EventId);
+		Assert.HasCount(expected: 3, Assert.IsInstanceOfType<AggregateException>(record.Entity).InnerExceptions);
+
+		await using (var host = await run.StartHost())
+		{
+			await host.Resumed();
+			await run.Works.Running(invokeId: "a", run: 2);
+			await run.Works.Running(invokeId: "b", run: 2);
+			await run.Works.Running(invokeId: "c", run: 2);
+			await host.Suspend();
+		}
 	}
 
 	[TestMethod]
@@ -282,6 +352,8 @@ public class PersistedInvokesKeptTest
 
 		public Works Works { get; } = new();
 
+		public LogRecorder<PersistedStateMachineController> ControllerRecords { get; } = new();
+
 		public InvokeWriteFails Storage { get; } = new(new StateMachinePersistenceTest.TestStorage());
 
 		public async Task<Host> StartHost()
@@ -291,6 +363,7 @@ public class PersistedInvokesKeptTest
 																								 services.AddConstant<IStorageProvider>(Storage);
 																								 services.AddConstant(Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
 																								 services.AddConstant<ILogController>(Labels);
+																								 services.AddConstant<ILogger<PersistedStateMachineController>>(ControllerRecords);
 																								 services.AddConstant(Works);
 																								 services.AddType<WorkService>();
 																								 services.AddImplementation<WorkService.Provider>().For<IExternalServiceProvider>();
@@ -378,12 +451,14 @@ public class PersistedInvokesKeptTest
 
 	/// <summary>Tells what it found in its state, and works until it is told to end or is cancelled.</summary>
 	[InstantiatedByIoC]
-	private sealed class WorkService : ExternalServiceBase, IResumableExternalService
+	private sealed class WorkService : ExternalServiceBase, IResumableExternalService, IAsyncDisposable
 	{
 		[InstantiatedByIoC]
 		public sealed class Provider() : ExternalServiceProviderBase<WorkService>(ServiceType);
 
 		private readonly TaskCompletionSource _completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 		public required IExternalServiceState ExternalServiceState { private get; [SetByIoC] init; }
 
@@ -391,8 +466,19 @@ public class PersistedInvokesKeptTest
 
 		public required Works Works { private get; [SetByIoC] init; }
 
+		public bool FailsToBeDisposed { private get; set; }
+
+		/// <summary>Completes when the work ended or was cancelled.</summary>
+		public Task Ended => _ended.Task;
+
 		/// <summary>The step in the state of the invoke now.</summary>
 		public string Step => ExternalServiceState.State["step"] is { Type: DataModelValueType.String } step ? step.AsString() : None;
+
+	#region Interface IAsyncDisposable
+
+		public ValueTask DisposeAsync() => FailsToBeDisposed ? throw new InvalidOperationException("disposal failed") : default;
+
+	#endregion
 
 	#region Interface IResumableExternalService
 
@@ -408,16 +494,25 @@ public class PersistedInvokesKeptTest
 		{
 			Works.Started(ExternalServiceInvokeId.InvokeId.Value, Step, this);
 
-			await await Task.WhenAny(_completed.Task, Task.Delay(Timeout.Infinite, DestroyToken));
+			try
+			{
+				await await Task.WhenAny(_completed.Task, Task.Delay(Timeout.Infinite, DestroyToken));
+			}
+			finally
+			{
+				_ended.SetResult();
+			}
 
 			return default;
 		}
 	}
 
-	/// <summary>The next write of what a state machine keeps of its invokes fails when a test asks for it.</summary>
+	/// <summary>The next write of what a state machine keeps of its invokes fails or waits when a test asks for it.</summary>
 	private sealed class InvokeWriteFails(IStorageProvider inner) : IStorageProvider
 	{
 		private TaskCompletionSource? _fails;
+
+		private (TaskCompletionSource Started, Task Until)? _held;
 
 	#region Interface IStorageProvider
 
@@ -442,6 +537,16 @@ public class PersistedInvokesKeptTest
 			Volatile.Write(ref _fails, fails);
 
 			return fails.Task;
+		}
+
+		/// <summary>The next write waits for <paramref name="until" />. The task completes when the write has started.</summary>
+		public Task HoldNextInvokeWrite(Task until)
+		{
+			var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			_held = (started, until);
+
+			return started.Task;
 		}
 
 		private sealed class InvokeStorage(InvokeWriteFails owner, ITransactionalStorage inner) : ITransactionalStorage
@@ -472,7 +577,7 @@ public class PersistedInvokesKeptTest
 
 		#region Interface ITransactionalStorage
 
-			public ValueTask CheckPoint(int level)
+			public async ValueTask CheckPoint(int level)
 			{
 				if (Interlocked.Exchange(ref owner._fails, value: null) is { } fails)
 				{
@@ -481,7 +586,15 @@ public class PersistedInvokesKeptTest
 					throw new IOException("Transient storage failure.");
 				}
 
-				return inner.CheckPoint(level);
+				if (owner._held is { } held)
+				{
+					owner._held = null;
+					held.Started.SetResult();
+
+					await held.Until;
+				}
+
+				await inner.CheckPoint(level);
 			}
 
 			public ValueTask Shrink() => inner.Shrink();

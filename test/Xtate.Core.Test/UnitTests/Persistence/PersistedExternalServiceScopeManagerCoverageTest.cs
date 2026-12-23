@@ -17,6 +17,7 @@
 
 using System.Globalization;
 using System.Threading;
+using System.Threading.Channels;
 using Xtate.Class;
 using Xtate.DataModel;
 using Xtate.DataModel.Services;
@@ -488,6 +489,45 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		externalCommunication.Verify(static communication => communication.TrySend(It.IsAny<IOutgoingEvent>()), Times.Never);
 	}
 
+	/// <summary>
+	///     The suspend has closed the queue of the state machine: it does not learn that the service has ended or failed. The
+	///     invoke is kept, or the resumed state machine would wait for its end forever.
+	/// </summary>
+	[TestMethod]
+	[DataRow(true)]
+	[DataRow(false)]
+	public async Task ServiceThatEndsWhenTheSuspendedMachineTakesNoEvent_IsSuspended(bool succeeds)
+	{
+		var service = new Mock<IExternalService>();
+		service.Setup(static value => value.GetResult())
+			   .Returns(succeeds ? new ValueTask<DataModelValue>(DataModelValue.Undefined) : ValueTask.FromException<DataModelValue>(new InvalidOperationException("service failed")));
+		var suspendSignal = new SuspendSignal();
+		suspendSignal.Suspend();
+		var communication = new Mock<IExternalCommunication>();
+		communication.Setup(static value => value.TrySend(It.IsAny<IOutgoingEvent>())).Returns(ValueTask.FromException<SendStatus>(new ChannelClosedException()));
+		var recorder = new LogRecorder<PersistedExternalServiceController>();
+		var controller = new PersistedExternalServiceController
+						 {
+							 ExternalService = service.Object,
+							 DataConverter = new DataConverter(caseSensitivity: null),
+							 ExternalCommunication = communication.Object,
+							 LoggerBase = Mock.Of<ILogger<ExternalServiceController>>(),
+							 Logger = recorder,
+							 ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(static value => value.InvokeId == InvokeId.FromString("invoke")),
+							 SuspendSignal = suspendSignal,
+							 ResumeExternalService = null
+						 };
+
+		await controller.InitializeAsync();
+
+		await Assert.ThrowsExactlyAsync<ExternalServiceSuspendedException>(async () => await controller.WaitForCompletion());
+
+		// Nobody else tells why the service ended.
+		var record = recorder.Records.Single();
+		Assert.AreEqual(Level.Warning, record.Level);
+		Assert.AreEqual(succeeds ? typeof(ChannelClosedException) : typeof(InvalidOperationException), record.Entity?.GetType());
+	}
+
 	[TestMethod]
 	public async Task FailedAddCheckpointRollsBackRecordAndAllowsRetry()
 	{
@@ -569,7 +609,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var record = recorder.Records.Single(r => r.Level is Level.Warning or Level.Error);
 		Assert.AreEqual(Level.Error, record.Level);
 		Assert.AreEqual(StartFailedEventId, record.EventId);
-		Assert.Contains(substring: "resumed-start-failure", record.Message);
+		Assert.Contains(substring: "resumed-start-failure", record.Message!);
 		Assert.AreSame(failure, record.Entity);
 	}
 
@@ -588,7 +628,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var record = recorder.Records.Single(r => r.Level is Level.Warning or Level.Error);
 		Assert.AreEqual(Level.Error, record.Level);
 		Assert.AreEqual(EndNotWrittenEventId, record.EventId);
-		Assert.Contains(substring: "end-not-written", record.Message);
+		Assert.Contains(substring: "end-not-written", record.Message!);
 		Assert.IsInstanceOfType<InvalidOperationException>(record.Entity);
 	}
 
@@ -694,12 +734,11 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 	}
 
 	/// <summary>
-	///     The state machine already knows that the invoke has ended. A manager that is disposed on a suspend before this is
-	///     written loses it, and the next host starts the invoke again.
+	///     The state machine already knows that the invoke has ended. If the manager is disposed on a suspend before this is
+	///     written, the next host starts the invoke again.
 	/// </summary>
 	[TestMethod]
 	[Timeout(30000)]
-	[Ignore("PersistedExternalServiceScopeManager.DisposeAsync does not wait until WaitForCompletionAndRemoveStorage has written the end of an invoke: PersistedInvokesKeptTest fails sometimes for this reason")]
 	public async Task ManagerDisposedWhileTheEndOfAnInvokeIsWritten_WaitsUntilItIsWritten()
 	{
 		await using var storage = new TestTransactionalStorage();

@@ -96,6 +96,7 @@ public class StateMachinePersistingInterpreterTest
 							  StateMachineContext = noStateMachineContext,
 							  InvokeController = invokeControllerMock.Object,
 							  SuspendSignal = suspendManagerMock.Object,
+							  ParentStateMachineSessionId = null,
 							  PersistenceOptions = persistenceOptionsMock.Object,
 							  DisposeToken = new DisposeToken(),
 							  StateMachinePersistenceContext = noStateMachineContext

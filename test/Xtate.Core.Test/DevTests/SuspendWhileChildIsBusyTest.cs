@@ -46,6 +46,7 @@ public class SuspendWhileChildIsBusyTest
 								           <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="s1">
 								             <state id="s1">
 								               <transition event="work" target="s2"><log label="busy" /></transition>
+								               <transition event="last" target="f"><log label="last" /></transition>
 								             </state>
 								             <state id="s2">
 								               <onentry><log label="s2" /></onentry>
@@ -57,6 +58,7 @@ public class SuspendWhileChildIsBusyTest
 								       </invoke>
 								       <transition event="go"><send event="work" target="#_c" /></transition>
 								       <transition event="next"><send event="next" target="#_c" /></transition>
+								       <transition event="end"><send event="last" target="#_c" /></transition>
 								       <transition event="done.invoke.c" target="fin" />
 								       <transition event="error" target="failed" />
 								     </state>
@@ -117,6 +119,59 @@ public class SuspendWhileChildIsBusyTest
 			await labels.WaitFor(label: @"fin", count: 1);
 
 			Assert.AreEqual(expected: 0, labels.Count(@"failed"));
+
+			await host.Stop();
+		}
+	}
+
+	/// <summary>
+	///     The child takes its last step when the parent takes no event any more: the parent learns its end after the
+	///     resume, as it would have without the suspend.
+	/// </summary>
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	[DataRow(PersistenceLevel.StableState)]
+	[DataRow(PersistenceLevel.Event)]
+	[DataRow(PersistenceLevel.Transition)]
+	[DataRow(PersistenceLevel.ExecutableAction)]
+	public async Task ChildEndsDuringTheSuspend_ParentGetsItsResultAfterTheResume(PersistenceLevel level)
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var persistenceOptions = Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == level);
+		var sessionId = SessionId.FromString(@"child-ends-during-the-suspend");
+		var labels = new Labels();
+
+		await using (var firstContainer = CreateContainer(storageProvider, persistenceOptions, labels))
+		{
+			var host = await firstContainer.GetRequiredService<IPersistedStateMachineHost>();
+			await host.Start();
+
+			var scopeManager = await firstContainer.GetRequiredService<IStateMachineScopeManager>();
+			var dispatcher = await firstContainer.GetRequiredService<IStateMachineDispatcher>();
+			await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
+
+			// The child is on its way to its final state while the host is suspended.
+			labels.Hold(@"last");
+			await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"end")) { Type = EventType.External }, CancellationToken.None);
+			await labels.WaitFor(label: @"last", count: 1);
+
+			var suspend = host.Suspend().AsTask();
+			labels.Release();
+			await suspend;
+		}
+
+		await using (var secondContainer = CreateContainer(storageProvider, persistenceOptions, labels))
+		{
+			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
+			await host.Start();
+
+			await labels.WaitForAny(@"fin", @"failed");
+
+			Assert.AreEqual(expected: 0, labels.Count(@"failed"), message: "The parent got an error instead of the end of the child.");
+
+			// The child went on from its final state: it did not repeat the step that led there.
+			Assert.AreEqual(expected: 1, labels.Count(@"last"));
 
 			await host.Stop();
 		}
