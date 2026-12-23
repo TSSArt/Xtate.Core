@@ -491,7 +491,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 
 	/// <summary>
 	///     The suspend has closed the queue of the state machine: it does not learn that the service has ended or failed. The
-	///     invoke is kept, or the resumed state machine would wait for its end forever.
+	///     invoke is kept, or the resumed state machine would wait for its end forever; a result is kept with it.
 	/// </summary>
 	[TestMethod]
 	[DataRow(true)]
@@ -500,7 +500,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 	{
 		var service = new Mock<IExternalService>();
 		service.Setup(static value => value.GetResult())
-			   .Returns(succeeds ? new ValueTask<DataModelValue>(DataModelValue.Undefined) : ValueTask.FromException<DataModelValue>(new InvalidOperationException("service failed")));
+			   .Returns(succeeds ? new ValueTask<DataModelValue>("result") : ValueTask.FromException<DataModelValue>(new InvalidOperationException("service failed")));
 		var suspendSignal = new SuspendSignal();
 		suspendSignal.Suspend();
 		var communication = new Mock<IExternalCommunication>();
@@ -520,12 +520,67 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 
 		await controller.InitializeAsync();
 
-		await Assert.ThrowsExactlyAsync<ExternalServiceSuspendedException>(async () => await controller.WaitForCompletion());
+		var suspended = await Assert.ThrowsExactlyAsync<ExternalServiceSuspendedException>(async () => await controller.WaitForCompletion());
+		Assert.AreEqual(succeeds ? "result" : null, suspended.Result?.AsString());
 
-		// Nobody else tells why the service ended.
+		// The state machine gets the result later; nobody else tells why the service failed.
 		var record = recorder.Records.Single();
-		Assert.AreEqual(Level.Warning, record.Level);
+		Assert.AreEqual(succeeds ? Level.Debug : Level.Warning, record.Level);
 		Assert.AreEqual(succeeds ? typeof(ChannelClosedException) : typeof(InvalidOperationException), record.Entity?.GetType());
+	}
+
+	/// <summary>
+	///     A result the state machine did not take is told after the resume, once it is taken: the service does not run again,
+	///     and the invoke is not kept any more. The log is written anew in between.
+	/// </summary>
+	[TestMethod]
+	[Timeout(30000)]
+	public async Task ResultThatWasNotTaken_IsToldByTheResumeThatCanTellIt_AndTheServiceDoesNotRunAgain()
+	{
+		await using var storage = new TestTransactionalStorage();
+		var ended = CreateInvokeData("invoke");
+		var service = new Mock<IExternalService>();
+		service.SetupSequence(static value => value.GetResult())
+			   .Returns(new ValueTask<DataModelValue>(DataModelValue.Undefined))
+			   .Returns(ValueTask.FromException<DataModelValue>(new ExternalServiceSuspendedException { Owner = new object(), Result = "result" }));
+		var monitor = new CapturingTaskMonitor();
+		var collection = CreateCollection();
+
+		await using (var manager = await CreateScopeManager(storage, collection, service.Object, monitor))
+		{
+			await (await manager.Start(CreateExternalServiceClass(CreateInvokeData("another"), collection), CancellationToken.None)).WaitForCompletion();
+			var result = await manager.Start(CreateExternalServiceClass(ended, collection), CancellationToken.None);
+			await Assert.ThrowsExactlyAsync<ExternalServiceSuspendedException>(async () => await result.WaitForCompletion());
+		}
+
+		var started = new List<InvokeData>();
+		var events = new List<IIncomingEvent>();
+		var recorder = new LogRecorder<PersistedExternalServiceScopeManager>();
+		var closedQueue = new Mock<IEventDispatcher>();
+		closedQueue.Setup(static value => value.Dispatch(It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>())).Returns(ValueTask.FromException(new ChannelClosedException()));
+		var queue = new Mock<IEventDispatcher>();
+		queue.Setup(static value => value.Dispatch(It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>())).Callback((IIncomingEvent value, CancellationToken _) => events.Add(value)).Returns(default(ValueTask));
+
+		await Resume(closedQueue.Object);
+		Assert.AreEqual(expected: 1, recorder.Records.Count(static record => record.Level == Level.Error));
+		await Resume(queue.Object);
+		await Resume(queue.Object);
+
+		var told = events.Single();
+		Assert.AreEqual(EventName.GetDoneInvokeName(ended.InvokeId), told.Name);
+		Assert.AreEqual(ended.InvokeId, told.InvokeId);
+		Assert.AreEqual(new FullUri(Const.ScxmlIoProcessorBaseUri, "#_invoke"), told.Origin);
+		Assert.AreEqual(Const.ScxmlIoProcessorId, told.OriginType);
+		Assert.AreEqual(expected: "result", told.Data.AsString());
+		Assert.IsEmpty(started);
+		Assert.AreEqual(expected: 1, recorder.Records.Count(static record => record.Level == Level.Error));
+
+		async Task Resume(IEventDispatcher eventDispatcher)
+		{
+			await using var manager = await CreateScopeManager(
+				storage, CreateCollection(), Mock.Of<IExternalService>(), new CapturingTaskMonitor(), started.Add, logger: recorder, eventDispatcher: eventDispatcher);
+			await manager.InitializeAsync();
+		}
 	}
 
 	[TestMethod]
@@ -863,7 +918,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 																							Func<InvokeData, ResumeExternalServiceClass>? createResumeClass = null,
 																							ISuspendSignal? suspendSignal = null,
 																							IExternalCommunication? externalCommunication = null,
-																							ILogger<PersistedExternalServiceScopeManager>? logger = null)
+																							ILogger<PersistedExternalServiceScopeManager>? logger = null,
+																							IEventDispatcher? eventDispatcher = null)
 	{
 		var communication = externalCommunication ?? Mock.Of<IExternalCommunication>(value => value.TrySend(It.IsAny<IOutgoingEvent>()) == new ValueTask<SendStatus>(SendStatus.Sent));
 		var converter = new DataConverter(caseSensitivity: null);
@@ -896,7 +952,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 							   ExternalServiceCollection = dispatcher,
 							   TaskMonitor = taskMonitor,
 							   DisposeToken = new DisposeToken(),
-							   EventDispatcher = Mock.Of<IEventDispatcher>(),
+							   EventDispatcher = eventDispatcher ?? Mock.Of<IEventDispatcher>(),
 							   DataConverter = converter
 						   };
 

@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using Xtate.DataTypes;
 using Xtate.Interpreter;
 
 namespace Xtate.Persistence;
@@ -27,4 +28,10 @@ public class ExternalServiceSuspendedException : OwnedXtateException
 	public ExternalServiceSuspendedException(string? message) : base(message) { }
 
 	public ExternalServiceSuspendedException(string? message, Exception? innerException) : base(message, innerException) { }
+
+	/// <summary>
+	///     The result of a service that has ended, which its suspended state machine did not take any more: it gets the
+	///     result after the resume. <see langword="null" /> when the service has not ended: it runs again.
+	/// </summary>
+	public DataModelValue? Result { get; init; }
 }

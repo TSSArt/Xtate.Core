@@ -57,6 +57,12 @@ public record PersistedInvokeData : InvokeData, IStoreSupport
 	/// </summary>
 	public DataModelValue State { get; set; }
 
+	/// <summary>
+	///     The result of an invoke that has ended without its suspended state machine knowing it; <see langword="null" /> when
+	///     the invoke runs. Kept by the record of the invoke, not by <see cref="Store" />.
+	/// </summary>
+	public DataModelValue? Result { get; set; }
+
 	/// <summary>Completes when the invoke is suspended, or has ended and this is written.</summary>
 	internal Task End { get; set; } = Task.CompletedTask;
 

@@ -81,6 +81,18 @@ public class LazyTask<T>
 		_taskCompletionSource.TrySetCanceled(_token);
 	}
 
+	/// <summary>
+	///     The factory may end because of the cancellation before <see cref="TokenCancelled" /> is called: what it returned or
+	///     threw then does not count.
+	/// </summary>
+	private void CancelIfRequested()
+	{
+		if (_token.IsCancellationRequested)
+		{
+			TokenCancelled();
+		}
+	}
+
 	private async ValueTask Execute()
 	{
 		Infra.NotNull(_taskCompletionSource);
@@ -92,6 +104,8 @@ public class LazyTask<T>
 			using var registration = _token.Register(static s => ((LazyTask<T>)s!).TokenCancelled(), this, useSynchronizationContext: false);
 
 			var result = await _factory().ConfigureAwait(false);
+
+			CancelIfRequested();
 
 			_taskCompletionSource.TrySetResult(result);
 		}
@@ -105,6 +119,8 @@ public class LazyTask<T>
 		}
 		catch (Exception ex)
 		{
+			CancelIfRequested();
+
 			if (!_taskCompletionSource.TrySetException(ex))
 			{
 				throw;

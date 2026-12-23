@@ -29,6 +29,8 @@ public class PersistedExternalServiceController : ExternalServiceController
 
 	private const int SuspendedEventId = 15912;
 
+	private const int ResultNotTakenEventId = 15913;
+
 	public required ILogger<PersistedExternalServiceController> Logger { private get; [SetByIoC] init; }
 
 	public required ISuspendSignal SuspendSignal { private get; [SetByIoC] init; }
@@ -59,6 +61,27 @@ public class PersistedExternalServiceController : ExternalServiceController
 		return await base.GetResult().ConfigureAwait(false);
 	}
 
+	/// <summary>A suspended state machine takes no event any more: the result is kept with the invoke, and is told after the resume.</summary>
+	protected override async ValueTask SendResult(DataModelValue result)
+	{
+		try
+		{
+			await base.SendResult(result).ConfigureAwait(false);
+		}
+		catch (Exception ex) when (SuspendSignal.IsSuspendRequested)
+		{
+			if (Logger.IsEnabled(Level.Debug))
+			{
+				await Logger.Write(
+								Level.Debug, ResultNotTakenEventId,
+								$@"The suspended state machine does not take the result of the invoke, it gets the result after the resume. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}].", ex)
+							.ConfigureAwait(false);
+			}
+
+			throw new ExternalServiceSuspendedException(Resources.Exception_ExternalServiceHasBeenSuspended, ex) { Owner = this, Result = result };
+		}
+	}
+
 	protected override ValueTask HandleExecutionException(Exception exception)
 	{
 		if (exception is ExternalServiceSuspendedException suspendedException)
@@ -75,8 +98,8 @@ public class PersistedExternalServiceController : ExternalServiceController
 	}
 
 	/// <summary>
-	///     The suspend cancelled the service, or the state machine takes no event any more and would never learn how the invoke
-	///     ended: the invoke is kept and runs again after the resume.
+	///     The suspend cancelled the service, or it failed when the state machine takes no event any more and would never learn
+	///     of it: the invoke is kept and runs again after the resume.
 	/// </summary>
 	private async ValueTask Suspend(Exception exception)
 	{

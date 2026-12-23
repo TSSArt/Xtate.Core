@@ -42,13 +42,18 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 	/// <summary>The state of an invoke (<see cref="IExternalServiceState" />).</summary>
 	private const int StateKey = 6;
 
+	/// <summary>The result of an invoke whose state machine does not know that it has ended.</summary>
+	private const int ResultKey = 7;
+
 	private const int ResumeFailedEventId = 15901;
 
 	private const int InvokeNotRemovedEventId = 15902;
 
 	private const int ResumingEventId = 15903;
 
-	private const int ResumeErrorNotDeliveredEventId = 15904;
+	private const int EndNotDeliveredEventId = 15904;
+
+	private const int TellingResultEventId = 15905;
 
 	private readonly AsyncInit<PersistedExternalServiceScopeManager> _init = new(manager => manager.Init());
 
@@ -102,6 +107,14 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 					break;
 
+				case RecordType.Ended:
+					if (invokes.TryGetValue(record.GetInt32(RefIdKey), out var ended))
+					{
+						ended.Result = record.GetDataModelValue(ResultKey);
+					}
+
+					break;
+
 				case RecordType.Removed:
 					invokes.Remove(record.GetInt32(RefIdKey));
 
@@ -113,11 +126,16 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 		}
 
 		await _log.Compact(
-					  invokes.Count, () =>
+					  invokes.Count + invokes.Values.Count(static invokeData => invokeData.Result is not null), () =>
 									 {
 										 foreach (var invokeData in invokes.Values)
 										 {
 											 AppendAdded(invokeData);
+
+											 if (invokeData.Result is { } result)
+											 {
+												 AppendEnded(invokeData, result);
+											 }
 										 }
 									 })
 				  .ConfigureAwait(false);
@@ -129,10 +147,39 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 			foreach (var invokeData in invokes.Values)
 			{
-				resumeTasks[index++] = Resume(invokeData);
+				resumeTasks[index++] = invokeData.Result is { } result ? TellResult(invokeData, result) : Resume(invokeData);
 			}
 
 			await Task.WhenAll(resumeTasks).ConfigureAwait(false);
+		}
+	}
+
+	/// <summary>
+	///     The invoke has ended before the resume: its state machine gets the result now, and the invoke is not kept any more.
+	///     A result that is not taken again stays kept for the next resume.
+	/// </summary>
+	private async Task TellResult(PersistedInvokeData invokeData, DataModelValue result)
+	{
+		_invokes[invokeData.InvokeId] = invokeData;
+
+		if (Logger.IsEnabled(Level.Debug))
+		{
+			await Logger.Write(
+							Level.Debug, TellingResultEventId,
+							$@"The resumed state machine gets the result of an invoke that ended at the suspend. InvokeId: [{invokeData.InvokeId:@invokeId}], Type: [{invokeData.Type.ToLogString():@type}].")
+						.ConfigureAwait(false);
+		}
+
+		if (await TryTell(invokeData, EventName.GetDoneInvokeName(invokeData.InvokeId), result).ConfigureAwait(false))
+		{
+			try
+			{
+				await RemoveInvokeLogged(invokeData).ConfigureAwait(false);
+			}
+			catch
+			{
+				// Told by RemoveInvokeLogged: the state machine gets the result again after the next resume.
+			}
 		}
 	}
 
@@ -192,25 +239,37 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 						.ConfigureAwait(false);
 		}
 
-		var errorEvent = new IncomingEvent
-						 {
-							 Type = EventType.External,
-							 Name = EventName.GetErrorInvokeName(invokeData.InvokeId),
-							 InvokeId = invokeData.InvokeId,
-							 OriginType = Const.ScxmlIoProcessorId,
-							 Data = DataConverter.FromException(exception)
-						 };
+		await TryTell(invokeData, EventName.GetErrorInvokeName(invokeData.InvokeId), DataConverter.FromException(exception)).ConfigureAwait(false);
+	}
+
+	/// <summary>Gives the resumed state machine the event that ends its invoke.</summary>
+	/// <returns><see langword="false" /> when it did not take the event; this is logged.</returns>
+	private async ValueTask<bool> TryTell(PersistedInvokeData invokeData, EventName eventName, DataModelValue data)
+	{
+		var incomingEvent = new IncomingEvent
+							{
+								Type = EventType.External,
+								Name = eventName,
+								InvokeId = invokeData.InvokeId,
+								Origin = ScxmlIoProcessor.GetInvokeTarget(invokeData.InvokeId),
+								OriginType = Const.ScxmlIoProcessorId,
+								Data = data
+							};
 
 		try
 		{
-			await EventDispatcher.Dispatch(errorEvent, DisposeToken).ConfigureAwait(false);
+			await EventDispatcher.Dispatch(incomingEvent, DisposeToken).ConfigureAwait(false);
+
+			return true;
 		}
 		catch (Exception ex)
 		{
 			await Logger.Write(
-							Level.Error, ResumeErrorNotDeliveredEventId,
-							$@"The failure of the resumed invoke is not delivered to its state machine. InvokeId: [{invokeData.InvokeId:@invokeId}].", ex)
+							Level.Error, EndNotDeliveredEventId,
+							$@"The end of the resumed invoke is not delivered to its state machine. InvokeId: [{invokeData.InvokeId:@invokeId}], EventName: [{eventName:@eventName}].", ex)
 						.ConfigureAwait(false);
+
+			return false;
 		}
 	}
 
@@ -274,7 +333,11 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 		}
 		catch (Exception ex)
 		{
-			if (!IsSuspendException(ex))
+			if (ex is ExternalServiceSuspendedException { Result: { } result })
+			{
+				await Logged(invokeData, KeepResult(invokeData, result)).ConfigureAwait(false);
+			}
+			else if (!IsSuspendException(ex))
 			{
 				await RemoveInvokeLogged(invokeData).ConfigureAwait(false);
 			}
@@ -285,15 +348,17 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 		await RemoveInvokeLogged(invokeData).ConfigureAwait(false);
 	}
 
+	private ValueTask RemoveInvokeLogged(PersistedInvokeData invokeData) => Logged(invokeData, RemoveInvoke(invokeData));
+
 	/// <summary>
-	///     Nobody awaits the task that removes the invoke when it ended: a failure is told here. The invoke runs again after
-	///     the next start.
+	///     Nobody awaits the task that writes the end of the invoke: a failure is told here. The invoke is resumed again
+	///     after the next start.
 	/// </summary>
-	private async ValueTask RemoveInvokeLogged(PersistedInvokeData invokeData)
+	private async ValueTask Logged(PersistedInvokeData invokeData, ValueTask writeEnd)
 	{
 		try
 		{
-			await RemoveInvoke(invokeData).ConfigureAwait(false);
+			await writeEnd.ConfigureAwait(false);
 		}
 		catch (Exception ex)
 		{
@@ -301,7 +366,7 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 			{
 				await Logger.Write(
 								Level.Error, InvokeNotRemovedEventId,
-								$@"The end of the invoke is not written: it runs again after a restart. InvokeId: [{invokeData.InvokeId:@invokeId}], Type: [{invokeData.Type.ToLogString():@type}].",
+								$@"The end of the invoke is not written: the invoke is resumed again after a restart. InvokeId: [{invokeData.InvokeId:@invokeId}], Type: [{invokeData.Type.ToLogString():@type}].",
 								ex)
 							.ConfigureAwait(false);
 			}
@@ -369,6 +434,37 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 		}
 	}
 
+	private void AppendEnded(PersistedInvokeData invokeData, DataModelValue result)
+	{
+		var record = _log.Append((int)RecordType.Ended);
+		record.Add(RefIdKey, invokeData.RefId);
+		record.AddDataModelValue(ResultKey, result);
+	}
+
+	/// <summary>The invoke has ended and its state machine does not know it: the result stays kept. Not of an invoke the machine cancelled.</summary>
+	private async ValueTask KeepResult(PersistedInvokeData invokeData, DataModelValue result)
+	{
+		await _lock.WaitAsync().ConfigureAwait(false);
+
+		try
+		{
+			if (!IsKept(invokeData))
+			{
+				return;
+			}
+
+			AppendEnded(invokeData, result);
+
+			await _log.Commit().ConfigureAwait(false);
+		}
+		finally
+		{
+			_lock.Release();
+		}
+	}
+
+	private bool IsKept(PersistedInvokeData invokeData) => _invokes.TryGetValue(invokeData.InvokeId, out var keptInvoke) && ReferenceEquals(keptInvoke, invokeData);
+
 	/// <summary>Removed once: an invoke the machine cancelled is removed again when its service ended.</summary>
 	private async ValueTask RemoveInvoke(PersistedInvokeData invokeData)
 	{
@@ -376,7 +472,7 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 		try
 		{
-			if (!_invokes.TryGetValue(invokeData.InvokeId, out var keptInvoke) || !ReferenceEquals(keptInvoke, invokeData))
+			if (!IsKept(invokeData))
 			{
 				return;
 			}
@@ -420,6 +516,8 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 		Removed = 2,
 
-		StateSet = 5
+		StateSet = 5,
+
+		Ended = 6
 	}
 }

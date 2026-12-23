@@ -86,14 +86,21 @@ public class ExternalServiceController : IExternalServiceController, IAsyncIniti
 	{
 		try
 		{
-			var outgoingEvent = CreateEventFromResult(await GetResult().ConfigureAwait(false));
-			var sendStatus = await ExternalCommunication.TrySend(outgoingEvent).ConfigureAwait(false);
-			Infra.Assert(sendStatus == SendStatus.Sent);
+			var result = await GetResult().ConfigureAwait(false);
+
+			await SendResult(result).ConfigureAwait(false);
 		}
 		catch (Exception ex)
 		{
 			await HandleExecutionException(ex).ConfigureAwait(false);
 		}
+	}
+
+	/// <summary>Tells the state machine that its invoke is done.</summary>
+	protected virtual async ValueTask SendResult(DataModelValue result)
+	{
+		var sendStatus = await ExternalCommunication.TrySend(CreateEventFromResult(result)).ConfigureAwait(false);
+		Infra.Assert(sendStatus == SendStatus.Sent);
 	}
 
 	protected virtual async ValueTask HandleExecutionException(Exception exception)

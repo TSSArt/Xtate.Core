@@ -48,7 +48,10 @@ public class ScxmlIoProcessor() : IoProcessorBase(Const.ScxmlIoProcessorId, Cons
 		return InternalEventDispatcher.Dispatch(targetServiceId, routerEvent, token);
 	}
 
-	protected override FullUri CreateExternalServiceTarget(InvokeId invokeId) => new(Const.ScxmlIoProcessorBaseUri, Const.ScxmlIoProcessorInvokeIdPrefix + invokeId.Value);
+	protected override FullUri CreateExternalServiceTarget(InvokeId invokeId) => GetInvokeTarget(invokeId);
+
+	/// <summary>The target of the service of an invoke: the origin of the events it sends to its state machine.</summary>
+	internal static FullUri GetInvokeTarget(InvokeId invokeId) => new(Const.ScxmlIoProcessorBaseUri, Const.ScxmlIoProcessorInvokeIdPrefix + invokeId.Value);
 
 	protected override FullUri CreateStateMachineTarget(SessionId sessionId) => new(Const.ScxmlIoProcessorBaseUri, Const.ScxmlIoProcessorSessionIdPrefix + sessionId.Value);
 

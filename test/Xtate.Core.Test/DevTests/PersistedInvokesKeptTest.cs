@@ -170,6 +170,55 @@ public class PersistedInvokesKeptTest
 		CollectionAssert.AreEqual(new[] { None, None }, run.Works.Seen("c"));
 	}
 
+	/// <summary>The suspend has closed the queue of the state machine when the service ends: the resumed one learns of it.</summary>
+	[TestMethod]
+	[Timeout(60000)]
+	public async Task InvokeEndsWhenTheSuspendedMachineTakesNoEvent_TheMachineLearnsItAfterTheResumeAndTheInvokeIsNotStartedAgain()
+	{
+		var run = new Run("persisted-invokes-end-untold");
+
+		await using (var host = await run.StartHost())
+		{
+			await host.StartMachine(Machine);
+			var a = await run.Works.Running(invokeId: "a", run: 1);
+			await run.Works.Running(invokeId: "b", run: 1);
+			await run.Works.Running(invokeId: "c", run: 1);
+			await a.SetStep("a1");
+
+			// The state machine is in the middle of a step, so it does not end its invokes yet.
+			run.Labels.Hold("pong");
+			await host.Send("ping");
+			await run.Labels.WaitFor(label: "pong", count: 1);
+			var suspend = host.Suspend();
+
+			var written = run.Storage.HoldNextInvokeWrite(Task.CompletedTask);
+			a.Complete();
+			await written;
+			run.Labels.Release();
+			await suspend;
+		}
+
+		Assert.AreEqual(expected: 0, run.Labels.Count("a-done"));
+
+		await using (var host = await run.StartHost())
+		{
+			await run.Labels.WaitFor(label: "a-done", count: 1);
+			await host.Resumed();
+			await host.Suspend();
+		}
+
+		await using (var host = await run.StartHost())
+		{
+			await host.Resumed();
+			await host.Suspend();
+		}
+
+		CollectionAssert.AreEqual(new[] { None }, run.Works.Seen("a"));
+		CollectionAssert.AreEqual(new[] { None, None, None }, run.Works.Seen("b"));
+		Assert.AreEqual(expected: 1, run.Labels.Count("a-done"));
+		Assert.AreEqual(expected: 0, run.Labels.Count("error"));
+	}
+
 	[TestMethod]
 	[Timeout(60000)]
 	public async Task ServicesThatFailToBeDisposedOnASuspend_AreToldInTheLogAndEveryInvokeIsStartedAgain()

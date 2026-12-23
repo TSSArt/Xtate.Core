@@ -114,6 +114,31 @@ public class LazyTaskCoverageTest
 		Assert.IsTrue(task.IsCanceled);
 	}
 
+	/// <summary>The factory ends because of the cancellation, before the task itself is told of it: the task is cancelled all the same.</summary>
+	[TestMethod]
+	[DataRow(true)]
+	[DataRow(false)]
+	public async Task FactoryThatAnswersTheCancellation_LeavesTheTaskCancelled(bool returns)
+	{
+		using var cancellation = new CancellationTokenSource();
+		var lazyTask = new LazyTask<int>(
+			async () =>
+			{
+				// Registered after the task itself, so told first; what follows runs before the task is told.
+				var cancelled = new TaskCompletionSource<bool>();
+				cancellation.Token.Register(() => cancelled.SetResult(true));
+				await cancelled.Task.ConfigureAwait(false);
+
+				return returns ? 1 : throw new InvalidOperationException("ended by the cancellation");
+			}, Mock.Of<ITaskMonitor>(), cancellation.Token);
+
+		var task = lazyTask.Task;
+		cancellation.Cancel();
+
+		var exception = await Assert.ThrowsAsync<OperationCanceledException>(() => task);
+		Assert.AreEqual(cancellation.Token, exception.CancellationToken);
+	}
+
 	[TestMethod]
 	public async Task TaskUsesFactoryOperationCanceledExceptionToken()
 	{

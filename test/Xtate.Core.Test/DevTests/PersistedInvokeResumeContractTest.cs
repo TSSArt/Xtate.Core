@@ -50,6 +50,8 @@ public class PersistedInvokeResumeContractTest
 
 	private const string ResumableType = "urn:test:resume-contract-resumable";
 
+	private const string WaitingType = "urn:test:resume-contract-waiting";
+
 	private const string NotResumableType = "urn:test:resume-contract-not-resumable";
 
 	private static string Machine(string type) =>
@@ -117,6 +119,32 @@ public class PersistedInvokeResumeContractTest
 
 		Assert.AreEqual(expected: 0, run.Labels.Count("error"));
 		Assert.AreEqual(expected: 0, run.Labels.Count("done"));
+	}
+
+	/// <summary>A service that lives as long as its invoke returns when it is destroyed: that is no end of the invoke.</summary>
+	[TestMethod]
+	[Timeout(60000)]
+	public async Task ServiceThatReturnsWhenTheSuspendDestroysIt_RunsAgainAfterTheResume()
+	{
+		var run = new Run("resume-contract-waiting");
+
+		await using (var host = await run.StartHost())
+		{
+			await host.StartMachine(Machine(WaitingType));
+			await run.Calls.WaitFor(count: 1);
+			await host.Suspend();
+		}
+
+		await using (var host = await run.StartHost())
+		{
+			await host.Resumed();
+			await run.Calls.WaitFor(count: 3);
+			await host.Suspend();
+		}
+
+		CollectionAssert.AreEqual(new[] { "run", "restore", "run" }, run.Calls.All);
+		Assert.AreEqual(expected: 0, run.Labels.Count("done"));
+		Assert.AreEqual(expected: 0, run.Labels.Count("error"));
 	}
 
 	[TestMethod]
@@ -244,6 +272,8 @@ public class PersistedInvokeResumeContractTest
 																								 services.AddConstant(Calls);
 																								 services.AddType<ResumableService>();
 																								 services.AddImplementation<ResumableService.Provider>().For<IExternalServiceProvider>();
+																								 services.AddType<WaitingService>();
+																								 services.AddImplementation<WaitingService.Provider>().For<IExternalServiceProvider>();
 																								 services.AddType<NotResumableService>();
 																								 services.AddImplementation<NotResumableService.Provider>().For<IExternalServiceProvider>();
 																							 });
@@ -388,6 +418,31 @@ public class PersistedInvokeResumeContractTest
 		}
 
 	#endregion
+	}
+
+	[InstantiatedByIoC]
+	private sealed class WaitingService : ServiceBase, IResumableExternalService
+	{
+		[InstantiatedByIoC]
+		public sealed class Provider() : ExternalServiceProviderBase<WaitingService>(WaitingType);
+
+	#region Interface IResumableExternalService
+
+		public ValueTask RestoreExecutionState()
+		{
+			Calls.Add("restore");
+
+			return default;
+		}
+
+	#endregion
+
+		protected override ValueTask<DataModelValue> Execute()
+		{
+			Calls.Add(call: "run", this);
+
+			return WaitForDestroy();
+		}
 	}
 
 	[InstantiatedByIoC]
