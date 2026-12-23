@@ -134,10 +134,18 @@ public class HttpClientServiceCoverageTest
 	[TestMethod]
 	public async Task ServiceRefusesAStateMachineWithoutThePermissionBeforeAnyRequest()
 	{
-		using var httpClient = new HttpClient();
+		var requests = 0;
+		using var httpClient = new HttpClient(new RecordingMessageHandler(_ =>
+		{
+			requests++;
+
+			return new HttpResponseMessage(HttpStatusCode.NoContent);
+		}));
 		var service = CreateService(httpClient, [], new DataModelList(), DataModelValue.Undefined, SecurityContext.Restricted);
 
 		await Assert.ThrowsExactlyAsync<StateMachineSecurityException>([ExcludeFromCodeCoverage] async () => await ((IExternalService)service).GetResult());
+
+		Assert.AreEqual(expected: 0, requests);
 	}
 
 	[TestMethod]
@@ -156,6 +164,7 @@ public class HttpClientServiceCoverageTest
 		Assert.Contains(substring: "Method: [post]", request.Message!);
 		Assert.Contains(substring: "Target: [https://example.test/service]", request.Message!);
 		Assert.Contains(substring: "StatusCode: [202]", request.Message!);
+		Assert.AreEqual(expected: "https://example.test/service", request.Parameters.Single(static parameter => parameter.Name == "target").Value?.ToString());
 
 		// The answer is text that no handler reads: it reaches the machine empty, and the record says so.
 		Assert.AreEqual(Level.Warning, log.Single(ContentNotReadEventId).Level);
@@ -172,7 +181,7 @@ public class HttpClientServiceCoverageTest
 	{
 		var log = new RecordingLog();
 		using var httpClient = new HttpClient(new RecordingMessageHandler(_ => throw new HttpRequestException("transport failed")));
-		var service = CreateService(httpClient, [], new DataModelList(), DataModelValue.Undefined, log: log, source: new Uri($"https://example.test/service?token={Secret}"));
+		var service = CreateService(httpClient, [], new DataModelList(), DataModelValue.Undefined, log: log, source: new Uri($"https://user:{Secret}@example.test/service?token={Secret}"));
 
 		await ((IExternalService)service).GetResult();
 
@@ -180,6 +189,7 @@ public class HttpClientServiceCoverageTest
 
 		Assert.AreEqual(Level.Warning, entry.Level);
 		Assert.AreEqual(expected: "HttpRequestException", entry.ExceptionType);
+		Assert.AreEqual(expected: "https://example.test/service", entry.Parameters.Single(static parameter => parameter.Name == "target").Value?.ToString());
 		Assert.Contains(substring: "Target: [https://example.test/service]", entry.Message!);
 		Assert.DoesNotContain(Secret, entry.Message!);
 	}

@@ -105,6 +105,36 @@ public class LocalSuspendedEventSchedulerCompleteEventTest
 
 	[TestMethod]
 	[Timeout(30000)]
+	public async Task CancellingOneSession_OnlyTheOtherSessionsSendIsDueAfterRestart()
+	{
+		await Stay(async scheduler =>
+				   {
+					   await scheduler.TakeOver(Session, [CreateEvent(Session, First)]);
+					   await scheduler.TakeOver(OtherSession, [CreateEvent(OtherSession, First)]);
+					   _clock.Advance(TimeSpan.FromMinutes(2));
+
+					   var due = await ReadDueEvents(scheduler, count: 2);
+					   await scheduler.CancelEvent(Session, First);
+
+					   Assert.IsTrue(due.Single(static item => item.SessionId == Session).Token.IsCancellationRequested);
+					   Assert.IsFalse(due.Single(static item => item.SessionId == OtherSession).Token.IsCancellationRequested);
+				   });
+
+		Assert.AreEqual(expected: 1, await CountKept());
+
+		await Stay(async scheduler =>
+				   {
+					   var remaining = (await ReadDueEvents(scheduler, count: 1)).Single();
+					   Assert.AreEqual(OtherSession, remaining.SessionId);
+					   Assert.AreEqual(First, remaining.Event.SendId);
+					   await scheduler.CompleteEvent(remaining);
+				   });
+
+		Assert.AreEqual(expected: 0, await CountKept());
+	}
+
+	[TestMethod]
+	[Timeout(30000)]
 	public async Task EventCompletedTwice_SecondTimeChangesNothing()
 	{
 		await Stay(async scheduler =>

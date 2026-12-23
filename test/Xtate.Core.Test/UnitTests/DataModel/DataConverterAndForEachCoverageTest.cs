@@ -97,6 +97,26 @@ public class DataConverterAndForEachCoverageTest
 	}
 
 	[TestMethod]
+	public void FromEventTakesAReadOnlySnapshotOfNestedData()
+	{
+		var converter = new DataConverter(caseSensitivity: null);
+		var nested = new DataModelList { { "value", "original" } };
+		var data = new DataModelList { { "nested", nested } };
+		var incoming = new Mock<IIncomingEvent>();
+		incoming.SetupGet(evt => evt.Name).Returns((EventName)"sample");
+		incoming.SetupGet(evt => evt.Type).Returns(EventType.External);
+		incoming.SetupGet(evt => evt.Data).Returns(new DataModelValue(data));
+
+		var snapshot = converter.FromEvent(incoming.Object);
+		nested["value"] = "changed";
+
+		var captured = snapshot["data"]["nested"].AsList();
+		Assert.IsTrue(captured.IsReadOnly);
+		Assert.AreEqual(expected: "original", captured["value"].AsString());
+		Assert.AreEqual(expected: "changed", converter.FromEvent(incoming.Object)["data"]["nested"]["value"].AsString());
+	}
+
+	[TestMethod]
 	public async Task DataConverterConvertsResourceEventAndExceptionObjects()
 	{
 		var converter = new DataConverter(new CaseSensitivitySource(caseInsensitive: true));

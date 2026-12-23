@@ -171,6 +171,38 @@ public class MachineLifecycleLogTest
 		Assert.IsTrue(end.IsCompleted, message: "The state machine still runs after its host was disposed.");
 	}
 
+	[TestMethod]
+	[Timeout(30000)]
+	public async Task DestroyingOneSession_LeavesTheOtherAbleToReceiveItsCompletionEvent()
+	{
+		var provider = new RecordingLogProvider();
+		var first = SessionId.FromString("first-session");
+		var second = SessionId.FromString("second-session");
+		await using var container = Container.Create<StateMachineProcessorModule>(services => services.AddConstant<ILogProvider>(provider));
+		var manager = await container.GetRequiredService<IStateMachineScopeManager>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
+		var stopped = await manager.Start(new ScxmlStringStateMachine(Waiting) { SessionId = first }, SecurityContext.Standard);
+		var running = await manager.Start(new ScxmlStringStateMachine(Waiting) { SessionId = second }, SecurityContext.Standard);
+
+		await manager.Destroy(first);
+		await Assert.ThrowsAsync<StateMachineDestroyedException>(async () => await stopped.GetResult());
+		Assert.IsFalse(running.GetResult().IsCompleted);
+
+		await dispatcher.Dispatch(second, new IncomingEvent { Name = EventName.FromString("go"), Type = EventType.External }, CancellationToken.None);
+		await running.GetResult();
+		await manager.Destroy(second);
+
+		var endings = provider.Records.Where(static record => record.Source == typeof(StateMachineScopeManager) &&
+															 record.Message!.StartsWith(value: "State machine ended", StringComparison.Ordinal)).ToArray();
+
+		Assert.HasCount(expected: 2, endings);
+		Assert.Contains(substring: "first-session", endings[0].Message!);
+		Assert.Contains(substring: "destroyed", endings[0].Message!);
+		Assert.Contains(substring: "second-session", endings[1].Message!);
+		Assert.Contains(substring: "completed", endings[1].Message!);
+		Assert.IsFalse(provider.Records.Any(static record => record.Level == Level.Error));
+	}
+
 	private static async Task<Record[]> Run(string scxml, SessionId sessionId)
 	{
 		var provider = new RecordingLogProvider();

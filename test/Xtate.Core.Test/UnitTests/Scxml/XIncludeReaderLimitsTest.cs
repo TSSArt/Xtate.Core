@@ -137,6 +137,43 @@ public class XIncludeReaderLimitsTest
 		Assert.DoesNotContain(substring: "secret-token", failure.Message);
 	}
 
+	[TestMethod]
+	[DataRow("xml")]
+	[DataRow("text")]
+	public void NestingLimitStopsTheNextIncludeBeforeResolvingItsContent(string parse)
+	{
+		var resolver = new CountingResolver(uri => uri.AbsolutePath == "/outer.xml"
+													 ? $"<outer xmlns:xi='{XIncludeNs}'><xi:include href='inner.xml' parse='{parse}'/></outer>"
+													 : "<inner/>", RunawayLoads);
+		using var reader = CreateReader($"<root xmlns:xi='{XIncludeNs}'><xi:include href='outer.xml'/></root>", resolver, maxNestingLevel: 1);
+
+		Assert.ThrowsExactly<XIncludeException>(() =>
+												{
+													while (reader.Read()) { }
+												});
+
+		Assert.AreEqual(expected: 1, resolver.LoadCount);
+	}
+
+	[TestMethod]
+	public void SiblingIncludesCanReuseTheSameDocumentAtTheNestingLimit()
+	{
+		var resolver = new CountingResolver(static _ => "<item/>", RunawayLoads);
+		const string include = "<xi:include href='item.xml'/>";
+		using var reader = CreateReader($"<root xmlns:xi='{XIncludeNs}'>{include}{include}</root>", resolver, maxNestingLevel: 1);
+		var items = 0;
+
+		while (reader.Read())
+		{
+			if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "item")
+			{
+				items++;
+			}
+		}
+
+		Assert.AreEqual(expected: 2, items);
+	}
+
 	private static XIncludeReader CreateReader(string source, XmlResolver resolver, int maxNestingLevel)
 	{
 		var settings = new XmlReaderSettings { XmlResolver = resolver };

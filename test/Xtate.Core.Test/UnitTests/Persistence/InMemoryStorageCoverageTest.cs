@@ -90,6 +90,30 @@ public class InMemoryStorageCoverageTest
 	}
 
 	[TestMethod]
+	public void RestoringTheSameSnapshotTwice_KeepsSubsequentChangesIndependent()
+	{
+		using var source = new InMemoryStorage(writeOnly: false);
+		source.Set([1, 1], [10]);
+		source.Set([2, 1], [20]);
+		var snapshot = new byte[source.GetDataSize()];
+		source.WriteDataToSpan(snapshot);
+
+		using var first = new InMemoryStorage(snapshot);
+		using var second = new InMemoryStorage(snapshot);
+		first.RemoveAll([1]);
+		second.Set([2, 1], [21]);
+
+		Assert.IsTrue(first.Get([1, 1]).IsEmpty);
+		CollectionAssert.AreEqual(new byte[] { 20 }, first.Get([2, 1]).ToArray());
+		CollectionAssert.AreEqual(new byte[] { 10 }, second.Get([1, 1]).ToArray());
+		CollectionAssert.AreEqual(new byte[] { 21 }, second.Get([2, 1]).ToArray());
+
+		using var restored = new InMemoryStorage(snapshot);
+		CollectionAssert.AreEqual(new byte[] { 10 }, restored.Get([1, 1]).ToArray());
+		CollectionAssert.AreEqual(new byte[] { 20 }, restored.Get([2, 1]).ToArray());
+	}
+
+	[TestMethod]
 	public void TransactionLogCanBeCopiedWithoutOrWithTruncationAndUsedAsBaseline()
 	{
 		using var storage = new InMemoryStorage(writeOnly: false);

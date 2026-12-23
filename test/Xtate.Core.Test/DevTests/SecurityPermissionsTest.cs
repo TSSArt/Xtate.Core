@@ -245,9 +245,9 @@ public class SecurityPermissionsTest
 	/// </summary>
 	[TestMethod]
 	[DoNotParallelize]
-	[DataRow(nameof(SecurityContext.Restricted), "file:refused")]
-	[DataRow(nameof(SecurityContext.Standard), "file:read")]
-	public async Task AfterAResume_TheSecurityContextIsTheOneOfTheStart(string context, string expected)
+	[DataRow(nameof(SecurityContext.Restricted), "file:refused", "file:read")]
+	[DataRow(nameof(SecurityContext.Standard), "file:read", "file:refused")]
+	public async Task AfterAResume_TheSecurityContextIsTheOneOfTheStart(string context, string expected, string unexpected)
 	{
 		var securityContext = Context(context);
 		var storageProvider = new StateMachinePersistenceTest.TestStorage();
@@ -282,8 +282,51 @@ public class SecurityPermissionsTest
 			await labels.WaitFor(label: "fin", count: 1);
 
 			Assert.AreEqual(expected: 1, labels.Count(expected), labels.ToString());
+			Assert.AreEqual(expected: 0, labels.Count(unexpected), labels.ToString());
+			Assert.AreEqual(expected: 1, labels.Count("waiting"), labels.ToString());
 
 			await host.Stop();
+		}
+	}
+
+	[TestMethod]
+	[DataRow(nameof(SecurityContext.Standard), "file:read", "file:refused")]
+	[DataRow(nameof(SecurityContext.Restricted), "file:refused", "file:read")]
+	public async Task RestrictedChildCompletes_ParentKeepsItsOwnFilePermissions(string context, string expected, string unexpected)
+	{
+		var file = ChildFile();
+
+		try
+		{
+			var machine = $$"""
+			                <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="parent">
+			                  <state id="parent">
+			                    <invoke type="scxml.restricted"><content>
+			                      <scxml version="1.0" datamodel="null" initial="done"><final id="done" /></scxml>
+			                    </content></invoke>
+			                    <transition event="done.invoke" target="load" />
+			                    <transition event="error" target="end" />
+			                  </state>
+			                  <state id="load">
+			                    <invoke type="scxml" src="{{file}}" />
+			                    <transition event="done.invoke" target="end"><log label="file:read" /></transition>
+			                    <transition event="error" target="end"><log label="file:refused" /></transition>
+			                  </state>
+			                  <final id="end" />
+			                </scxml>
+			                """;
+			var labels = new Labels();
+			await using var container = Container.Create<StateMachineProcessorModule>(services => services.AddConstant<ILogController>(labels));
+			var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
+
+			await scopeManager.Execute(new ScxmlStringStateMachine(machine), Context(context));
+
+			Assert.AreEqual(expected: 1, labels.Count(expected), labels.ToString());
+			Assert.AreEqual(expected: 0, labels.Count(unexpected), labels.ToString());
+		}
+		finally
+		{
+			File.Delete(new Uri(file).LocalPath);
 		}
 	}
 

@@ -81,6 +81,26 @@ public class WebResourceLoaderStatusTest
 		Assert.DoesNotContain(substring: "SECRET-VALUE", entry.Message!);
 	}
 
+	[TestMethod]
+	[DataRow(HttpStatusCode.Unauthorized)]
+	[DataRow(HttpStatusCode.Forbidden)]
+	public async Task AccessDeniedResponseDoesNotCreateAResource(HttpStatusCode status)
+	{
+		var factory = new Mock<Func<System.IO.Stream, System.Net.Mime.ContentType?, Resource>>(MockBehavior.Strict);
+		var loader = new WebResourceLoader
+					 {
+						 Logger = Mock.Of<ILogger<WebResourceLoader>>(),
+						 SecurityContext = SecurityContext.FullAccess,
+						 DisposeToken = new DisposeToken(CancellationToken.None),
+						 HttpClientFactory = () => new HttpClient(new StatusHandler(status), disposeHandler: true),
+						 ResourceFactory = factory.Object
+					 };
+
+		await Assert.ThrowsAsync<HttpRequestException>(async () => await loader.Request(new Uri("https://example.test/machine.scxml"), headers: null));
+
+		factory.VerifyNoOtherCalls();
+	}
+
 	private sealed class StatusHandler(HttpStatusCode status) : HttpMessageHandler
 	{
 		protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
