@@ -553,6 +553,9 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 
 		await ExternalQueueCompleted().ConfigureAwait(false);
 
+		// The scope of the machine is disposed, and the queue with it: the machine is cancelled, it did not fail.
+		DisposeToken.ThrowIfCancellationRequested();
+
 		throw StateMachineRuntimeError.QueueClosedError();
 	}
 

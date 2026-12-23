@@ -378,6 +378,15 @@ public class OnDemandHostDueEventTest
 		}
 	}
 
+	/// <summary>Whoever takes the host from the container can stop the one that was started.</summary>
+	[TestMethod]
+	public async Task HostTakenFromTheContainerTwice_IsTheSameHost()
+	{
+		await using var container = new Run().CreateContainer();
+
+		Assert.AreSame(await container.GetRequiredService<IPersistedStateMachineHost>(), await container.GetRequiredService<IPersistedStateMachineHost>());
+	}
+
 	/// <summary>The scheduler outlives the stop of the host: what became due meanwhile waits for the host that reads next.</summary>
 	[TestMethod]
 	[DoNotParallelize]

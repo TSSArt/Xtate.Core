@@ -47,7 +47,7 @@ public class OnDemandPersistenceModule : Module<PersistenceModule>
 		Services.AddSharedType<StateMachineTreeCollection>(SharedWithin.Container);
 		Services.AddType<StateMachineTree, SessionId>();
 
-		Services.AddImplementation<OnDemandStateMachineHost>().For<IPersistedStateMachineHost>().For<IStateMachineHost>();
+		Services.AddSharedImplementation<OnDemandStateMachineHost>(SharedWithin.Container).For<IPersistedStateMachineHost>().For<IStateMachineHost>();
 
 		// Every machine and every invoke gets its tree and the suspend signal of that tree.
 		Services.AddFactory<StateMachineTreeGetter>().For<StateMachineTree>().For<ISuspendSignal>();

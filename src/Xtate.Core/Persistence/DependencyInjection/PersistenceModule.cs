@@ -81,7 +81,7 @@ public class PersistenceModule : Module<StateMachineInterpreterModule, Persisten
 
 		Services.AddSharedImplementation<PersistedStateMachineController>(SharedWithin.Scope).For<IStateMachineController>();
 
-		Services.AddImplementation<PersistedStateMachineHost>().For<IPersistedStateMachineHost>().For<IStateMachineHost>();
+		Services.AddSharedImplementation<PersistedStateMachineHost>(SharedWithin.Container).For<IPersistedStateMachineHost>().For<IStateMachineHost>();
 	}
 
 	[InstantiatedByIoC]

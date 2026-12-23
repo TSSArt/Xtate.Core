@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -118,7 +118,10 @@ public class MachineLifecycleLogTest
 		Assert.IsFalse(provider.Records.Any(static record => record.Level == Level.Error));
 	}
 
-	/// <summary>The disposal of the host with a machine that still runs does not fail.</summary>
+	/// <summary>
+	///     The disposal of the host cancels a machine that still runs: nobody waits for that end, so the task monitor
+	///     records it, and it is not a failure.
+	/// </summary>
 	[TestMethod]
 	public async Task HostDisposedWhileAMachineRuns_DisposesWithoutAFailure()
 	{
@@ -130,7 +133,18 @@ public class MachineLifecycleLogTest
 
 		await container.DisposeAsync();
 
+		// The machine ends on its own, after the disposal.
+		await provider.Written.WaitFor(() => provider.Records.Any(IsEndOfTheRun) && provider.Records.Any(IsEndOfTheMachine), () => "the end of the machine");
+
 		Assert.IsFalse(provider.Records.Any(static record => record.Level == Level.Error));
+		Assert.Contains(substring: "cancelled", provider.Records.Single(IsEndOfTheMachine).Message!);
+
+		return;
+
+		static bool IsEndOfTheRun(Record record) => record.Source == typeof(Xtate.TaskMonitor.Services.TaskMonitor) && record.Message!.Contains(value: "ExecuteAsync", StringComparison.Ordinal);
+
+		static bool IsEndOfTheMachine(Record record) =>
+			record.Source == typeof(StateMachineScopeManager) && record.Message!.StartsWith(value: "State machine ended", StringComparison.Ordinal);
 	}
 
 	[TestMethod]
@@ -181,6 +195,8 @@ public class MachineLifecycleLogTest
 
 		public IEnumerable<Record> Records => _records;
 
+		public Signal Written { get; } = new();
+
 	#region Interface ILogProvider
 
 		public bool IsEnabled(Type source, Level level) => true;
@@ -192,6 +208,7 @@ public class MachineLifecycleLogTest
 							   IEnumerable<LoggingParameter>? parameters = null)
 		{
 			_records.Enqueue(new Record(source, level, eventId, message));
+			Written.Raise();
 
 			return default;
 		}
