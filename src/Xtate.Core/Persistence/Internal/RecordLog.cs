@@ -32,8 +32,8 @@ internal sealed class RecordLog(ITransactionalStorage storage)
 	private readonly Bucket _bucket = new(storage);
 
 	/// <summary>
-	///     The number of the records a failed commit keeps: those that are durable, and those of a compaction whose write
-	///     failed, which the storage writes with its next check point.
+	///     The number of the records a failed commit keeps: those that are durable, and those that stay whether they are
+	///     written or not (<see cref="Keep" />), which the storage writes with its next check point.
 	/// </summary>
 	private int _committed;
 
@@ -70,7 +70,16 @@ internal sealed class RecordLog(ITransactionalStorage storage)
 		return record;
 	}
 
-	/// <summary>Makes the records appended since the last commit durable; if that fails, none of them was appended.</summary>
+	/// <summary>
+	///     The records appended so far stay, whatever happens to the next <see cref="Commit" />: the first one that succeeds
+	///     makes them durable. For what has happened already and cannot be refused any more.
+	/// </summary>
+	public void Keep() => _committed = Count;
+
+	/// <summary>
+	///     Makes the records appended since the last commit durable; if that fails, none of them was appended but those that
+	///     stay (<see cref="Keep" />).
+	/// </summary>
 	public async ValueTask Commit()
 	{
 		var committed = _committed;
@@ -111,8 +120,8 @@ internal sealed class RecordLog(ITransactionalStorage storage)
 
 		Infra.Assert(Count == currentRecords);
 
-		// The records stay as they are now even when the write fails: the storage writes them with its next check point.
-		_committed = Count;
+		// The old records are gone: the new ones stay as they are now even when the write fails.
+		Keep();
 
 		await storage.CheckPoint(level: 0).ConfigureAwait(false);
 		await storage.Shrink().ConfigureAwait(false);

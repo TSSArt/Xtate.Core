@@ -170,6 +170,80 @@ public class LocalSuspendedEventSchedulerTest
 		Assert.AreEqual(expected: 1, await CountRecords());
 	}
 
+	/// <summary>A machine that handed nothing over has nothing to remove: it does not wait for the writes of the others.</summary>
+	[TestMethod]
+	[Timeout(30000)]
+	public async Task StorageKeepsTheEventsOfOneMachine_AnotherWithoutEventsCancelsAndEndsMeanwhile()
+	{
+		var other = SessionId.FromString("other");
+		HangingStorage? hanging = null;
+
+		await Stay(async scheduler =>
+				   {
+					   hanging!.Hang();
+					   var takeOver = scheduler.TakeOver(Session, [CreateEvent(First)]).AsTask();
+					   await hanging.Hangs;
+
+					   var cancelled = scheduler.CancelEvent(other, First);
+					   var ended = scheduler.MachineEnded(other);
+					   var completed = cancelled.IsCompleted && ended.IsCompleted;
+
+					   hanging.Release();
+					   await takeOver;
+					   await cancelled;
+					   await ended;
+
+					   Assert.IsTrue(completed);
+				   }, decorate: storage => hanging = new HangingStorage(storage));
+
+		Assert.AreEqual(expected: 1, await CountRecords());
+	}
+
+	/// <summary>A tree hands over while its machines work: one that ends before its events are written down leaves none behind.</summary>
+	[TestMethod]
+	[Timeout(30000)]
+	public async Task MachineEndsWhileItsEventsAreTakenOver_NoneStaysKept()
+	{
+		HangingStorage? hanging = null;
+
+		await Stay(async scheduler =>
+				   {
+					   hanging!.Hang();
+					   var takeOver = scheduler.TakeOver(Session, [CreateEvent(First)]).AsTask();
+					   await hanging.Hangs;
+
+					   var ended = scheduler.MachineEnded(Session).AsTask();
+
+					   hanging.Release();
+					   await takeOver;
+					   await ended;
+				   }, decorate: storage => hanging = new HangingStorage(storage));
+
+		await Stay(static _ => default);
+		Assert.AreEqual(expected: 0, await CountRecords());
+	}
+
+	/// <summary>The end of one machine removes its own events only, and all of them.</summary>
+	[TestMethod]
+	public async Task MachineEnded_ItsEventsAreRemovedAndThoseOfAnotherStayKept()
+	{
+		var other = SessionId.FromString("other");
+
+		await Stay(async scheduler =>
+				   {
+					   await scheduler.TakeOver(Session, [CreateEvent(First), CreateEvent(Second)]);
+					   await scheduler.TakeOver(other, [CreateEvent(First)]);
+					   await scheduler.MachineEnded(Session);
+				   });
+
+		await Stay(static _ => default);
+		Assert.AreEqual(expected: 1, await CountRecords());
+
+		await Stay(scheduler => scheduler.CancelEvent(other, First));
+		await Stay(static _ => default);
+		Assert.AreEqual(expected: 0, await CountRecords());
+	}
+
 	private static async Task<DueEvent> ReadDueEvent(LocalSuspendedEventScheduler scheduler)
 	{
 		await foreach (var dueEvent in scheduler.ReadDueEvents())
@@ -180,9 +254,10 @@ public class LocalSuspendedEventSchedulerTest
 		throw new AssertFailedException("No event is due any more.");
 	}
 
-	private async Task Stay(Func<LocalSuspendedEventScheduler, ValueTask> action, SuspendSignal? hostSignal = null)
+	private async Task Stay(Func<LocalSuspendedEventScheduler, ValueTask> action, SuspendSignal? hostSignal = null, Func<ITransactionalStorage, ITransactionalStorage>? decorate = null)
 	{
-		await using var storage = await Open();
+		await using var opened = await Open();
+		var storage = decorate?.Invoke(opened) ?? opened;
 
 		// As the monitor of the host: a task that failed already fails who started it.
 		var taskMonitor = new Mock<ITaskMonitor>();

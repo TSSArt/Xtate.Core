@@ -82,7 +82,8 @@ public class SharedMemoryStreams<TKey> where TKey : notnull
 	{
 		var count = 0;
 
-		foreach (var key in _streams.Keys)
+		// Not Keys: that locks the whole dictionary, which the state machines of the host share.
+		foreach (var (key, _) in _streams)
 		{
 			if (predicate(key) && Delete(key))
 			{

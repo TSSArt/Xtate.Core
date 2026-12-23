@@ -29,8 +29,17 @@ public class InMemoryStorage : IStorage
 
 	private Memory<byte> _buffer;
 
-	/// <summary>The blocks that are full: each with the part of it that is in the transaction log.</summary>
+	/// <summary>
+	///     The blocks that are full: each with the part of it that was in the transaction log when it was filled. The log
+	///     begins after the <see cref="_committedBuffers" />.
+	/// </summary>
 	private List<(IMemoryOwner<byte> Owner, Memory<byte> Log)>? _buffers;
+
+	/// <summary>
+	///     How many of the full blocks, counted from the first, have nothing in the transaction log: a check point does not
+	///     look at them, so what it costs does not grow with the storage.
+	/// </summary>
+	private int _committedBuffers;
 
 	private bool _disposed;
 
@@ -269,14 +278,28 @@ public class InMemoryStorage : IStorage
 		return result;
 	}
 
-	public int GetTransactionLogSize() => (_owner is not null ? _owner.Memory.Length - _buffer.Length - _logStart : 0) + (_buffers?.Sum(tuple => tuple.Log.Length) ?? 0);
+	public int GetTransactionLogSize()
+	{
+		var size = _owner is not null ? _owner.Memory.Length - _buffer.Length - _logStart : 0;
+
+		if (_buffers is not null)
+		{
+			for (var i = _committedBuffers; i < _buffers.Count; i++)
+			{
+				size += _buffers[i].Log.Length;
+			}
+		}
+
+		return size;
+	}
 
 	public void WriteTransactionLogToSpan(Span<byte> span, bool truncateLog = true)
 	{
 		if (_buffers is not null)
 		{
-			foreach (var (_, log) in _buffers)
+			for (var i = _committedBuffers; i < _buffers.Count; i++)
 			{
+				var log = _buffers[i].Log;
 				log.Span.CopyTo(span);
 				span = span[log.Length..];
 			}
@@ -349,6 +372,7 @@ public class InMemoryStorage : IStorage
 			_owner = null;
 
 			_buffers = null;
+			_committedBuffers = 0;
 
 			_buffer = Memory<byte>.Empty;
 			_logStart = 0;
@@ -359,10 +383,7 @@ public class InMemoryStorage : IStorage
 			// takes the next changes.
 			if (_buffers is not null)
 			{
-				for (var i = 0; i < _buffers.Count; i++)
-				{
-					_buffers[i] = (_buffers[i].Owner, Memory<byte>.Empty);
-				}
+				_committedBuffers = _buffers.Count;
 			}
 
 			if (_owner is not null)

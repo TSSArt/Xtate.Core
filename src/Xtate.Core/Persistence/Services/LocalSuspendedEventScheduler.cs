@@ -66,10 +66,18 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 	/// </summary>
 	private readonly HashSet<DueEvent> _handedOut = [];
 
-	/// <summary>The delayed events that were handed over and are not completed yet, by the record they are kept in.</summary>
-	private readonly Dictionary<int, KeptEvent> _keptEvents = [];
+	/// <summary>
+	///     The delayed events that were handed over and are not completed yet: those of each state machine by the record they
+	///     are kept in. A state machine is in it from its first hand-over, before that waits for <see cref="_lock" />, until
+	///     it ends: one that is not in it has nothing to remove and does not wait for the others. Only whether it is in it
+	///     is read without the lock.
+	/// </summary>
+	private readonly ConcurrentDictionary<SessionId, Dictionary<int, KeptEvent>> _keptEvents = new();
 
-	/// <summary>Held by every call that changes what is kept: the records are written in the order of the calls.</summary>
+	/// <summary>
+	///     Held by every call that changes what is kept: the records are written in the order of the calls. The state
+	///     machines of every tree wait for it.
+	/// </summary>
 	private readonly SemaphoreSlim _lock = new(initialCount: 1, maxCount: 1);
 
 	/// <summary>Made with <see cref="Storage" />, which is always set.</summary>
@@ -124,7 +132,7 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 
 		try
 		{
-			await Remove([.. from pair in _keptEvents where pair.Value.DueEvent == dueEvent select pair.Key]).ConfigureAwait(false);
+			await Remove(dueEvent.SessionId, RecordsOf(dueEvent.SessionId, keptEvent => keptEvent == dueEvent)).ConfigureAwait(false);
 		}
 		finally
 		{
@@ -134,6 +142,9 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 
 	public async ValueTask TakeOver(SessionId sessionId, IReadOnlyList<PersistedScheduledEvent> scheduledEvents)
 	{
+		// The machine may end while its events are written: its end has to see that there is something to wait for.
+		_keptEvents.GetOrAdd(sessionId, static _ => []);
+
 		await _lock.WaitAsync().ConfigureAwait(false);
 
 		try
@@ -161,11 +172,16 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 
 	public async ValueTask CancelEvent(SessionId sessionId, SendId sendId)
 	{
+		if (!_keptEvents.ContainsKey(sessionId))
+		{
+			return;
+		}
+
 		await _lock.WaitAsync().ConfigureAwait(false);
 
 		try
 		{
-			await Remove(RecordsOf(sessionId, sendId)).ConfigureAwait(false);
+			await Remove(sessionId, RecordsOf(sessionId, keptEvent => keptEvent.Event.SendId == sendId)).ConfigureAwait(false);
 		}
 		finally
 		{
@@ -179,35 +195,36 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 	/// </summary>
 	public async ValueTask MachineEnded(SessionId sessionId)
 	{
-		await _lock.WaitAsync().ConfigureAwait(false);
+		if (!_keptEvents.ContainsKey(sessionId))
+		{
+			return;
+		}
 
 		try
 		{
-			var records = RecordsOf(sessionId, sendId: null);
-
-			if (records.Length == 0)
-			{
-				return;
-			}
-
-			Drop(records);
-			AppendRemoved(records);
+			await _lock.WaitAsync().ConfigureAwait(false);
 
 			try
 			{
+				var records = RecordsOf(sessionId, static _ => true);
+
+				Drop(sessionId, records);
+				_keptEvents.TryRemove(sessionId, out _);
+				AppendRemoved(records);
+
 				await _log.Commit().ConfigureAwait(false);
 			}
-			catch (Exception ex)
+			finally
 			{
-				if (Logger.IsEnabled(Level.Warning))
-				{
-					await Logger.Write(Level.Warning, RemoveFailedEventId, $@"Error on removing kept events of ended state machine. SessionId: [{sessionId:@sessionId}].", ex).ConfigureAwait(false);
-				}
+				_lock.Release();
 			}
 		}
-		finally
+		catch (Exception ex)
 		{
-			_lock.Release();
+			if (Logger.IsEnabled(Level.Warning))
+			{
+				await Logger.Write(Level.Warning, RemoveFailedEventId, $@"Error on removing kept events of ended state machine. SessionId: [{sessionId:@sessionId}].", ex).ConfigureAwait(false);
+			}
 		}
 	}
 
@@ -282,9 +299,9 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 		}
 	}
 
-	/// <summary>The records of the events the machine of the session handed over, all of them or those of the send.</summary>
-	private int[] RecordsOf(SessionId sessionId, SendId? sendId) =>
-		[.. from pair in _keptEvents where pair.Value.DueEvent.SessionId == sessionId && (sendId is null || pair.Value.DueEvent.Event.SendId == sendId) select pair.Key];
+	/// <summary>The records of those events the machine of the session handed over that meet the condition.</summary>
+	private int[] RecordsOf(SessionId sessionId, Func<DueEvent, bool> condition) =>
+		_keptEvents.TryGetValue(sessionId, out var keptEvents) ? [.. from pair in keptEvents where condition(pair.Value.DueEvent) select pair.Key] : [];
 
 	private void AppendScheduled(SessionId sessionId, PersistedScheduledEvent scheduledEvent)
 	{
@@ -303,19 +320,22 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 
 	private async ValueTask Init()
 	{
+		var restored = new Dictionary<int, KeptEvent>();
+
 		foreach (var (number, type, record) in _log.Read())
 		{
 			switch ((RecordType)type)
 			{
 				case RecordType.Scheduled:
-					_keptEvents[number] = new KeptEvent(GetSessionId(record, SessionKey), new PersistedScheduledEvent(record.Nested(EventKey)), _stop.Token);
+					restored[number] = new KeptEvent(GetSessionId(record, SessionKey), new PersistedScheduledEvent(record.Nested(EventKey)), _stop.Token);
 
 					break;
 
 				case RecordType.Removed:
-					if (record.TryGet(RecordKey, out int removed))
+					if (record.TryGet(RecordKey, out int removed) && restored.TryGetValue(removed, out var removedEvent))
 					{
-						Drop(removed);
+						restored.Remove(removed);
+						removedEvent.Dispose();
 					}
 
 					break;
@@ -326,16 +346,16 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 		}
 
 		// Only the events that are kept now are written, in place of every record that was written.
-		KeyValuePair<int, KeptEvent>[] keptEvents = [.. _keptEvents];
+		KeyValuePair<int, KeptEvent>[] keptEvents = [.. restored];
 
 		await _log.Compact(
 					  keptEvents.Length, () =>
 										 {
-											 _keptEvents.Clear();
+											 restored.Clear();
 
 											 foreach (var pair in keptEvents)
 											 {
-												 _keptEvents[_log.Count] = pair.Value;
+												 restored[_log.Count] = pair.Value;
 
 												 AppendScheduled(pair.Value.DueEvent.SessionId, pair.Value.DueEvent.Event);
 											 }
@@ -345,15 +365,15 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 		if (Logger.IsEnabled(Level.Info))
 		{
 			var now = TimeProvider.GetUtcNow().UtcDateTime;
-			var overdue = _keptEvents.Values.Count(keptEvent => keptEvent.DueEvent.Event.FireOn <= now);
+			var overdue = restored.Values.Count(keptEvent => keptEvent.DueEvent.Event.FireOn <= now);
 
-			await Logger.Write(Level.Info, LoadedEventId, $@"Delayed events kept by the previous host are started again. Events: [{_keptEvents.Count:@events}], Overdue: [{overdue:@overdue}].")
+			await Logger.Write(Level.Info, LoadedEventId, $@"Delayed events kept by the previous host are started again. Events: [{restored.Count:@events}], Overdue: [{overdue:@overdue}].")
 						.ConfigureAwait(false);
 		}
 
-		foreach (var keptEvent in _keptEvents.Values)
+		foreach (var pair in restored)
 		{
-			WaitUntilDue(keptEvent.DueEvent).Forget(TaskMonitor);
+			Keep(pair.Key, pair.Value);
 		}
 	}
 
@@ -393,7 +413,7 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 	}
 
 	/// <summary>The events are kept no longer, once that is written down. The caller holds the lock.</summary>
-	private async ValueTask Remove(int[] records)
+	private async ValueTask Remove(SessionId sessionId, int[] records)
 	{
 		if (records.Length == 0)
 		{
@@ -404,7 +424,7 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 
 		await _log.Commit().ConfigureAwait(false);
 
-		Drop(records);
+		Drop(sessionId, records);
 	}
 
 	/// <summary>
@@ -418,26 +438,33 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 			return;
 		}
 
-		var keptEvent = new KeptEvent(sessionId, scheduledEvent, _stop.Token);
+		Keep(record, new KeptEvent(sessionId, scheduledEvent, _stop.Token));
+	}
 
-		_keptEvents[record] = keptEvent;
+	private void Keep(int record, KeptEvent keptEvent)
+	{
+		var sessionId = keptEvent.DueEvent.SessionId;
+
+		_keptEvents.GetOrAdd(sessionId, static _ => [])[record] = keptEvent;
 
 		WaitUntilDue(keptEvent.DueEvent).Forget(TaskMonitor);
 	}
 
-	private void Drop(int[] records)
+	/// <summary>The events in these records of the machine of the session are kept no longer. The caller holds the lock.</summary>
+	private void Drop(SessionId sessionId, int[] records)
 	{
+		if (records.Length == 0)
+		{
+			return;
+		}
+
+		var keptEvents = _keptEvents[sessionId];
+
 		foreach (var record in records)
 		{
-			Drop(record);
-		}
-	}
+			var keptEvent = keptEvents[record];
 
-	private void Drop(int record)
-	{
-		if (_keptEvents.TryGetValue(record, out var keptEvent))
-		{
-			_keptEvents.Remove(record);
+			keptEvents.Remove(record);
 			_handedOut.Remove(keptEvent.DueEvent);
 			keptEvent.Dispose();
 		}

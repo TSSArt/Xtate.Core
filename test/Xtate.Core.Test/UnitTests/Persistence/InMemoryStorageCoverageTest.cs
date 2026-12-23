@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+﻿// Copyright © 2019-2026 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
@@ -24,6 +24,37 @@ namespace Xtate.Core.Test.UnitTests.Persistence;
 [TestClass]
 public class InMemoryStorageCoverageTest
 {
+	/// <summary>The changes fill several blocks before and after each check point: the log holds those since the last one only.</summary>
+	[TestMethod]
+	public void TransactionLogOverSeveralBlocks_HoldsTheChangesSinceTheLastCheckPoint()
+	{
+		using var storage = new InMemoryStorage(writeOnly: false);
+		var value = new byte[1000];
+
+		for (var checkPoint = 0; checkPoint < 3; checkPoint++)
+		{
+			using var expected = new InMemoryStorage(writeOnly: true);
+
+			for (var i = 0; i < 50; i++)
+			{
+				byte[] key = [(byte)(checkPoint + 1), (byte)i];
+				value[0] = (byte)(i + 1);
+				storage.Set(key, value);
+				expected.Set(key, value);
+			}
+
+			var log = new byte[storage.GetTransactionLogSize()];
+			storage.WriteTransactionLogToSpan(log);
+			var expectedLog = new byte[expected.GetTransactionLogSize()];
+			expected.WriteTransactionLogToSpan(expectedLog);
+
+			CollectionAssert.AreEqual(expectedLog, log);
+			Assert.AreEqual(expected: 0, storage.GetTransactionLogSize());
+		}
+
+		Assert.AreEqual(expected: 50, storage.Get([1, 49]).Span[0]);
+	}
+
 	[TestMethod]
 	public void DataSnapshotAndBaselineRoundTripReplacementRemovalAndPrefixDeletion()
 	{

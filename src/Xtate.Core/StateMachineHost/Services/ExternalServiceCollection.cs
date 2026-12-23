@@ -58,7 +58,7 @@ public class ExternalServiceCollection : IExternalServiceCollection
 
 	public async ValueTask Dispatch(InvokeId invokeId, IIncomingEvent incomingEvent, CancellationToken token)
 	{
-		var (found, externalServiceController) = await _externalServiceControllers.TryGetValueAsync(invokeId).ConfigureAwait(false);
+		var (found, externalServiceController) = await _externalServiceControllers.TryGetValueAsync(invokeId, token).ConfigureAwait(false);
 
 		if (found)
 		{

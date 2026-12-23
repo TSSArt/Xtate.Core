@@ -169,13 +169,37 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 		}
 	}
 
-	public async ValueTask ReceiveAndProcessEvent(Func<NamedPipeEventMessage, ValueTask> processEvent, CancellationToken token)
+	/// <summary>Opens a pipe and waits for a client. The pipe goes to <see cref="ReceiveAndProcessEvent" />, which closes it.</summary>
+	public async ValueTask<NamedPipeServerStream> WaitForClient(CancellationToken token)
 	{
 		var pipeStream = new NamedPipeServerStream(GetPipeName(_options.Name!), PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, DefaultPipeOptions);
 
+		try
+		{
+			// .NET Framework may leave its cancellation callback registered after an operation of the pipe is finished. On the token of the host
+			// the callback would run when the host stops and fail on the closed pipe, so the token lives no longer than the pipe.
+			using var pipeCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+
+			await pipeStream.WaitForConnectionAsync(pipeCts.Token).ConfigureAwait(false);
+
+			return pipeStream;
+		}
+		catch
+		{
+			await pipeStream.DisposeAsync().ConfigureAwait(false);
+
+			throw;
+		}
+	}
+
+	/// <summary>Receives one event from the client of the pipe, answers when it is processed, and closes the pipe.</summary>
+	public async ValueTask ReceiveAndProcessEvent(NamedPipeServerStream pipeStream, Func<NamedPipeEventMessage, ValueTask> processEvent, CancellationToken token)
+	{
 		await using (pipeStream.ConfigureAwait(false))
 		{
-			await pipeStream.WaitForConnectionAsync(token).ConfigureAwait(false);
+			// As in WaitForClient: the token lives no longer than the pipe.
+			using var pipeCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+			token = pipeCts.Token;
 
 			NamedPipeEventMessage? eventMessage = null;
 

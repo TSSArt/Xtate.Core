@@ -57,7 +57,7 @@ public class StateMachineCollection
 	/// <returns><see langword="false" /> when no state machine of the session is in memory: nothing was done with the event.</returns>
 	public async ValueTask<bool> TryDispatch(SessionId sessionId, IIncomingEvent incomingEvent, CancellationToken token)
 	{
-		var (found, controller) = await _controllers.TryGetValueAsync(sessionId).ConfigureAwait(false);
+		var (found, controller) = await _controllers.TryGetValueAsync(sessionId, token).ConfigureAwait(false);
 
 		if (!found)
 		{

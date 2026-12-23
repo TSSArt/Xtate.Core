@@ -68,6 +68,9 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 	private const int ResumeAtStartStoppedEventId = 15611;
 
+	/// <summary>How many trees are resumed at a time when the host starts: the others wait only while so many are slow, and the storage is not flooded.</summary>
+	internal const int MaxResumesAtStart = 16;
+
 	private readonly ConcurrentDictionary<SessionId, Lazy<Task>> _resumes = new();
 
 	/// <summary>
@@ -173,22 +176,24 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 	private async Task ResumeTrees(IReadOnlyList<SessionId> rootSessionIds, CancellationToken stopToken)
 	{
-		var resumed = 0;
+		var waiting = new ConcurrentQueue<SessionId>(rootSessionIds);
 
-		foreach (var rootSessionId in rootSessionIds)
+		await Task.WhenAll(from _ in Enumerable.Range(start: 0, Math.Min(MaxResumesAtStart, rootSessionIds.Count)) select ResumeWaitingTrees(waiting, stopToken)).ConfigureAwait(false);
+
+		if (!waiting.IsEmpty)
 		{
-			if (stopToken.IsCancellationRequested)
-			{
-				await Logger.Write(
-								Level.Debug, ResumeAtStartStoppedEventId,
-								$@"Host stopped: the trees not resumed yet stay suspended. Trees: [{rootSessionIds.Count:@trees}], Taken: [{resumed:@taken}].")
-							.ConfigureAwait(false);
+			await Logger.Write(
+							Level.Debug, ResumeAtStartStoppedEventId,
+							$@"Host stopped: the trees not resumed yet stay suspended. Trees: [{rootSessionIds.Count:@trees}], Taken: [{rootSessionIds.Count - waiting.Count:@taken}].")
+						.ConfigureAwait(false);
+		}
+	}
 
-				return;
-			}
-
-			resumed++;
-
+	/// <summary>Resumes one waiting tree after another, until none waits or the host stops.</summary>
+	private async Task ResumeWaitingTrees(ConcurrentQueue<SessionId> waiting, CancellationToken stopToken)
+	{
+		while (!stopToken.IsCancellationRequested && waiting.TryDequeue(out var rootSessionId))
+		{
 			try
 			{
 				await ResumeRoot(rootSessionId).ConfigureAwait(false);

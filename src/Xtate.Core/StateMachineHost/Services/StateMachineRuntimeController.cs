@@ -27,7 +27,7 @@ namespace Xtate.StateMachineHost.Services;
 [InstantiatedByIoC]
 public class StateMachineRuntimeController : IStateMachineController, IAsyncInitialization
 {
-	private readonly TaskCompletionSource<DataModelValue> _completedTcs = new();
+	private readonly TaskCompletionSource<DataModelValue> _completedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 	private readonly AsyncInit<StateMachineRuntimeController> _start = new(smc => smc.Start());
 

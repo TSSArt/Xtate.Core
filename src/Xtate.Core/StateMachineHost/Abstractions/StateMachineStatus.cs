@@ -22,7 +22,7 @@ namespace Xtate.StateMachineHost;
 [InstantiatedByIoC]
 public class StateMachineStatus : IStateMachineStatus, INotifyStateChanged
 {
-	private readonly TaskCompletionSource _acceptedTcs = new();
+	private readonly TaskCompletionSource _acceptedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 #region Interface INotifyStateChanged
 

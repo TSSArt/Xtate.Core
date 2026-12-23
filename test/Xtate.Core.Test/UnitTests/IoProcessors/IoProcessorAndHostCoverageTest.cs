@@ -107,10 +107,21 @@ public class IoProcessorAndHostCoverageTest
 				   {
 					   DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor, LoggerBase = log.CreateLogger<ResilientIoProcessorHostBase>()
 				   };
-		log.OnWrite = entry => entry.EventId == 13001 ? ((IIoProcessorHost)host).Stop() : default;
+		var stop = Task.CompletedTask;
+		log.OnWrite = entry =>
+					  {
+						  // Not awaited here: the stop waits for the background process, which writes this record.
+						  if (entry.EventId == 13001)
+						  {
+							  stop = ((IIoProcessorHost)host).Stop().AsTask();
+						  }
+
+						  return default;
+					  };
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 		await ((IIoProcessorHost)host).Start();
 		await monitor.LastTask!.WaitAsync(timeout.Token);
+		await stop.WaitAsync(timeout.Token);
 		Assert.AreEqual(expected: 1, host.AttemptCount);
 		Assert.AreEqual(expected: 1, log.Entries.Count(static entry => entry.EventId == 13001));
 	}
@@ -509,14 +520,13 @@ public class IoProcessorAndHostCoverageTest
 		var targetId = SessionId.FromString("target");
 		var incomingEvent = new IncomingEvent { Name = (EventName)"event", Data = new DataModelValue("payload") };
 		NamedPipeEventMessage? received = null;
-		var server = controller.ReceiveAndProcessEvent(
+		var server = Serve(
 								   message =>
 								   {
 									   received = message;
 
 									   return ValueTask.CompletedTask;
-								   }, CancellationToken.None)
-							   .AsTask();
+								   });
 		await controller.SendEvent(host: null, name: null, targetId, incomingEvent, CancellationToken.None);
 		await server;
 		Assert.IsNotNull(received);
@@ -525,7 +535,7 @@ public class IoProcessorAndHostCoverageTest
 		Assert.AreEqual(expected: "payload", received.Data.AsString());
 
 		// The failure of the consumer goes to the client and into the log; the loop of the host goes on with the next client.
-		var failedServer = controller.ReceiveAndProcessEvent(static _ => ValueTask.FromException(new InvalidOperationException("consumer failure")), CancellationToken.None).AsTask();
+		var failedServer = Serve(static _ => ValueTask.FromException(new InvalidOperationException("consumer failure")));
 		await Assert.ThrowsExactlyAsync<ProcessorException>([ExcludeFromCodeCoverage] async () =>
 																await controller.SendEvent(host: null, name: null, targetId, incomingEvent, CancellationToken.None));
 		await failedServer;
@@ -535,6 +545,11 @@ public class IoProcessorAndHostCoverageTest
 		Assert.AreEqual(Level.Error, failure.Level);
 		Assert.AreEqual(expected: "InvalidOperationException", failure.ExceptionType);
 		Assert.DoesNotContain(substring: "payload", failure.Message!);
+
+		return;
+
+		async Task Serve(Func<NamedPipeEventMessage, ValueTask> processEvent) =>
+			await controller.ReceiveAndProcessEvent(await controller.WaitForClient(CancellationToken.None), processEvent, CancellationToken.None);
 	}
 
 	[TestMethod]

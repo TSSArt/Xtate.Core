@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.IO;
 using Xtate.Core.Test.DevTests;
 using Xtate.Logging;
 using Xtate.Persistence;
@@ -154,7 +155,7 @@ public class LocalStateMachineDirectoryTest
 	}
 
 	[TestMethod]
-	public async Task FindRoot_WhileTheStorageKeepsARecord_AnswersFromWhatIsKeptAlready()
+	public async Task FindRoot_WhileTheStorageKeepsTheEndOfTheRoot_KnowsItAtOnce()
 	{
 		var root = SessionId.FromString("root");
 		var child = SessionId.FromString("child");
@@ -172,12 +173,88 @@ public class LocalStateMachineDirectoryTest
 		var found = directory.FindRoot(child);
 
 		Assert.IsTrue(found.IsCompleted);
-		Assert.AreEqual(root, await found);
+		Assert.IsNull(await found);
 
 		storage.Release();
 		await ended;
 
 		Assert.IsNull(await directory.FindRoot(child));
+	}
+
+	/// <summary>
+	///     The end of a machine that the storage did not keep is written down again after a second. The clock stands still
+	///     here: nothing waits for that second but the call itself, and the next record takes the kept one with it.
+	/// </summary>
+	[TestMethod]
+	[Timeout(30000)]
+	public async Task StorageFailedForOneTree_AnotherTreeIsClaimedMeanwhile_AndNothingIsLost()
+	{
+		var ended = SessionId.FromString("ended");
+		var started = SessionId.FromString("started");
+		var clock = new SchedulerClock();
+		var storageProvider = new CrashStorage();
+
+		await using (var storage = new FailingStorage(await storageProvider.GetTransactionalStorage(partition: "host", key: "dir")))
+		{
+			using var directory = await Create(storage, clock);
+
+			await directory.Claim(ended, ended);
+
+			storage.Fails = true;
+			var told = directory.MachineEnded(ended).AsTask();
+			await Assert.ThrowsExactlyAsync<IOException>(() => directory.Claim(started, started).AsTask());
+			Assert.IsNull(await directory.FindRoot(started));
+
+			storage.Fails = false;
+			await directory.Claim(started, started);
+			Assert.IsFalse(told.IsCompleted);
+
+			// What a process started now finds: the end of the first machine was written with the claim of the second one.
+			await using (var kept = await (await storageProvider.Copy()).GetTransactionalStorage(partition: "host", key: "dir"))
+			{
+				using var next = await Create(kept);
+
+				Assert.IsNull(await next.FindRoot(ended));
+				Assert.AreEqual(started, await next.FindRoot(started));
+			}
+
+			await clock.AdvanceUntil(told, TimeSpan.FromSeconds(1));
+			await told;
+		}
+	}
+
+	/// <summary>The session is taken again before the storage kept the end of its first machine: the later call wins.</summary>
+	[TestMethod]
+	[Timeout(30000)]
+	public async Task SessionClaimedAgainBeforeItsEndIsWrittenDown_IsKnown_InThisHostAndAfterTheNextStart()
+	{
+		var root = SessionId.FromString("root");
+		var clock = new SchedulerClock();
+
+		await using (var storage = new FailingStorage(await Open()))
+		{
+			using var directory = await Create(storage, clock);
+
+			await directory.Claim(root, root);
+
+			storage.Fails = true;
+			var told = directory.MachineEnded(root).AsTask();
+			await storage.Failed;
+
+			storage.Fails = false;
+			await directory.Claim(root, root);
+			await clock.AdvanceUntil(told, TimeSpan.FromSeconds(1));
+			await told;
+
+			Assert.AreEqual(root, await directory.FindRoot(root));
+		}
+
+		await using (var storage = await Open())
+		{
+			using var directory = await Create(storage);
+
+			Assert.AreEqual(root, await directory.FindRoot(root));
+		}
 	}
 
 	private async Task<int> CountRecords()
@@ -187,12 +264,12 @@ public class LocalStateMachineDirectoryTest
 		return new RecordLog(storage).Read().Count();
 	}
 
-	private static async Task<LocalStateMachineDirectory> Create(ITransactionalStorage storage)
+	private static async Task<LocalStateMachineDirectory> Create(ITransactionalStorage storage, TimeProvider? timeProvider = null)
 	{
 		var directory = new LocalStateMachineDirectory
 						{
 							Storage = storage,
-							TimeProvider = TimeProvider.System,
+							TimeProvider = timeProvider ?? TimeProvider.System,
 							Logger = Mock.Of<ILogger<LocalStateMachineDirectory>>()
 						};
 
@@ -203,16 +280,15 @@ public class LocalStateMachineDirectoryTest
 
 	private ValueTask<ITransactionalStorage> Open() => _storageProvider.GetTransactionalStorage(partition: "host", key: "dir");
 
-	/// <summary>A storage whose next check point does not end until it is released.</summary>
-	private sealed class HangingStorage(ITransactionalStorage inner) : ITransactionalStorage
+	/// <summary>A storage whose check points fail for as long as a test says.</summary>
+	private sealed class FailingStorage(ITransactionalStorage inner) : ITransactionalStorage
 	{
-		private readonly TaskCompletionSource _hangs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		private readonly TaskCompletionSource _failed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-		private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		public bool Fails { get; set; }
 
-		private bool _hang;
-
-		public Task Hangs => _hangs.Task;
+		/// <summary>Completes when the first check point failed.</summary>
+		public Task Failed => _failed.Task;
 
 	#region Interface IAsyncDisposable
 
@@ -240,25 +316,20 @@ public class LocalStateMachineDirectoryTest
 
 	#region Interface ITransactionalStorage
 
-		public async ValueTask CheckPoint(int level)
+		public ValueTask CheckPoint(int level)
 		{
-			if (_hang)
+			if (Fails)
 			{
-				_hang = false;
-				_hangs.SetResult();
+				_failed.TrySetResult();
 
-				await _released.Task;
+				throw new IOException("The storage fails.");
 			}
 
-			await inner.CheckPoint(level);
+			return inner.CheckPoint(level);
 		}
 
 		public ValueTask Shrink() => inner.Shrink();
 
 	#endregion
-
-		public void Hang() => _hang = true;
-
-		public void Release() => _released.SetResult();
 	}
 }

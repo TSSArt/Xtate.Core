@@ -34,9 +34,10 @@ namespace Xtate.Persistence.Services;
 ///     </para>
 ///     <para>
 ///         What has happened already (<see cref="MachineEnded" />, <see cref="TreeSuspended" />,
-///         <see cref="ResumeFailed" />) is written down again after a second when the storage fails, until it is kept
-///         or the directory is disposed. The calls after it wait for it: the records stay in the order of the calls.
-///         <see cref="FindRoot" /> does not wait: it answers from what is kept already.
+///         <see cref="ResumeFailed" />) is known at once and stays in the log, written or not. When the storage fails,
+///         it is written again after a second, until it is kept or the directory is disposed. The calls after it do not
+///         wait for that: whichever is written first takes with it all that is not written yet, so the records stay in
+///         the order of the calls. A failing storage refuses a <see cref="Claim" />, and only for as long as it fails.
 ///     </para>
 /// </summary>
 [InstantiatedByIoC]
@@ -68,7 +69,10 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 
 	private readonly AsyncInit<LocalStateMachineDirectory> _init = new(directory => directory.Init());
 
-	/// <summary>Held by every call: the records are written in the order of the calls.</summary>
+	/// <summary>
+	///     Held by every call while it changes what is known and while it writes, never while it waits to write again: the
+	///     state machines of every tree wait for it.
+	/// </summary>
 	private readonly SemaphoreSlim _lock = new(initialCount: 1, maxCount: 1);
 
 	/// <summary>Made with <see cref="Storage" />, which is always set.</summary>
@@ -156,55 +160,31 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 		}
 	}
 
-	public async ValueTask MachineEnded(SessionId sessionId)
-	{
-		await _lock.WaitAsync().ConfigureAwait(false);
+	public ValueTask MachineEnded(SessionId sessionId) =>
+		WriteDown(
+			operation: @"machine ended", sessionId, () =>
+													{
+														NewRecord(RecordType.Ended).AddId(SessionKey, sessionId);
+														ApplyEnded(sessionId);
 
-		try
-		{
-			await CommitUntilKept(operation: @"machine ended", sessionId, () => NewRecord(RecordType.Ended).AddId(SessionKey, sessionId)).ConfigureAwait(false);
+														_unfinishedTrees.Remove(sessionId);
+													});
 
-			ApplyEnded(sessionId);
+	public ValueTask ResumeFailed(SessionId rootSessionId) =>
+		WriteDown(
+			operation: @"resume failed", rootSessionId, () =>
+														{
+															NewRecord(RecordType.ResumeFailed).AddId(RootKey, rootSessionId);
+															ApplyResumeFailed(rootSessionId);
+														});
 
-			_unfinishedTrees.Remove(sessionId);
-		}
-		finally
-		{
-			_lock.Release();
-		}
-	}
-
-	public async ValueTask ResumeFailed(SessionId rootSessionId)
-	{
-		await _lock.WaitAsync().ConfigureAwait(false);
-
-		try
-		{
-			await CommitUntilKept(operation: @"resume failed", rootSessionId, () => NewRecord(RecordType.ResumeFailed).AddId(RootKey, rootSessionId)).ConfigureAwait(false);
-
-			ApplyResumeFailed(rootSessionId);
-		}
-		finally
-		{
-			_lock.Release();
-		}
-	}
-
-	public async ValueTask TreeSuspended(SessionId rootSessionId, IReadOnlyList<SessionId> sessionIds, bool idle)
-	{
-		await _lock.WaitAsync().ConfigureAwait(false);
-
-		try
-		{
-			await CommitUntilKept(operation: @"tree suspended", rootSessionId, () => AppendSuspended(rootSessionId, idle)).ConfigureAwait(false);
-
-			ApplySuspended(rootSessionId, idle);
-		}
-		finally
-		{
-			_lock.Release();
-		}
-	}
+	public ValueTask TreeSuspended(SessionId rootSessionId, IReadOnlyList<SessionId> sessionIds, bool idle) =>
+		WriteDown(
+			operation: @"tree suspended", rootSessionId, () =>
+														 {
+															 AppendSuspended(rootSessionId, idle);
+															 ApplySuspended(rootSessionId, idle);
+														 });
 
 #endregion
 
@@ -296,21 +276,32 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 	}
 
 	/// <summary>
-	///     Writes the records of what has happened already and commits them; when the storage fails, it writes them again
-	///     after <see cref="RetryDelay" />, until they are kept or the directory is disposed.
+	///     Takes note of what has happened already, in memory and in the log, and returns when the storage keeps it. When the
+	///     storage fails, it is written again after <see cref="RetryDelay" />, until it is kept or the directory is disposed.
 	/// </summary>
-	/// <exception cref="OperationCanceledException">The directory was disposed before the records were kept.</exception>
-	private async ValueTask CommitUntilKept(string operation, SessionId sessionId, Action write)
+	/// <exception cref="OperationCanceledException">The directory was disposed before the storage kept it.</exception>
+	private async ValueTask WriteDown(string operation, SessionId sessionId, Action note)
 	{
+		await _lock.WaitAsync().ConfigureAwait(false);
+
+		try
+		{
+			note();
+
+			_log.Keep();
+		}
+		finally
+		{
+			_lock.Release();
+		}
+
 		var attempts = 0;
 
 		while (true)
 		{
-			write();
-
 			try
 			{
-				await _log.Commit().ConfigureAwait(false);
+				await Commit().ConfigureAwait(false);
 
 				if (attempts > 0 && Logger.IsEnabled(Level.Info))
 				{
@@ -338,6 +329,21 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 			}
 
 			await Task.Delay(RetryDelay, TimeProvider, _disposed.Token).ConfigureAwait(false);
+		}
+	}
+
+	/// <summary>Writes what is in the log and not written yet, also by other calls; nothing when one of them wrote it already.</summary>
+	private async ValueTask Commit()
+	{
+		await _lock.WaitAsync().ConfigureAwait(false);
+
+		try
+		{
+			await _log.Commit().ConfigureAwait(false);
+		}
+		finally
+		{
+			_lock.Release();
 		}
 	}
 

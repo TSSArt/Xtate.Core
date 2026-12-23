@@ -19,6 +19,10 @@ namespace Xtate.Persistence;
 
 public interface ITransactionalStorage : IStorage, IAsyncDisposable
 {
+	/// <summary>
+	///     Makes the changes made since the last check point durable, all of them or none. When it fails, they stay changes
+	///     of the storage, and the next check point writes them.
+	/// </summary>
 	ValueTask CheckPoint(int level);
 
 	/// <summary>

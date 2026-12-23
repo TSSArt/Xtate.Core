@@ -26,6 +26,20 @@ public abstract class ResilientIoProcessorHostBase : IoProcessorHostBase
 
 	private const int StoppedEventId = 13002;
 
+	private const int RequestFailedEventId = 13003;
+
+	private const int TooManyRequestsEventId = 13004;
+
+	/// <summary>How many requests are processed at a time. Those above it wait where they come from, and take no memory here.</summary>
+	internal const int MaxRequestsInProgress = 256;
+
+	/// <summary>The requests taken and not known to be done. They stay when the host has to listen again after a failure.</summary>
+	private readonly List<Task> _inProgress = [];
+
+	private Task _background = Task.CompletedTask;
+
+	private bool _limitReported;
+
 	public required ILogger<ResilientIoProcessorHostBase> LoggerBase { private get; [SetByIoC] init; }
 
 	/// <summary>
@@ -36,11 +50,87 @@ public abstract class ResilientIoProcessorHostBase : IoProcessorHostBase
 
 	protected abstract Task ProtectedBackgroundProcess();
 
+	/// <summary>
+	///     Takes requests until the host stops, then waits for those in progress. The next request is taken as soon as one
+	///     came, while that one is processed: a request that waits, for its client or for a state machine that is being
+	///     resumed, holds up no other. A sender that waits for its answer before it sends again keeps its order.
+	/// </summary>
+	/// <param name="accept">Waits for the next request. A failure of it ends the call at once: the host does not listen any more.</param>
+	/// <param name="process">Processes one request and answers it. A failure of it is recorded and ends that request only.</param>
+	protected async Task ServeRequests<TRequest>(Func<CancellationToken, ValueTask<TRequest>> accept, Func<TRequest, CancellationToken, ValueTask> process)
+	{
+		var token = Token;
+
+		try
+		{
+			while (!token.IsCancellationRequested)
+			{
+				_inProgress.RemoveAll(static task => task.IsCompleted);
+
+				if (_inProgress.Count >= MaxRequestsInProgress)
+				{
+					if (!_limitReported)
+					{
+						_limitReported = true;
+
+						await LoggerBase.Write(
+											Level.Warning, TooManyRequestsEventId,
+											$@"As many requests are in progress as are processed at a time, the next ones wait. It is not said again until the host starts again. Host: [{GetType().Name:@host}], Address: [{Address:@address}], Limit: [{MaxRequestsInProgress:@limit}]")
+										.ConfigureAwait(false);
+					}
+
+					await Task.WhenAny(_inProgress).WaitAsync(token).ConfigureAwait(false);
+
+					continue;
+				}
+
+				var request = await accept(token).ConfigureAwait(false);
+
+				// On the thread pool from the start: what it does before it first waits does not delay the next request.
+				_inProgress.Add(Task.Run(() => ProcessRequest(request, process, token), CancellationToken.None));
+			}
+		}
+		catch (OperationCanceledException) when (token.IsCancellationRequested)
+		{
+			// The host stops.
+		}
+
+		await Task.WhenAll(_inProgress).ConfigureAwait(false);
+	}
+
+	private async Task ProcessRequest<TRequest>(TRequest request, Func<TRequest, CancellationToken, ValueTask> process, CancellationToken token)
+	{
+		try
+		{
+			await process(request, token).ConfigureAwait(false);
+		}
+		catch (OperationCanceledException) when (token.IsCancellationRequested)
+		{
+			// The host stops.
+		}
+		catch (Exception ex)
+		{
+			await LoggerBase.Write(
+								token.IsCancellationRequested ? Level.Debug : Level.Warning, RequestFailedEventId,
+								$@"A request failed, the host goes on with the others. Host: [{GetType().Name:@host}], Address: [{Address:@address}]", ex)
+							.ConfigureAwait(false);
+		}
+	}
+
+	protected override Task StartNewBackgroundProcess() => _background = base.StartNewBackgroundProcess();
+
+	/// <summary>
+	///     Returns when nothing of the host runs any more, the requests in progress included: none of them brings a state
+	///     machine back into a host that is stopped, and the next start has the listener for itself.
+	/// </summary>
 	protected override async ValueTask Stop()
 	{
 		var running = !Token.IsCancellationRequested;
 
 		await base.Stop().ConfigureAwait(false);
+
+		// Only its end matters here: a failure of it goes to the task monitor.
+		await Task.WhenAny(_background).ConfigureAwait(false);
 
 		if (running)
 		{
@@ -57,6 +147,8 @@ public abstract class ResilientIoProcessorHostBase : IoProcessorHostBase
 						   };
 
 		var attempt = 0;
+
+		_limitReported = false;
 
 		while (!Token.IsCancellationRequested)
 		{
@@ -91,5 +183,8 @@ public abstract class ResilientIoProcessorHostBase : IoProcessorHostBase
 				break;
 			}
 		}
+
+		// Those taken before a failure, when the host stops before it listens again.
+		await Task.WhenAll(_inProgress).ConfigureAwait(false);
 	}
 }

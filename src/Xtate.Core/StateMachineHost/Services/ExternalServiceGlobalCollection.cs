@@ -45,7 +45,7 @@ public class ExternalServiceGlobalCollection : IExternalServiceGlobalCollection
 
 	public async ValueTask<bool> TryDispatch(UniqueInvokeId uniqueInvokeId, IIncomingEvent incomingEvent, CancellationToken token)
 	{
-		var (found, externalServiceController) = await _externalServiceControllers.TryGetValueAsync(uniqueInvokeId).ConfigureAwait(false);
+		var (found, externalServiceController) = await _externalServiceControllers.TryGetValueAsync(uniqueInvokeId, token).ConfigureAwait(false);
 
 		if (!found)
 		{

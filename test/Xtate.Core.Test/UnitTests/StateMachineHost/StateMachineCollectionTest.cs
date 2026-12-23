@@ -77,6 +77,25 @@ public class StateMachineCollectionTest
 		Assert.IsFalse(await Call(collection, destroy));
 	}
 
+	/// <summary>The sender ended, or is being suspended: it does not stay until the other state machine has started.</summary>
+	[TestMethod]
+	public async Task SenderIsCancelled_WhileTheStateMachineIsBeingStarted_DoesNotWaitForTheStart()
+	{
+		var collection = new StateMachineCollection();
+		collection.Register(Session);
+		using var sender = new CancellationTokenSource();
+
+		var done = collection.TryDispatch(Session, Event, sender.Token).AsTask();
+		Assert.IsFalse(done.IsCompleted);
+
+		sender.Cancel();
+
+		// The start ends too, after the cancel: a sender that still waits for it gets the outcome of the start.
+		collection.Unregister(Session);
+
+		await Assert.ThrowsAsync<OperationCanceledException>(async () => await done);
+	}
+
 	private static Task<bool> Call(StateMachineCollection collection, bool destroy) =>
 		(destroy ? collection.TryDestroy(Session, reason: null) : collection.TryDispatch(Session, Event, CancellationToken.None)).AsTask();
 }

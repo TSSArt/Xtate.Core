@@ -259,11 +259,12 @@ public class ExtDictionary<TKey, TValue>(IEqualityComparer<TKey>? comparer = nul
 	///     Returns immediately if the key exists or no pending entry is registered.
 	/// </summary>
 	/// <param name="key">The key to locate.</param>
+	/// <param name="token">Ends the wait for the key; a value that is there already is returned whatever the token is.</param>
 	/// <returns>
 	///     A <see cref="ValueTask{T}" /> that resolves to a tuple where
 	///     <c>Found</c> indicates whether the key was found, and <c>Value</c> is the associated value.
 	/// </returns>
-	public ValueTask<(bool Found, TValue Value)> TryGetValueAsync(TKey key)
+	public ValueTask<(bool Found, TValue Value)> TryGetValueAsync(TKey key, CancellationToken token = default)
 	{
 		while (true)
 		{
@@ -276,19 +277,21 @@ public class ExtDictionary<TKey, TValue>(IEqualityComparer<TKey>? comparer = nul
 			{
 				if (tcs is not null)
 				{
-					return new ValueTask<(bool Found, TValue Value)>(tcs.Task);
+					return new ValueTask<(bool Found, TValue Value)>(tcs.Task.WaitAsync(token));
 				}
 
-				tcs = new TaskCompletionSource<(bool Found, TValue Value)>();
+				// Who waits goes on by itself, not inside the call that adds or removes the value.
+				tcs = new TaskCompletionSource<(bool Found, TValue Value)>(TaskCreationOptions.RunContinuationsAsynchronously);
 
 				if (dictionary.TryUpdate(key, tcs, comparisonValue: null))
 				{
-					return new ValueTask<(bool Found, TValue Value)>(tcs.Task);
+					return new ValueTask<(bool Found, TValue Value)>(tcs.Task.WaitAsync(token));
 				}
 			}
 			else
 			{
-				return new ValueTask<(bool Found, TValue Value)>((false, default!));
+				// The value is added before its pending entry is removed: when the entry is gone, the value may be there by now.
+				return new ValueTask<(bool Found, TValue Value)>(TryGetValue(key, out value) ? (true, value) : (false, default!));
 			}
 		}
 	}

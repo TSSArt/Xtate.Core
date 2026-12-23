@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.IO.Pipes;
 using Xtate.IoC.Options;
 using Xtate.Logging;
 using Xtate.StateMachineHost;
@@ -55,11 +56,10 @@ public class NamedPipeIoProcessorHost : ResilientIoProcessorHostBase
 						$@"Named pipe host listens. Name: [{options.Name:@name}], MaxMessageSize: [{options.MaxMessageSize:@maxMessageSize}] (0 is no limit), Timeout: [{options.Timeout:@timeout}]")
 					.ConfigureAwait(false);
 
-		while (!Token.IsCancellationRequested)
-		{
-			await NamedPipeController.ReceiveAndProcessEvent(ProcessEvent, Token).ConfigureAwait(false);
-		}
+		// Each client has a pipe of its own: the next one is opened when a client came.
+		await ServeRequests(NamedPipeController.WaitForClient, ProcessEvent).ConfigureAwait(false);
 	}
 
-	private ValueTask ProcessEvent(NamedPipeEventMessage eventMessage) => ExternalEventDispatcher.Dispatch(eventMessage.TargetServiceId, eventMessage, Token);
+	private ValueTask ProcessEvent(NamedPipeServerStream pipeStream, CancellationToken token) =>
+		NamedPipeController.ReceiveAndProcessEvent(pipeStream, eventMessage => ExternalEventDispatcher.Dispatch(eventMessage.TargetServiceId, eventMessage, token), token);
 }

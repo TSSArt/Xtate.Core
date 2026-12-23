@@ -104,12 +104,7 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 
 		try
 		{
-			while (!Token.IsCancellationRequested)
-			{
-				var context = await Listener.GetContextAsync().WaitAsync(Token).ConfigureAwait(false);
-
-				await ProcessRequest(context).ConfigureAwait(false);
-			}
+			await ServeRequests(async token => await Listener.GetContextAsync().WaitAsync(token).ConfigureAwait(false), ProcessRequest).ConfigureAwait(false);
 		}
 		finally
 		{
@@ -117,7 +112,7 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 		}
 	}
 
-	private async ValueTask ProcessRequest(HttpListenerContext context)
+	private async ValueTask ProcessRequest(HttpListenerContext context, CancellationToken token)
 	{
 		var request = context.Request;
 		var response = context.Response;
@@ -137,7 +132,7 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 				return;
 			}
 
-			var body = request.HasEntityBody ? new HttpListenerBodyStream(context, Token) : null;
+			var body = request.HasEntityBody ? new HttpListenerBodyStream(context, token) : null;
 
 			var eventRequest = new HttpEventRequest
 							   {
@@ -150,7 +145,7 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 			// The answer when the event is not known to be taken: the default of the listener is 200.
 			response.StatusCode = (int)HttpStatusCode.InternalServerError;
 
-			var eventResponse = await HttpController.ReceiveEvent(eventRequest, Token).ConfigureAwait(false);
+			var eventResponse = await HttpController.ReceiveEvent(eventRequest, token).ConfigureAwait(false);
 
 			if (body is { IsAborted: true })
 			{

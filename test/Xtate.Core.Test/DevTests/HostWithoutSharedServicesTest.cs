@@ -337,8 +337,8 @@ public class HostWithoutSharedServicesTest
 	}
 
 	/// <summary>
-	///     The host resumes the unfinished trees one after another and does not wait for that at its start. It is stopped
-	///     while the first tree is being resumed: the next one stays suspended, for the host that starts next.
+	///     The host resumes only so many unfinished trees at a time and does not wait for that at its start. It is stopped
+	///     while that many are being resumed: the next one stays suspended, for the host that starts next.
 	/// </summary>
 	[TestMethod]
 	[DoNotParallelize]
@@ -350,41 +350,17 @@ public class HostWithoutSharedServicesTest
 		var labels = new Labels();
 		var clock = new SchedulerClock();
 
-		await using (var container = CreateContainer(storageProvider, labels, clock))
-		{
-			var scopeManager = await StartHost(container);
-			var host = await container.GetRequiredService<IPersistedStateMachineHost>();
+		await LeaveUnfinished(storageProvider, sessionId, labels, clock);
 
-			var stay = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
-			await labels.WaitFor(label: @"entered", count: 1);
+		// The directory names as many trees first as are resumed at a time, and holds their resumes up until the host is stopped.
+		var resume = new HeldResume(OnDemandStateMachineScopeManager.MaxResumesAtStart);
 
-			labels.Hold(@"busy");
-			await Send(container, sessionId, name: @"busy");
-			await labels.WaitFor(label: @"busy", count: 1);
-			await Send(container, sessionId, name: @"ping");
-
-			var suspend = host.Suspend().AsTask();
-
-			labels.Release();
-			await suspend;
-
-			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => stay.GetResult().AsTask());
-		}
-
-		// The directory names a tree first whose resume it holds up until the host is stopped.
-		var resume = new HeldResume();
-
-		await using (var container = Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
-																											  {
-																												  AddServices(services, storageProvider, labels, clock);
-																												  services.AddSharedDecorator<IStateMachineDirectory>(
-																													  SharedWithin.Container, (_, directory) => new HeldTreeFirst(directory, resume));
-																											  }))
+		await using (var container = CreateContainer(storageProvider, labels, clock, resume))
 		{
 			await StartHost(container);
 			await resume.Reached.Task;
 
-			// The stop waits for the tree that is being resumed, not for those after it.
+			// The stop waits for the trees that are being resumed, not for those after them.
 			var stop = (await container.GetRequiredService<IPersistedStateMachineHost>()).Stop().AsTask();
 
 			resume.Released.SetResult();
@@ -393,6 +369,61 @@ public class HostWithoutSharedServicesTest
 
 			Assert.IsNull((await container.GetRequiredService<StateMachineTreeCollection>()).Find(sessionId));
 		}
+	}
+
+	/// <summary>A tree whose resume does not end, as with a storage that does not answer, holds up no other tree.</summary>
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task ResumeOfOneTreeHangsAtTheStart_NextTreeIsResumed()
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var sessionId = SessionId.FromString(@"local-services-resumed-beside-a-hanging-one");
+		var labels = new Labels();
+		var clock = new SchedulerClock();
+
+		await LeaveUnfinished(storageProvider, sessionId, labels, clock);
+
+		var resume = new HeldResume(1);
+
+		await using (var container = CreateContainer(storageProvider, labels, clock, resume))
+		{
+			await StartHost(container);
+			await resume.Reached.Task;
+
+			// The next tree is brought back while the first one is still held up.
+			Assert.AreEqual(sessionId, await resume.NextTreeClaimed.Task);
+
+			resume.Released.SetResult();
+			await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
+		}
+	}
+
+	/// <summary>A host starts the machine and is suspended while an event is in its queue: the next host resumes it at its start.</summary>
+	private static async Task LeaveUnfinished(IStorageProvider storageProvider,
+											  SessionId sessionId,
+											  Labels labels,
+											  SchedulerClock clock)
+	{
+		await using var container = CreateContainer(storageProvider, labels, clock);
+
+		var scopeManager = await StartHost(container);
+		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
+
+		var stay = await scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard);
+		await labels.WaitFor(label: @"entered", count: 1);
+
+		labels.Hold(@"busy");
+		await Send(container, sessionId, name: @"busy");
+		await labels.WaitFor(label: @"busy", count: 1);
+		await Send(container, sessionId, name: @"ping");
+
+		var suspend = host.Suspend().AsTask();
+
+		labels.Release();
+		await suspend;
+
+		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => stay.GetResult().AsTask());
 	}
 
 	[TestMethod]
@@ -839,6 +870,18 @@ public class HostWithoutSharedServicesTest
 		Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
 																					 AddServices(services, storageProvider, labels, clock));
 
+	/// <summary>A host whose directory names trees first whose resume it holds up.</summary>
+	private static Container CreateContainer(IStorageProvider storageProvider,
+											 Labels labels,
+											 SchedulerClock clock,
+											 HeldResume resume) =>
+		Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
+																				 {
+																					 AddServices(services, storageProvider, labels, clock);
+																					 services.AddSharedDecorator<IStateMachineDirectory>(
+																						 SharedWithin.Container, (_, directory) => new HeldTreesFirst(directory, resume));
+																				 });
+
 	private static void AddServices(IServiceCollection services,
 									IStorageProvider storageProvider,
 									Labels labels,
@@ -871,40 +914,62 @@ public class HostWithoutSharedServicesTest
 	}
 
 	/// <summary>Where the resume of the unfinished trees is, and what lets it go on.</summary>
-	private sealed class HeldResume
+	private sealed class HeldResume(int count)
 	{
-		/// <summary>The resume of the first tree waits.</summary>
+		private int _waiting;
+
+		/// <summary>How many trees are held up.</summary>
+		public int Count => count;
+
+		/// <summary>The resume of every held tree waits.</summary>
 		public TaskCompletionSource Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 		public TaskCompletionSource Released { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 		/// <summary>No tree is taken from the list any more: every one was, or the resume was given up.</summary>
 		public TaskCompletionSource AllTreesTaken { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		/// <summary>The first tree that is not held up is in memory again: its root was claimed.</summary>
+		public TaskCompletionSource<SessionId> NextTreeClaimed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		/// <summary>The resume of one held tree waits until it is released.</summary>
+		public Task Wait()
+		{
+			if (Interlocked.Increment(ref _waiting) == count)
+			{
+				Reached.SetResult();
+			}
+
+			return Released.Task;
+		}
 	}
 
 	/// <summary>
-	///     Names a tree first that nothing was kept for: the scope manager tells that it ended, and is held up there until
+	///     Names trees first that nothing was kept for: the scope manager tells that they ended, and is held up there until
 	///     <see cref="HeldResume.Released" />.
 	/// </summary>
-	private sealed class HeldTreeFirst(IStateMachineDirectory directory, HeldResume resume) : IStateMachineDirectory
+	private sealed class HeldTreesFirst(IStateMachineDirectory directory, HeldResume resume) : IStateMachineDirectory
 	{
-		private static readonly SessionId NeverKept = SessionId.FromString(@"never-kept-root");
+		private readonly SessionId[] _neverKept = [.. from number in Enumerable.Range(start: 0, resume.Count) select SessionId.FromString(@"never-kept-root-" + number)];
 
 	#region Interface IStateMachineDirectory
 
-		public async ValueTask<IReadOnlyList<SessionId>> GetUnfinishedTrees() => new Trees([NeverKept, .. await directory.GetUnfinishedTrees()], resume);
+		public async ValueTask<IReadOnlyList<SessionId>> GetUnfinishedTrees() => new Trees([.. _neverKept, .. await directory.GetUnfinishedTrees()], resume);
 
-		public ValueTask Claim(SessionId rootSessionId, SessionId sessionId) => directory.Claim(rootSessionId, sessionId);
+		public async ValueTask Claim(SessionId rootSessionId, SessionId sessionId)
+		{
+			await directory.Claim(rootSessionId, sessionId);
+
+			resume.NextTreeClaimed.TrySetResult(rootSessionId);
+		}
 
 		public ValueTask<SessionId?> FindRoot(SessionId sessionId) => directory.FindRoot(sessionId);
 
 		public async ValueTask MachineEnded(SessionId sessionId)
 		{
-			if (sessionId == NeverKept)
+			if (_neverKept.Contains(sessionId))
 			{
-				resume.Reached.TrySetResult();
-
-				await resume.Released.Task;
+				await resume.Wait();
 			}
 
 			await directory.MachineEnded(sessionId);
