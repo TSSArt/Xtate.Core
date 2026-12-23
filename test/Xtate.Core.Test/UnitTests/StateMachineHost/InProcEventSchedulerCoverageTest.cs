@@ -245,6 +245,34 @@ public class InProcEventSchedulerCoverageTest
 		await Assert.ThrowsAsync<OperationCanceledException>(async () => await Task.WhenAll(monitor.Tasks));
 	}
 
+	/// <summary>
+	///     The time of the event comes after the cancel has taken it from the scheduler: the event is sent and disposes
+	///     itself, and the cancel comes too late. That has no effect; it is not an error.
+	/// </summary>
+	[TestMethod]
+	[Ignore("ScheduledEvent.CancelAsync throws ObjectDisposedException for an event that has ended: InProcEventScheduler.CancelScheduledEvents and DisposeAsyncCore take the event first and cancel it then")]
+	public async Task CancelOfAnEventThatEndsMeanwhileHasNoEffect()
+	{
+		var type = new FullUri("urn:processor");
+		var router = new Mock<IEventRouter>();
+		router.Setup(r => r.CanHandle(type)).Returns(true);
+		var monitor = new CapturingTaskMonitor();
+		var clock = new SchedulerClock();
+		await using var scheduler = CreateScheduler([router.Object], monitor, clock: clock);
+		var routerEvent = CreateRouterEvent(delayMs: 1000, type, SendId.FromString("send-00000001"));
+		await scheduler.ScheduleEvent(routerEvent, CancellationToken.None);
+
+		scheduler.BeforeCancel = async () =>
+								 {
+									 clock.Advance(TimeSpan.FromMilliseconds(1000));
+									 await monitor.Tasks.Single();
+								 };
+
+		await scheduler.CancelEvent(routerEvent.SendId!, CancellationToken.None);
+
+		router.Verify(static r => r.Dispatch(It.IsAny<IRouterEvent>(), It.IsAny<CancellationToken>()), Times.Once);
+	}
+
 	private static TestInProcEventScheduler CreateScheduler(IReadOnlyCollection<IEventRouter> routers,
 															CapturingTaskMonitor monitor,
 															ILogger<InProcEventScheduler>? logger = null,
@@ -284,6 +312,16 @@ public class InProcEventSchedulerCoverageTest
 		public List<bool> DisposeArguments { get; } = [];
 
 		public int DisposeAsyncCoreCount { get; private set; }
+
+		/// <summary>Runs when a cancel has taken its events and has not cancelled them yet.</summary>
+		public Func<Task> BeforeCancel { private get; set; } = static () => Task.CompletedTask;
+
+		protected override async ValueTask CancelScheduledEvents(IReadOnlyList<ScheduledEvent> scheduledEvents, CancellationToken token)
+		{
+			await BeforeCancel();
+
+			await base.CancelScheduledEvents(scheduledEvents, token);
+		}
 
 		protected override void Dispose(bool disposing)
 		{

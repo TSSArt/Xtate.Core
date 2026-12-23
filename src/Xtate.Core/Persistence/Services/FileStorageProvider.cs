@@ -82,7 +82,8 @@ public class FileStorageProvider : IStorageProvider
 
 			Directory.CreateDirectory(directory);
 
-			return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read, bufferSize: 4096, useAsync: true);
+			// Not FileShare.Read: outside Windows only None locks the file against another host that writes to it.
+			return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 4096, useAsync: true);
 		}
 	}
 

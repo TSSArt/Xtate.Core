@@ -472,6 +472,9 @@ public class StateMachineTreeStagesTest
 										while (Volatile.Read(ref done) == 0)
 										{
 											clock.Advance(TimeSpan.Zero);
+
+											// Without it this loop takes the whole time slice of a processor from the senders on a busy machine.
+											Thread.Yield();
 										}
 									});
 
