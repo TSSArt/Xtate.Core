@@ -693,6 +693,37 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		Assert.IsEmpty(restartedInvokes);
 	}
 
+	/// <summary>
+	///     The state machine already knows that the invoke has ended. A manager that is disposed on a suspend before this is
+	///     written loses it, and the next host starts the invoke again.
+	/// </summary>
+	[TestMethod]
+	[Timeout(30000)]
+	[Ignore("PersistedExternalServiceScopeManager.DisposeAsync does not wait until WaitForCompletionAndRemoveStorage has written the end of an invoke: PersistedInvokesKeptTest fails sometimes for this reason")]
+	public async Task ManagerDisposedWhileTheEndOfAnInvokeIsWritten_WaitsUntilItIsWritten()
+	{
+		await using var storage = new TestTransactionalStorage();
+		var invokeData = CreateInvokeData("ended");
+		var ending = new TaskCompletionSource<DataModelValue>();
+		var service = new Mock<IExternalService>();
+		service.Setup(static value => value.GetResult()).Returns(() => new ValueTask<DataModelValue>(ending.Task));
+		var dispatcher = CreateCollection();
+		await using var manager = await CreateScopeManager(storage, dispatcher, service.Object, new CapturingTaskMonitor());
+		await manager.Start(CreateExternalServiceClass(invokeData, dispatcher), CancellationToken.None);
+		await storage.WaitForCheckPoints(1);
+
+		var written = new TaskCompletionSource();
+		storage.CheckPointEnd = written.Task;
+		ending.SetResult(DataModelValue.Undefined);
+		await storage.WaitForCheckPoints(1);
+		var disposing = manager.DisposeAsync().AsTask();
+
+		Assert.IsFalse(disposing.IsCompleted);
+
+		written.SetResult();
+		await disposing;
+	}
+
 	[TestMethod]
 	public async Task FailedRemovalCheckpointRollsBackRemovalAndPreservesInvokeForRestart()
 	{
@@ -950,6 +981,9 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 
 		public int? FailCheckPointNumber { get; init; }
 
+		/// <summary>A checkpoint that has started ends with this task.</summary>
+		public Task CheckPointEnd { private get; set; } = Task.CompletedTask;
+
 		public int CheckPointCount { get; private set; }
 
 		public int ShrinkCount { get; private set; }
@@ -996,7 +1030,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 
 			_checkPoints.Release();
 
-			return ValueTask.CompletedTask;
+			return new ValueTask(CheckPointEnd);
 		}
 
 		public ValueTask Shrink()

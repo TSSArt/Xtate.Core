@@ -87,7 +87,7 @@ public class StateMachineHostModelCoverageTest
 						 Data = new DataModelValue("payload")
 					 };
 
-		var scheduledEvent = new TestScheduledEvent(source);
+		var scheduledEvent = new ScheduledEvent(source);
 
 		Assert.AreSame(sender, scheduledEvent.SenderServiceId);
 		Assert.AreSame(target, scheduledEvent.TargetServiceId);
@@ -109,9 +109,6 @@ public class StateMachineHostModelCoverageTest
 		Assert.IsTrue(scheduledEvent.CancellationToken.IsCancellationRequested);
 
 		await scheduledEvent.CancelAsync();
-		scheduledEvent.Dispose();
-		CollectionAssert.AreEqual(new[] { true }, scheduledEvent.DisposeArguments);
-		Assert.ThrowsExactly<ObjectDisposedException>([ExcludeFromCodeCoverage]() => _ = scheduledEvent.CancellationToken.WaitHandle);
 	}
 
 	private sealed class RouterEventSource : IRouterEvent
@@ -149,17 +146,5 @@ public class StateMachineHostModelCoverageTest
 		public FullUri? Target { get; init; }
 
 	#endregion
-	}
-
-	private sealed class TestScheduledEvent(IRouterEvent routerEvent) : ScheduledEvent(routerEvent)
-	{
-		public List<bool> DisposeArguments { get; } = [];
-
-		protected override void Dispose(bool disposing)
-		{
-			DisposeArguments.Add(disposing);
-
-			base.Dispose(disposing);
-		}
 	}
 }

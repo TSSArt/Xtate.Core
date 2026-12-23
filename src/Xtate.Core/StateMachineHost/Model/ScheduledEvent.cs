@@ -17,8 +17,13 @@
 
 namespace Xtate.StateMachineHost;
 
-public class ScheduledEvent : RouterEvent, IDisposable
+/// <summary>
+///     An event that waits for its time. It may be cancelled whenever, also while it is sent or after it has ended: a
+///     cancel that comes too late has no effect.
+/// </summary>
+public class ScheduledEvent : RouterEvent
 {
+	/// <summary>Not disposed: it has no timer and no linked token, and a cancel may come after the event has ended.</summary>
 	private readonly CancellationTokenSource _cancellationTokenSource = new();
 
 	protected ScheduledEvent() { }
@@ -27,25 +32,7 @@ public class ScheduledEvent : RouterEvent, IDisposable
 
 	public CancellationToken CancellationToken => _cancellationTokenSource.Token;
 
-#region Interface IDisposable
-
-	public void Dispose()
-	{
-		Dispose(true);
-		GC.SuppressFinalize(this);
-	}
-
-#endregion
-
 	public void Cancel() => _cancellationTokenSource.Cancel();
 
 	public Task CancelAsync() => _cancellationTokenSource.CancelAsync();
-
-	protected virtual void Dispose(bool disposing)
-	{
-		if (disposing)
-		{
-			_cancellationTokenSource.Dispose();
-		}
-	}
 }

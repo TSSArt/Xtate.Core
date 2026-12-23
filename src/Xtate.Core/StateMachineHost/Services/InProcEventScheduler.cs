@@ -144,7 +144,6 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 
 	protected virtual async ValueTask DisposeAsyncCore()
 	{
-		// Each event is cancelled as soon as it is taken: one that is sent or cancelled by itself meanwhile disposes itself.
 		var cancels = new List<Task>();
 
 		while (_scheduledEvents.TryTake(out _, out var scheduledEvent))
@@ -215,8 +214,6 @@ public class InProcEventScheduler : IEventScheduler, IDisposable, IAsyncDisposab
 		finally
 		{
 			_scheduledEvents.Remove(scheduledEvent.SendId ?? EmptySendId, scheduledEvent);
-
-			scheduledEvent.Dispose();
 		}
 	}
 }

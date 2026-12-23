@@ -246,11 +246,10 @@ public class InProcEventSchedulerCoverageTest
 	}
 
 	/// <summary>
-	///     The time of the event comes after the cancel has taken it from the scheduler: the event is sent and disposes
-	///     itself, and the cancel comes too late. That has no effect; it is not an error.
+	///     The time of the event comes after the cancel has taken it from the scheduler: the event is sent, and the cancel
+	///     comes too late. That has no effect; it is not an error.
 	/// </summary>
 	[TestMethod]
-	[Ignore("ScheduledEvent.CancelAsync throws ObjectDisposedException for an event that has ended: InProcEventScheduler.CancelScheduledEvents and DisposeAsyncCore take the event first and cancel it then")]
 	public async Task CancelOfAnEventThatEndsMeanwhileHasNoEffect()
 	{
 		var type = new FullUri("urn:processor");
