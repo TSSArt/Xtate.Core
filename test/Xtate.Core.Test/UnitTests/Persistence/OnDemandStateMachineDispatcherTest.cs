@@ -31,27 +31,26 @@ namespace Xtate.Core.Test.UnitTests.Persistence;
 public class OnDemandStateMachineDispatcherTest
 {
 	[TestMethod]
-	public async Task EventForSessionTheDirectoryDoesNotKnow_GoesToDeadLettersAndIsNotDispatchedAfterResume()
+	public async Task EventForSessionInNoKnownTree_GoesToDeadLettersAndIsNotDispatchedAfterResume()
 	{
 		var sessionId = SessionId.FromString("unknown-machine");
 		var incomingEvent = Mock.Of<IIncomingEvent>();
 		var deadLetters = new Mock<IDeadLetterQueue<IStateMachineDispatcher>>();
 		var scopeManager = new Mock<IOnDemandStateMachineScopeManager>();
-		var directory = new Mock<IStateMachineDirectory>();
-		directory.Setup(value => value.FindRoot(sessionId)).ReturnsAsync((SessionId?)null);
+		scopeManager.Setup(manager => manager.ResumeTree(sessionId)).ReturnsAsync(false);
 
 		var dispatcher = new OnDemandStateMachineDispatcher
 						 {
 							 LoggerBase = Mock.Of<ILogger<StateMachineDispatcher>>(),
 							 StateMachineCollection = new StateMachineCollection(),
 							 DeadLetterQueue = deadLetters.Object,
-							 ScopeManager = scopeManager.Object,
-							 StateMachineDirectory = directory.Object
+							 ScopeManager = scopeManager.Object
 						 };
 
 		await dispatcher.Dispatch(sessionId, incomingEvent, CancellationToken.None);
 
 		deadLetters.Verify(queue => queue.Enqueue(sessionId, incomingEvent), Times.Once);
+		scopeManager.Verify(manager => manager.ResumeTree(sessionId), Times.Once);
 		scopeManager.VerifyNoOtherCalls();
 	}
 }

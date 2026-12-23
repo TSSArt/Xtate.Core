@@ -119,25 +119,15 @@ internal enum Key
 
 	OnExit,
 
-	OptionPersistenceLevel,
-
-	OptionSynchronousEventProcessing,
-
-	OptionExternalQueueSize,
-
 	Origin,
 
 	OriginType,
 
 	Parameters,
 
-	ParentSessionId,
-
 	RefId,
 
 	Script,
-
-	Sender,
 
 	SenderServiceId,
 
@@ -154,8 +144,6 @@ internal enum Key
 	StateMachineDefinition,
 
 	States,
-
-	InvokeUniqueId,
 
 	Tail,
 
@@ -179,11 +167,7 @@ internal enum Key
 
 	TypeInfo,
 
-	UnhandledErrorBehaviour,
-
 	Uri,
-
-	UriId,
 
 	ValueList,
 

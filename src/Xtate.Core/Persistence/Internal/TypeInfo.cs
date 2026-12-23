@@ -57,8 +57,6 @@ internal enum TypeInfo
 
 	HistoryNode,
 
-	RouterEvent,
-
 	IdentifierNode,
 
 	IfNode,
@@ -94,8 +92,6 @@ internal enum TypeInfo
 	ScriptNode,
 
 	SendNode,
-
-	StateMachine,
 
 	StateMachineNode,
 

@@ -39,15 +39,11 @@ public class OnDemandStateMachineHostTest
 
 	private const int SentNotRemovedEventId = 15655;
 
-	private static readonly SessionId Root = SessionId.FromString("kept-root");
-
 	private static readonly SessionId Session = SessionId.FromString("kept-machine");
 
 	private static readonly SendId Send = SendId.FromString("kept-send");
 
 	private readonly SchedulerClock _clock = new();
-
-	private readonly Mock<IStateMachineDirectory> _directory = new();
 
 	private readonly Channel<DueEvent> _dueEvents = Channel.CreateUnbounded<DueEvent>();
 
@@ -63,7 +59,7 @@ public class OnDemandStateMachineHostTest
 
 	public OnDemandStateMachineHostTest()
 	{
-		_directory.Setup(static directory => directory.FindRoot(Session)).Returns(new ValueTask<SessionId?>(Root));
+		_scopeManager.Setup(static manager => manager.ReturnDueEvent(Session, It.IsAny<PersistedScheduledEvent>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
 		_scheduler.Setup(static scheduler => scheduler.ReadDueEvents()).Returns(() => _dueEvents.Reader.ReadAllAsync());
 	}
 
@@ -73,7 +69,7 @@ public class OnDemandStateMachineHostTest
 		var dueEvent = CreateDueEvent(CancellationToken.None);
 		var steps = new List<string>();
 
-		_scopeManager.Setup(manager => manager.ReturnDueEvent(Root, Session, dueEvent.Event, It.IsAny<CancellationToken>())).Callback(() => steps.Add("returned"));
+		_scopeManager.Setup(manager => manager.ReturnDueEvent(Session, dueEvent.Event, It.IsAny<CancellationToken>())).Callback(() => steps.Add("returned")).ReturnsAsync(true);
 		_scheduler.Setup(scheduler => scheduler.CompleteEvent(dueEvent)).Callback(() => steps.Add("completed"));
 
 		await Run(dueEvent);
@@ -87,7 +83,7 @@ public class OnDemandStateMachineHostTest
 		var dueEvent = CreateDueEvent(CancellationToken.None);
 		var refused = false;
 
-		_scopeManager.Setup(manager => manager.ReturnDueEvent(Root, Session, dueEvent.Event, It.IsAny<CancellationToken>()))
+		_scopeManager.Setup(manager => manager.ReturnDueEvent(Session, dueEvent.Event, It.IsAny<CancellationToken>()))
 					 .Callback(() =>
 							   {
 								   if (!refused)
@@ -96,7 +92,8 @@ public class OnDemandStateMachineHostTest
 
 									   throw new EventRefusedException("Not in memory.");
 								   }
-							   });
+							   })
+					 .ReturnsAsync(true);
 
 		var run = Run(dueEvent);
 
@@ -122,11 +119,10 @@ public class OnDemandStateMachineHostTest
 	{
 		var dueEvent = CreateDueEvent(CancellationToken.None);
 
-		_directory.Setup(static directory => directory.FindRoot(Session)).Returns(new ValueTask<SessionId?>((SessionId?)null));
+		_scopeManager.Setup(manager => manager.ReturnDueEvent(Session, dueEvent.Event, It.IsAny<CancellationToken>())).ReturnsAsync(false);
 
 		await Run(dueEvent);
 
-		VerifyReturned(Times.Never());
 		_scheduler.Verify(scheduler => scheduler.CompleteEvent(dueEvent), Times.Once);
 		AssertOneProblem(Level.Warning, MachineUnknownEventId);
 	}
@@ -134,7 +130,7 @@ public class OnDemandStateMachineHostTest
 	[TestMethod]
 	public async Task DueEventThatCannotBeSent_StaysKeptAndIsLoggedAsAnErrorWithItsSessionAndSendId()
 	{
-		_scopeManager.Setup(static manager => manager.ReturnDueEvent(It.IsAny<SessionId>(), It.IsAny<SessionId>(), It.IsAny<PersistedScheduledEvent>(), It.IsAny<CancellationToken>()))
+		_scopeManager.Setup(static manager => manager.ReturnDueEvent(It.IsAny<SessionId>(), It.IsAny<PersistedScheduledEvent>(), It.IsAny<CancellationToken>()))
 					 .Throws(new InvalidOperationException("The machine cannot take the event."));
 
 		await Run(CreateDueEvent(CancellationToken.None));
@@ -194,7 +190,7 @@ public class OnDemandStateMachineHostTest
 	[TestMethod]
 	public async Task EventRefusedBeforeTheHostStopped_IsNotReturnedAgainAndStaysKept()
 	{
-		_scopeManager.Setup(static manager => manager.ReturnDueEvent(It.IsAny<SessionId>(), It.IsAny<SessionId>(), It.IsAny<PersistedScheduledEvent>(), It.IsAny<CancellationToken>()))
+		_scopeManager.Setup(static manager => manager.ReturnDueEvent(It.IsAny<SessionId>(), It.IsAny<PersistedScheduledEvent>(), It.IsAny<CancellationToken>()))
 					 .Throws(new EventRefusedException("Not in memory."));
 		_dueEvents.Writer.TryWrite(CreateDueEvent(CancellationToken.None));
 
@@ -274,7 +270,6 @@ public class OnDemandStateMachineHostTest
 				   StateMachineScopeManager = _scopeManager.Object,
 				   ScopeManager = _scopeManager.Object,
 				   OnDemandScopeManager = _scopeManager.Object,
-				   StateMachineDirectory = _directory.Object,
 				   SuspendedEventScheduler = _scheduler.Object,
 				   TimeProvider = _clock,
 				   TaskMonitor = taskMonitor.Object,
@@ -290,7 +285,7 @@ public class OnDemandStateMachineHostTest
 	}
 
 	private void VerifyReturned(Times times) =>
-		_scopeManager.Verify(static manager => manager.ReturnDueEvent(It.IsAny<SessionId>(), It.IsAny<SessionId>(), It.IsAny<PersistedScheduledEvent>(), It.IsAny<CancellationToken>()), times);
+		_scopeManager.Verify(static manager => manager.ReturnDueEvent(It.IsAny<SessionId>(), It.IsAny<PersistedScheduledEvent>(), It.IsAny<CancellationToken>()), times);
 
 	private void AssertOneProblem(Level level, int eventId)
 	{

@@ -26,18 +26,6 @@ namespace Xtate.Core.Test.UnitTests.Persistence;
 public class StorageManagerCoverageTest
 {
 	[TestMethod]
-	public async Task DefaultStorageFactoryUsesTheUnpartitionedRequestedName()
-	{
-		var storage = Mock.Of<ITransactionalStorage>();
-		var provider = new Mock<IStorageProvider>();
-		provider.Setup(static item => item.GetTransactionalStorage(partition: null, "custom")).Returns(new ValueTask<ITransactionalStorage>(storage));
-		var factory = new DefaultTransactionalStorage { StorageProvider = provider.Object };
-
-		Assert.AreSame(storage, await factory.Factory("custom"));
-		provider.Verify(static item => item.GetTransactionalStorage(partition: null, "custom"), Times.Once);
-	}
-
-	[TestMethod]
 	public async Task StateMachineStorageManagerRoutesEveryStorageTypeAndRemoval()
 	{
 		var storage = Mock.Of<ITransactionalStorage>();

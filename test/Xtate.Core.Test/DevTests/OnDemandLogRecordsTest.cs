@@ -113,7 +113,9 @@ public class OnDemandLogRecordsTest
 	public async Task ResumeOfAMachineInMemoryOfAnotherHost_IsLoggedOnceAsAWarning()
 	{
 		await using var run = await Suspended(session: @"log-resume-another-host", Machine);
-		run.Shared.InAnotherHost.Add(run.SessionId);
+
+		// The directory still names the root; another host claims the tree before this one does.
+		run.Shared.OnClaim = static _ => throw new StateMachineInAnotherHostException("The state machine is in memory of another host.");
 
 		await Assert.ThrowsExactlyAsync<StateMachineInAnotherHostException>(async () => await run.Trees.ResumeTree(run.SessionId));
 

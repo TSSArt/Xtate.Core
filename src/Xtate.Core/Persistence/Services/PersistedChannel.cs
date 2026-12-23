@@ -28,6 +28,9 @@ namespace Xtate.Persistence.Services;
 /// </summary>
 public class PersistedChannel<T> : Channel<T> where T : class
 {
+	/// <summary>Stands in <see cref="_completed" /> for a channel that was completed without an error.</summary>
+	private static readonly Exception CompletedWithoutError = new();
+
 	private readonly Bucket _bucket;
 
 	private readonly TaskCompletionSource _completion;
@@ -384,7 +387,7 @@ public class PersistedChannel<T> : Channel<T> where T : class
 				return false;
 			}
 
-			_completed = error ?? PersistedChannelHelper.SentinelCompleted;
+			_completed = error ?? CompletedWithoutError;
 
 			waiter = _waiter;
 			_waiter = null;
@@ -405,7 +408,7 @@ public class PersistedChannel<T> : Channel<T> where T : class
 			return false;
 		}
 
-		if (_completed == PersistedChannelHelper.SentinelCompleted)
+		if (_completed == CompletedWithoutError)
 		{
 			_completion.TrySetResult();
 

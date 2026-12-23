@@ -480,8 +480,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 							 Logger = Mock.Of<ILogger<PersistedExternalServiceController>>(),
 							 ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(),
 							 SuspendSignal = suspendSignal,
-							 ResumeExternalService = null,
-							 ResumableExternalService = externalService.Object
+							 ResumeExternalService = null
 						 };
 
 		await controller.InitializeAsync();
@@ -761,8 +760,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 			Logger = Mock.Of<ILogger<PersistedExternalServiceController>>(),
 			ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(value => value.InvokeId == invokeId),
 			SuspendSignal = Mock.Of<ISuspendSignal>(),
-			ResumeExternalService = resume ? Mock.Of<IResumeExternalService>() : null,
-			ResumableExternalService = externalService
+			ResumeExternalService = resume ? Mock.Of<IResumeExternalService>() : null
 		};
 
 	private static ExternalServiceCollection CreateCollection() =>

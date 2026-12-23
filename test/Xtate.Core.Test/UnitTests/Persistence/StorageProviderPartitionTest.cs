@@ -147,8 +147,44 @@ public class StorageProviderPartitionTest
 		Assert.AreEqual(expected: "new", await Read(provider, partition: "sm-one", key: "evt"));
 	}
 
+	[TestMethod]
+	[DataRow(FileKind, "sm-one")]
+	[DataRow(MemoryKind, "sm-one")]
+	[DataRow(FileKind, null)]
+	[DataRow(MemoryKind, null)]
+	public async Task RemovalOfOneStorage_KeepsTheOthersOfItsPartition(string kind, string? partition)
+	{
+		var provider = NewProvider(kind);
+
+		await Write(provider, partition, key: "ctx", value: "ctx-value");
+		await Write(provider, partition, key: "evt", value: "evt-value");
+
+		await provider.RemoveTransactionalStorage(partition, key: "ctx");
+
+		Assert.IsNull(await Read(provider, partition, key: "ctx"));
+		Assert.AreEqual(expected: "evt-value", await Read(provider, partition, key: "evt"));
+	}
+
+	[TestMethod]
+	[DataRow(FileKind)]
+	[DataRow(MemoryKind)]
+	public async Task StorageWithoutAPartition_IsRemovedApartFromThePartitions(string kind)
+	{
+		var provider = NewProvider(kind);
+
+		await Write(provider, partition: null, key: "ctx", value: "none-ctx");
+		await Write(provider, partition: "sm-one", key: "ctx", value: "one-ctx");
+
+		Assert.AreEqual(expected: "none-ctx", await Read(provider, partition: null, key: "ctx"));
+
+		await provider.RemoveAllTransactionalStorage(null);
+
+		Assert.IsNull(await Read(provider, partition: null, key: "ctx"));
+		Assert.AreEqual(expected: "one-ctx", await Read(provider, partition: "sm-one", key: "ctx"));
+	}
+
 	private static async Task Write(IStorageProvider provider,
-									string partition,
+									string? partition,
 									string key,
 									string value)
 	{
@@ -158,7 +194,7 @@ public class StorageProviderPartitionTest
 		await storage.CheckPoint(0);
 	}
 
-	private static async Task<string?> Read(IStorageProvider provider, string partition, string key)
+	private static async Task<string?> Read(IStorageProvider provider, string? partition, string key)
 	{
 		await using var storage = await provider.GetTransactionalStorage(partition, key);
 

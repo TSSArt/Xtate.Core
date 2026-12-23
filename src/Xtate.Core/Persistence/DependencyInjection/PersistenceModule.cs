@@ -48,8 +48,6 @@ public class PersistenceModule : Module<StateMachineInterpreterModule, Persisten
 
 		Services.AddFactory<PersistedInterpreterModelGetter>().For<IInterpreterModel>(SharedWithin.Scope);
 
-		Services.AddFactory<DefaultTransactionalStorage>().For<ITransactionalStorage, string>();
-
 		Services.AddForwarding(Forward<IStorage, StorageType>.To<ITransactionalStorage>());
 
 		Services.AddSharedType<StorageManager>(SharedWithin.Scope);

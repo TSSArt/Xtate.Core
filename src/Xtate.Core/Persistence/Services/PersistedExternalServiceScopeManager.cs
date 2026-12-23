@@ -24,6 +24,7 @@ using Xtate.IoC.Tools;
 using Xtate.Logging;
 using Xtate.Logging.Extensions;
 using Xtate.Persistence.Extensions;
+using Xtate.Persistence.Internal;
 using Xtate.Scxml;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
@@ -34,23 +35,12 @@ namespace Xtate.Persistence.Services;
 [InstantiatedByIoC]
 public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager, IAsyncInitialization
 {
-	private const int Operation = 0;
+	private const int InvokeKey = 3;
 
-	private const int Add = 1;
+	private const int RefIdKey = 4;
 
-	private const int Remove = 2;
-
-	private const int Invoke = 3;
-
-	private const int RefId = 4;
-
-	/// <summary>
-	///     The operation that sets the state of an invoke (<see cref="IExternalServiceState" />), and the key of the
-	///     state.
-	/// </summary>
-	private const int SetState = 5;
-
-	private const int State = 6;
+	/// <summary>The state of an invoke (<see cref="IExternalServiceState" />).</summary>
+	private const int StateKey = 6;
 
 	private const int ResumeFailedEventId = 15901;
 
@@ -60,8 +50,6 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 	private const int ResumeErrorNotDeliveredEventId = 15904;
 
-	private readonly Bucket _bucket;
-
 	private readonly AsyncInit<PersistedExternalServiceScopeManager> _init = new(manager => manager.Init());
 
 	/// <summary>The invokes whose record is kept, by their id: an invoke the machine cancels is not kept any more.</summary>
@@ -69,17 +57,12 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 	private readonly SemaphoreSlim _lock = new(initialCount: 1, maxCount: 1);
 
-	private int _record;
+	/// <summary>Made with <see cref="Storage" />, which is always set.</summary>
+	private readonly RecordLog _log = null!;
 
 	public required ITransactionalStorage Storage
 	{
-		private get;
-		[SetByIoC]
-		init
-		{
-			_bucket = new Bucket(value);
-			field = value;
-		}
+		[SetByIoC] init => _log = new RecordLog(value);
 	}
 
 	public required Func<InvokeData, ValueTask<ResumeExternalServiceClass>> ResumeExternalServiceClassFactory { private get; [SetByIoC] init; }
@@ -100,77 +83,51 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 	private async ValueTask Init()
 	{
-		var refIds = new HashSet<int>();
-		var states = new Dictionary<int, DataModelValue>();
-		var shrink = false;
+		var invokes = new Dictionary<int, PersistedInvokeData>();
 
-		while (true)
+		foreach (var (number, type, record) in _log.Read())
 		{
-			var recordBucket = _bucket.Nested(_record);
-
-			if (!recordBucket.TryGet(Operation, out int operation))
+			switch ((RecordType)type)
 			{
-				break;
-			}
-
-			switch (operation)
-			{
-				case Add:
-					refIds.Add(_record);
-					states[_record] = recordBucket.GetDataModelValue(State);
+				case RecordType.Added:
+					invokes.Add(number, new PersistedInvokeData(record.Nested(InvokeKey)) { RefId = number, State = record.GetDataModelValue(StateKey) });
 
 					break;
 
-				case SetState:
-					shrink = true;
-					states[recordBucket.GetInt32(RefId)] = recordBucket.GetDataModelValue(State);
+				case RecordType.StateSet:
+					if (invokes.TryGetValue(record.GetInt32(RefIdKey), out var changed))
+					{
+						changed.State = record.GetDataModelValue(StateKey);
+					}
 
 					break;
 
-				case Remove:
-					shrink = true;
-					refIds.Remove(recordBucket.GetInt32(RefId));
+				case RecordType.Removed:
+					invokes.Remove(record.GetInt32(RefIdKey));
 
 					break;
 
 				default:
 					throw new PersistenceException(Resources.Exception_IncorrectDataFormat);
 			}
-
-			_record++;
 		}
 
-		var invokes = new List<PersistedInvokeData>(refIds.Count);
-
-		foreach (var refId in refIds)
-		{
-			invokes.Add(new PersistedInvokeData(_bucket.Nested(refId).Nested(Invoke)) { RefId = refId, State = states[refId] });
-		}
-
-		if (shrink)
-		{
-			_bucket.RemoveSubtree(Bucket.RootKey);
-			_record = 0;
-
-			foreach (var invokeData in invokes)
-			{
-				invokeData.RefId = _record++;
-				var recordBucket = _bucket.Nested(invokeData.RefId);
-				recordBucket.Add(Operation, Add);
-				invokeData.Store(recordBucket.Nested(Invoke));
-				recordBucket.AddDataModelValue(State, invokeData.State);
-			}
-
-			await Storage.CheckPoint(level: 0).ConfigureAwait(false);
-			await Storage.Shrink().ConfigureAwait(false);
-		}
+		await _log.Compact(
+					  invokes.Count, () =>
+									 {
+										 foreach (var invokeData in invokes.Values)
+										 {
+											 AppendAdded(invokeData);
+										 }
+									 })
+				  .ConfigureAwait(false);
 
 		if (invokes.Count > 0)
 		{
 			var index = 0;
 			var resumeTasks = new Task[invokes.Count];
 
-			foreach (var invokeData in invokes)
+			foreach (var invokeData in invokes.Values)
 			{
 				resumeTasks[index++] = Resume(invokeData);
 			}
@@ -369,26 +326,24 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 		try
 		{
-			invokeData.RefId = _record++;
-			var recordBucket = _bucket.Nested(invokeData.RefId);
-			recordBucket.Add(Operation, Add);
-			invokeData.Store(recordBucket.Nested(Invoke));
+			AppendAdded(invokeData);
 
-			try
-			{
-				await Storage.CheckPoint(level: 0).ConfigureAwait(false);
-			}
-			catch
-			{
-				_bucket.RemoveSubtree(--_record);
-
-				throw;
-			}
+			await _log.Commit().ConfigureAwait(false);
 		}
 		finally
 		{
 			_lock.Release();
 		}
+	}
+
+	/// <summary>The record of the invoke; the records of its state and of its removal refer to it by its number.</summary>
+	private void AppendAdded(PersistedInvokeData invokeData)
+	{
+		invokeData.RefId = _log.Count;
+
+		var record = _log.Append((int)RecordType.Added);
+		invokeData.Store(record.Nested(InvokeKey));
+		record.AddDataModelValue(StateKey, invokeData.State);
 	}
 
 	/// <summary>Writes the new state of a running invoke; it is restored with the invoke and dropped with it.</summary>
@@ -398,21 +353,11 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 		try
 		{
-			var recordBucket = _bucket.Nested(_record++);
-			recordBucket.Add(Operation, SetState);
-			recordBucket.Add(RefId, invokeData.RefId);
-			recordBucket.AddDataModelValue(State, new DataModelValue(state));
+			var record = _log.Append((int)RecordType.StateSet);
+			record.Add(RefIdKey, invokeData.RefId);
+			record.AddDataModelValue(StateKey, new DataModelValue(state));
 
-			try
-			{
-				await Storage.CheckPoint(level: 0).ConfigureAwait(false);
-			}
-			catch
-			{
-				_bucket.RemoveSubtree(--_record);
-
-				throw;
-			}
+			await _log.Commit().ConfigureAwait(false);
 
 			invokeData.State = new DataModelValue(state);
 		}
@@ -434,17 +379,14 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 				return;
 			}
 
-			var recordBucket = _bucket.Nested(_record++);
-			recordBucket.Add(Operation, Remove);
-			recordBucket.Add(RefId, invokeData.RefId);
+			_log.Append((int)RecordType.Removed).Add(RefIdKey, invokeData.RefId);
 
 			try
 			{
-				await Storage.CheckPoint(level: 0).ConfigureAwait(false);
+				await _log.Commit().ConfigureAwait(false);
 			}
 			catch
 			{
-				_bucket.RemoveSubtree(--_record);
 				_invokes[invokeData.InvokeId] = invokeData;
 
 				throw;
@@ -454,5 +396,14 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 		{
 			_lock.Release();
 		}
+	}
+
+	private enum RecordType
+	{
+		Added = 1,
+
+		Removed = 2,
+
+		StateSet = 5
 	}
 }

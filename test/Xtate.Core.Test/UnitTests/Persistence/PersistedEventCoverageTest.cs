@@ -140,45 +140,6 @@ public class PersistedEventCoverageTest
 	}
 
 	[TestMethod]
-	public void PersistedRouterEventRoundTripsFieldsWithoutTarget()
-	{
-		var source = new RouterEventSource
-					 {
-						 SenderServiceId = SessionId.FromString("sender-session"),
-						 TargetServiceId = SessionId.FromString("target-session"),
-						 IoProcessorData = new DataModelList { ["key"] = new DataModelValue("value") },
-						 DelayMs = 125,
-						 Name = EventName.FromString("router.event"),
-						 Type = EventType.External,
-						 SendId = SendId.FromString("send-id"),
-						 Origin = new FullUri("https://example.test/origin"),
-						 OriginType = new FullUri("https://example.test/origin-type"),
-						 InvokeId = InvokeId.FromString("invoke-id"),
-						 Data = new DataModelValue("payload")
-					 };
-		var bucket = CreateBucket();
-
-		((IStoreSupport)CreatePersistedRouterEvent(source)).Store(bucket);
-		var restored = new PersistedRouterEvent(bucket);
-
-		Assert.AreEqual(expected: "sender-session", restored.SenderServiceId.ToString());
-		Assert.AreEqual(expected: "target-session", restored.TargetServiceId!.ToString());
-		Assert.AreEqual(expected: 125, restored.DelayMs);
-		Assert.AreEqual(expected: "value", restored.IoProcessorData!["key"].AsString());
-		AssertIncomingEvent(source, restored);
-		Assert.IsNull(restored.TargetType);
-		Assert.IsNull(restored.Target);
-	}
-
-	[TestMethod]
-	public void PersistedRouterEventRejectsInvalidTypeInformation()
-	{
-		var bucket = CreateBucket();
-
-		Assert.ThrowsExactly<ArgumentException>([ExcludeFromCodeCoverage]() => _ = new PersistedRouterEvent(bucket));
-	}
-
-	[TestMethod]
 	public void PersistedScheduledEventRoundTripsTargetServiceId()
 	{
 		var targetServiceId = SessionId.FromString("parent-session");
@@ -215,25 +176,6 @@ public class PersistedEventCoverageTest
 		Assert.AreEqual(source.InvokeId, new NamedPipeEventMessage(messageBucket).InvokeId);
 	}
 
-	[TestMethod]
-	public void PersistedRouterEventRoundTripsTargetUris()
-	{
-		// Regression coverage is intentionally retained: writing Target currently overwrites TargetType and leaves Target absent.
-		var source = new RouterEventSource
-					 {
-						 SenderServiceId = SessionId.FromString("sender"),
-						 TargetType = new FullUri("https://example.test/target-type"),
-						 Target = new FullUri("https://example.test/target"),
-						 InvokeId = InvokeId.FromString("invoke-id")
-					 };
-		var bucket = CreateBucket();
-		((IStoreSupport)CreatePersistedRouterEvent(source)).Store(bucket);
-		var restored = new PersistedRouterEvent(bucket);
-
-		Assert.AreEqual(source.TargetType, restored.TargetType);
-		Assert.AreEqual(source.Target, restored.Target);
-	}
-
 	private static Bucket CreateBucket() => new(new InMemoryStorage(writeOnly: false));
 
 	private static PersistedIncomingEvent CreatePersistedIncomingEvent(IIncomingEvent source)
@@ -242,20 +184,6 @@ public class PersistedEventCoverageTest
 		SeedIncomingEvent(bucket, TypeInfo.EventObject, source);
 
 		return new PersistedIncomingEvent(bucket);
-	}
-
-	private static PersistedRouterEvent CreatePersistedRouterEvent(IRouterEvent source)
-	{
-		var bucket = CreateBucket();
-		SeedIncomingEvent(bucket, TypeInfo.RouterEvent, source);
-		bucket.AddServiceId(Key.SenderServiceId, source.SenderServiceId);
-		bucket.AddServiceId(Key.TargetServiceId, source.TargetServiceId);
-		bucket.AddDataModelValue(Key.RouterEventData, source.IoProcessorData);
-		bucket.Add(Key.DelayMs, source.DelayMs);
-		bucket.Add(Key.TargetType, source.TargetType);
-		bucket.Add(Key.Target, source.Target);
-
-		return new PersistedRouterEvent(bucket);
 	}
 
 	private static void SeedIncomingEvent(Bucket bucket, TypeInfo typeInfo, IIncomingEvent source)

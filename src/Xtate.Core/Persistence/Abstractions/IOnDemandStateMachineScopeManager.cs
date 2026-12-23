@@ -23,34 +23,33 @@ namespace Xtate.Persistence;
 /// <summary>
 ///     The trees of state machines of a host whose machines are in memory only while they have work: what the host
 ///     (<see cref="Services.OnDemandStateMachineHost" />) and the delivery of events
-///     (<see cref="Services.OnDemandStateMachineDispatcher" />) ask to bring a machine back to memory. A tree is
-///     resumed by its root (<see cref="IStateMachineDirectory.FindRoot" /> tells which that is).
+///     (<see cref="Services.OnDemandStateMachineDispatcher" />) ask to bring a machine back to memory. They name the
+///     machine; its tree is found in the directory (<see cref="IStateMachineDirectory" />).
 /// </summary>
 public interface IOnDemandStateMachineScopeManager : IPersistedStateMachineScopeManager
 {
 	/// <summary>
-	///     Has the tree of the root in memory of this host when it returns: it resumes the suspended tree, unless it is
-	///     here already or somebody else is just resuming it.
+	///     Has the tree the session belongs to in memory of this host when it returns: it resumes the suspended tree,
+	///     unless it is here already or somebody else is just resuming it.
 	/// </summary>
+	/// <returns><see langword="false" /> when the directory does not know the session: there is nothing to resume.</returns>
 	/// <exception cref="StateMachineInAnotherHostException">The tree is in memory of another host.</exception>
 	/// <exception cref="EventRefusedException">
 	///     The previous stay of the tree in memory is not over yet, or the host is being suspended: ask again later.
 	/// </exception>
-	ValueTask ResumeTree(SessionId rootSessionId);
+	ValueTask<bool> ResumeTree(SessionId sessionId);
 
 	/// <summary>
 	///     Gives a delayed event back to the state machine that handed it over (
 	///     <see cref="ISuspendedEventScheduler.TakeOver" />):
 	///     its time has come, and the machine sends it. The tree of the machine is resumed first.
 	/// </summary>
+	/// <returns><see langword="false" /> when the directory does not know the session: nobody takes the event.</returns>
 	/// <exception cref="StateMachineInAnotherHostException">The tree is in memory of another host.</exception>
 	/// <exception cref="EventRefusedException">
 	///     The state machine is not in memory yet, though its root is, or its tree is being suspended: ask again later.
 	/// </exception>
-	ValueTask ReturnDueEvent(SessionId rootSessionId,
-							 SessionId sessionId,
-							 PersistedScheduledEvent scheduledEvent,
-							 CancellationToken token);
+	ValueTask<bool> ReturnDueEvent(SessionId sessionId, PersistedScheduledEvent scheduledEvent, CancellationToken token);
 
 	/// <summary>
 	///     Suspends the tree of the state machine of the session, ready or not, and waits until it left the memory. A

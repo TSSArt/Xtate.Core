@@ -33,24 +33,20 @@ public class PersistedExternalServiceController : ExternalServiceController
 
 	public required ISuspendSignal SuspendSignal { private get; [SetByIoC] init; }
 
-	public required IExternalService ResumableExternalService { private get; [SetByIoC] init; }
-
 	public required IResumeExternalService? ResumeExternalService { private get; [SetByIoC] init; }
 
 	protected override async ValueTask<DataModelValue> GetResult()
 	{
 		if (ResumeExternalService is not null)
 		{
-			if (ResumableExternalService is not IResumableExternalService resumableExternalService)
+			if (ExternalService is not IResumableExternalService resumableExternalService)
 			{
 				// The invoke ends with an error event, and the text of it does not say that the resume is the cause.
 				if (Logger.IsEnabled(Level.Warning))
 				{
-					var serviceType = ResumableExternalService.GetType().Name;
-
 					await Logger.Write(
 									Level.Warning, NotResumableEventId,
-									$@"The service of the invoke cannot be resumed: the invoke ends with an error. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], ServiceType: [{serviceType:@serviceType}].")
+									$@"The service of the invoke cannot be resumed: the invoke ends with an error. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], ServiceType: [{ExternalService.GetType().Name:@serviceType}].")
 								.ConfigureAwait(false);
 				}
 

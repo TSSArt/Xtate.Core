@@ -78,8 +78,6 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 	public required StorageManager StorageManager { private get; [SetByIoC] init; }
 
-	public required KeptPermissions KeptPermissions { private get; [SetByIoC] init; }
-
 	public required StateMachineTreeCollection StateMachineTreeCollection { private get; [SetByIoC] init; }
 
 	public required IStateMachineDirectory StateMachineDirectory { private get; [SetByIoC] init; }
@@ -90,28 +88,24 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 #region Interface IOnDemandStateMachineScopeManager
 
-	public async ValueTask ResumeTree(SessionId rootSessionId)
+	public async ValueTask<bool> ResumeTree(SessionId sessionId)
 	{
-		// One resume of a session at a time: who asks while it is under way gets its outcome, and reads nothing of what
-		// the machine keeps.
-		var resume = _resumes.GetOrAdd(rootSessionId, sessionId => new Lazy<Task>(() => StartResumedRoot(sessionId).AsTask()));
+		if (await StateMachineDirectory.FindRoot(sessionId).ConfigureAwait(false) is not { } rootSessionId)
+		{
+			return false;
+		}
 
-		try
-		{
-			await resume.Value.ConfigureAwait(false);
-		}
-		finally
-		{
-			_resumes.TryRemove(new KeyValuePair<SessionId, Lazy<Task>>(rootSessionId, resume));
-		}
+		await ResumeRoot(rootSessionId).ConfigureAwait(false);
+
+		return true;
 	}
 
-	public async ValueTask ReturnDueEvent(SessionId rootSessionId,
-										  SessionId sessionId,
-										  PersistedScheduledEvent scheduledEvent,
-										  CancellationToken token)
+	public async ValueTask<bool> ReturnDueEvent(SessionId sessionId, PersistedScheduledEvent scheduledEvent, CancellationToken token)
 	{
-		await ResumeTree(rootSessionId).ConfigureAwait(false);
+		if (!await ResumeTree(sessionId).ConfigureAwait(false))
+		{
+			return false;
+		}
 
 		if (StateMachineTreeCollection.Find(sessionId) is not { } tree)
 		{
@@ -119,6 +113,8 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 		}
 
 		await tree.ReturnDueEvent(sessionId, scheduledEvent, token).ConfigureAwait(false);
+
+		return true;
 	}
 
 	public ValueTask SuspendTree(SessionId sessionId) => StateMachineTreeCollection.SuspendTree(sessionId);
@@ -195,7 +191,7 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 			try
 			{
-				await ResumeTree(rootSessionId).ConfigureAwait(false);
+				await ResumeRoot(rootSessionId).ConfigureAwait(false);
 			}
 			catch (Exception ex)
 			{
@@ -207,6 +203,24 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 								.ConfigureAwait(false);
 				}
 			}
+		}
+	}
+
+	/// <summary>
+	///     One resume of a root at a time: who asks while it is under way gets its outcome, and reads nothing of what the
+	///     machine keeps.
+	/// </summary>
+	private async ValueTask ResumeRoot(SessionId rootSessionId)
+	{
+		var resume = _resumes.GetOrAdd(rootSessionId, sessionId => new Lazy<Task>(() => StartResumedRoot(sessionId).AsTask()));
+
+		try
+		{
+			await resume.Value.ConfigureAwait(false);
+		}
+		finally
+		{
+			_resumes.TryRemove(new KeyValuePair<SessionId, Lazy<Task>>(rootSessionId, resume));
 		}
 	}
 
@@ -263,7 +277,7 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	/// </summary>
 	private async ValueTask LogResumeFailed(SessionId rootSessionId, Exception exception)
 	{
-		// Nothing kept is told by its own record (RestorePermissions).
+		// Nothing kept is told by its own record (Forget).
 		if (exception is PersistenceException && exception.Message == Resources.Exception_StateMachineIsNotKept)
 		{
 			return;
@@ -281,6 +295,8 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	///     A root that is resumed runs with the permissions it was started with, not with those of whoever resumes it.
 	///     An invoked machine gets those of the machine that invokes it.
 	/// </summary>
+	/// <exception cref="StateMachineInAnotherHostException">The storage of the session is locked by another host.</exception>
+	/// <exception cref="PersistenceException">The root keeps nothing: it ended, or never was.</exception>
 	protected override async ValueTask<StateMachineResult> Run(StateMachineClass stateMachineClass, SecurityContext securityContext)
 	{
 		// The previous stay of the session is waited for here, before the session is registered: an event
@@ -293,7 +309,15 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 		if (IsRoot(stateMachineClass) && IsResumed(stateMachineClass))
 		{
-			securityContext = await RestorePermissions(stateMachineClass.SessionId).ConfigureAwait(false);
+			securityContext = await InThisHost(RestorePermissions(stateMachineClass.SessionId)).ConfigureAwait(false) ?? throw new PersistenceException(Resources.Exception_StateMachineIsNotKept);
+
+			if (Logger.IsEnabled(Level.Debug))
+			{
+				await Logger.Write(
+								Level.Debug, PermissionsRestoredEventId,
+								$@"State machine is resumed with the permissions it keeps. SessionId: [{stateMachineClass.SessionId:@sessionId}], Permissions: [{securityContext.Permissions:@permissions}].")
+							.ConfigureAwait(false);
+			}
 		}
 
 		return await base.Run(stateMachineClass, securityContext).ConfigureAwait(false);
@@ -338,27 +362,11 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	}
 
 	/// <summary>
-	///     The permissions a resumed root keeps, read before its scope is made: it runs with them. A root that keeps
-	///     nothing ended, and the directory may not know it: the host may have stopped between the removal of its storage
-	///     and telling the directory. It is not resumed again.
+	///     The directory may not know that the root ended: the host may have stopped between the removal of its storage and
+	///     telling the directory.
 	/// </summary>
-	/// <exception cref="StateMachineInAnotherHostException">The storage of the session is locked by another host.</exception>
-	/// <exception cref="PersistenceException">The root keeps nothing: it ended, or never was.</exception>
-	private async ValueTask<SecurityContext> RestorePermissions(SessionId sessionId)
+	protected override async ValueTask Forget(SessionId sessionId)
 	{
-		if (await InThisHost(KeptPermissions.Restore(sessionId)).ConfigureAwait(false) is { } securityContext)
-		{
-			if (Logger.IsEnabled(Level.Debug))
-			{
-				await Logger.Write(
-								Level.Debug, PermissionsRestoredEventId,
-								$@"State machine is resumed with the permissions it keeps. SessionId: [{sessionId:@sessionId}], Permissions: [{securityContext.Permissions:@permissions}].")
-							.ConfigureAwait(false);
-			}
-
-			return securityContext;
-		}
-
 		await StateMachineDirectory.MachineEnded(sessionId).ConfigureAwait(false);
 
 		if (Logger.IsEnabled(Level.Warning))
@@ -366,8 +374,6 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 			await Logger.Write(Level.Warning, NothingKeptEventId, $@"State machine is not resumed and is removed from the directory: nothing is kept for it. SessionId: [{sessionId:@sessionId}].")
 						.ConfigureAwait(false);
 		}
-
-		throw new PersistenceException(Resources.Exception_StateMachineIsNotKept);
 	}
 
 	/// <summary>

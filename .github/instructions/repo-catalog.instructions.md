@@ -291,7 +291,6 @@ Adds persistence-aware interpreter/context implementations and storage mechanism
 - `src/Xtate.Core/Persistence/DependencyInjection/PersistenceModule.cs` — persistence composition root.
 - `src/Xtate.Core/Persistence/Abstractions/IStorage.cs` — storage contract.
 - `src/Xtate.Core/Persistence/Services/StateMachinePersistingInterpreter.cs` — persistence-enabled interpreter.
-- `src/Xtate.Core/Persistence/Services/DefaultTransactionalStorage.cs` — transactional storage resolver.
 
 #### Dependencies
 

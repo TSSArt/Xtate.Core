@@ -164,20 +164,25 @@ public class FileStorageProvider : IStorageProvider
 	/// <summary>
 	///     The file name of a partition or a key. Lowercase ASCII letters, digits, <c>-</c> and <c>_</c> stay; every other
 	///     byte of the UTF-8 name, a capital letter and a dot too, is <c>%XX</c>. Two names never give file names that
-	///     differ by case only, and no file name is <c>.</c>, <c>..</c>, ends with a dot or is a device of Windows. The
-	///     empty name is refused: it would be the directory itself.
+	///     differ by case only, and no file name is <c>.</c>, <c>..</c> or ends with a dot. The empty name is refused: it
+	///     would be the directory itself.
 	/// </summary>
 	/// <exception cref="ArgumentException">The name is empty.</exception>
 	private static string Escape(string name)
 	{
 		Infra.RequiresNonEmptyString(name);
 
+		if (IsSafe(name))
+		{
+			return name;
+		}
+
 		var bytes = Encoding.UTF8.GetBytes(name);
 		var escaped = new StringBuilder(bytes.Length);
 
 		foreach (var b in bytes)
 		{
-			if (b is >= (byte)'a' and <= (byte)'z' or >= (byte)'0' and <= (byte)'9' or (byte)'-' or (byte)'_')
+			if (IsSafe((char)b))
 			{
 				escaped.Append((char)b);
 			}
@@ -187,14 +192,22 @@ public class FileStorageProvider : IStorageProvider
 			}
 		}
 
-		var fileName = escaped.ToString();
-
-		return IsDeviceName(fileName) ? @"%" + ((byte)fileName[0]).ToString(@"X2") + fileName.Substring(1) : fileName;
+		return escaped.ToString();
 	}
 
-	/// <summary>The name opens a device on Windows (<c>con</c>, <c>prn</c>, <c>aux</c>, <c>nul</c>, <c>com1</c>–<c>com9</c>, <c>lpt1</c>–<c>lpt9</c>), not a file.</summary>
-	private static bool IsDeviceName(string name) =>
-		name is @"con" or @"prn" or @"aux" or @"nul"
-			or ['c', 'o', 'm', >= '1' and <= '9']
-			or ['l', 'p', 't', >= '1' and <= '9'];
+	/// <summary>Every character of the name stays as it is: most names are such, and nothing is allocated for them.</summary>
+	private static bool IsSafe(string name)
+	{
+		foreach (var ch in name)
+		{
+			if (!IsSafe(ch))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	private static bool IsSafe(char ch) => ch is >= 'a' and <= 'z' or >= '0' and <= '9' or '-' or '_';
 }

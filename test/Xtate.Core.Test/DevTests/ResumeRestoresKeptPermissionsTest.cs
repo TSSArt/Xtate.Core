@@ -206,12 +206,16 @@ public class ResumeRestoresKeptPermissionsTest
 		// The root stays registered, and what it kept is gone.
 		await storageProvider.RemoveAllTransactionalStorage("sm-kept-permissions-nothing-keeps-all");
 
-		await using (var second = CreateContainer(KeepsAll, storageProvider, labels, probes, new SharedServicesRecorder()))
+		var refused = new LogRecorder<PersistedStateMachineScopeManager>();
+
+		await using (var second = CreateContainer(KeepsAll, storageProvider, labels, probes, new SharedServicesRecorder(), refused))
 		{
 			var scopeManager = await second.GetRequiredService<IStateMachineScopeManager>();
 
 			await Assert.ThrowsExactlyAsync<PersistenceException>(() => scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.FullAccess).AsTask());
 		}
+
+		Assert.AreEqual(Level.Warning, refused.Records.Single(static record => record.EventId == NotKeptEventId).Level);
 
 		// The host started next finds no registered root: neither one to resume nor one that keeps nothing.
 		var recorder = new LogRecorder<PersistedStateMachineScopeManager>();

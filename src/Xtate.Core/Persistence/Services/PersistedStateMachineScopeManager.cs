@@ -75,8 +75,6 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 	public required StorageManager StorageManager { private get; [SetByIoC] init; }
 
-	public required KeptPermissions KeptPermissions { private get; [SetByIoC] init; }
-
 	public required ILogger<PersistedStateMachineScopeManager> Logger { private get; [SetByIoC] init; }
 
 #region Interface IAsyncInitialization
@@ -113,21 +111,8 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 	{
 		try
 		{
-			// It runs with the permissions it keeps. One that keeps none ended after its storage was removed, before it was
-			// unregistered: it is not resumed.
-			if (await KeptPermissions.Restore(sessionId).ConfigureAwait(false) is not { } securityContext)
+			if (await RestorePermissions(sessionId).ConfigureAwait(false) is not { } securityContext)
 			{
-				await Unregister(sessionId).ConfigureAwait(false);
-				_notResumed.TryRemove(sessionId, out _);
-
-				if (Logger.IsEnabled(Level.Warning))
-				{
-					await Logger.Write(
-									Level.Warning, NotKeptEventId,
-									$@"Registered state machine is not resumed and is unregistered: no permissions are kept for it. SessionId: [{sessionId:@sessionId}].")
-								.ConfigureAwait(false);
-				}
-
 				return false;
 			}
 
@@ -176,7 +161,7 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 	/// <summary>
 	///     A resumed root runs with the permissions it keeps, not with those of whoever starts it again; one that keeps none
-	///     is not started, and is unregistered as in <see cref="Resume" />. A new root does not take the place, and the
+	///     is not started, and is unregistered (<see cref="Forget" />). A new root does not take the place, and the
 	///     permissions, of one that is kept with its session: it is refused before anything of the session is touched.
 	/// </summary>
 	/// <exception cref="PersistenceException">The root keeps nothing: it ended, or never was.</exception>
@@ -198,17 +183,24 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 		if (IsRoot(stateMachineClass) && IsResumed(stateMachineClass))
 		{
-			if (await KeptPermissions.Restore(stateMachineClass.SessionId).ConfigureAwait(false) is not { } keptSecurityContext)
-			{
-				await Unregister(stateMachineClass.SessionId).ConfigureAwait(false);
-
-				throw new PersistenceException(Resources.Exception_StateMachineIsNotKept);
-			}
-
-			securityContext = keptSecurityContext;
+			securityContext = await RestorePermissions(stateMachineClass.SessionId).ConfigureAwait(false) ?? throw new PersistenceException(Resources.Exception_StateMachineIsNotKept);
 		}
 
 		return await base.Run(stateMachineClass, securityContext).ConfigureAwait(false);
+	}
+
+	protected override async ValueTask Forget(SessionId sessionId)
+	{
+		await Unregister(sessionId).ConfigureAwait(false);
+		_notResumed.TryRemove(sessionId, out _);
+
+		if (Logger.IsEnabled(Level.Warning))
+		{
+			await Logger.Write(
+							Level.Warning, NotKeptEventId,
+							$@"State machine is not resumed: no permissions are kept for it. SessionId: [{sessionId:@sessionId}].")
+						.ConfigureAwait(false);
+		}
 	}
 
 	protected override async ValueTask<IStateMachineController> Start(IServiceProvider serviceProvider, StateMachineClass stateMachineClass)

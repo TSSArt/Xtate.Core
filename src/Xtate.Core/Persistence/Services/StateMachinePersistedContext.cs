@@ -24,23 +24,6 @@ using Xtate.Persistence.Extensions;
 
 namespace Xtate.Persistence.Services;
 
-/*
-public class StateMachinePersistedContextOptions : StateMachineContextOptions, IStateMachinePersistedContextOptions
-{
-	protected StateMachinePersistedContextOptions(IStateMachineInterpreterOptions stateMachineInterpreterOptions,
-												  IDataModelHandler dataModelHandler,
-												  IAsyncEnumerable<IIoProcessor> ioProcessors,
-												  ImmutableDictionary<int, IEntity> entityMap) :
-		base(stateMachineInterpreterOptions, dataModelHandler, ioProcessors) =>
-		EntityMap = entityMap;
-
-#region Interface IStateMachinePersistedContextOptions
-
-	public ImmutableDictionary<int, IEntity> EntityMap { get; }
-
-#endregion
-}*/
-
 [InstantiatedByIoC]
 public class StateMachinePersistedContext : StateMachineContext, IStateMachinePersistenceContext, IAsyncInitialization, IAsyncDisposable
 {
@@ -67,10 +50,6 @@ public class StateMachinePersistedContext : StateMachineContext, IStateMachinePe
 	private Bucket _stateBucket;
 
 	private OrderedSetPersistingController<StateEntityNode>? _statesToInvokeController;
-
-	//ILoggerOld logger,
-	//ILoggerContext loggerContext,
-	//public required IExternalServiceManager? externalCommunication { private get; init; }
 
 	public required IInterpreterModel InterpreterModel { private get; [SetByIoC] init; }
 
@@ -217,20 +196,4 @@ public class StateMachinePersistedContext : StateMachineContext, IStateMachinePe
 
 		ProcessedEvents
 	}
-
-	/*
-	public StateMachinePersistedContext(ITransactionalStorage storage, ImmutableDictionary<int, IEntity> entityMap, Parameters parameters) : base(parameters)
-	{
-		_storage = storage;
-		var bucket = new Bucket(storage);
-
-		_configurationController = new OrderedSetPersistingController<StateEntityNode>(bucket.Nested(StorageSection.Configuration), Configuration, entityMap);
-		_statesToInvokeController = new OrderedSetPersistingController<StateEntityNode>(bucket.Nested(StorageSection.StatesToInvoke), StatesToInvoke, entityMap);
-		_activeInvokesController = new InvokeIdSetPersistingController(bucket.Nested(StorageSection.ActiveInvokes), ActiveInvokes);
-		_dataModelReferenceTracker = new DataModelReferenceTracker(bucket.Nested(StorageSection.DataModelReferences));
-		_dataModelPersistingController = new DataModelListPersistingController(bucket.Nested(StorageSection.DataModel), _dataModelReferenceTracker, DataModel);
-		_historyValuePersistingController = new KeyListPersistingController<StateEntityNode>(bucket.Nested(StorageSection.HistoryValue), HistoryValue, entityMap);
-		_internalQueuePersistingController = new EntityQueuePersistingController<IIncomingEvent>(bucket.Nested(StorageSection.InternalQueue), InternalQueue, EventCreator);
-		_state = bucket.Nested(StorageSection.StateBag);
-	}*/
 }

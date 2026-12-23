@@ -18,6 +18,8 @@
 using System.Diagnostics;
 using Xtate.Class;
 using Xtate.Logging;
+using Xtate.Security;
+using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
 
@@ -36,6 +38,8 @@ public abstract class PersistedStateMachineScopeManagerBase : StateMachineScopeM
 	private const int SuspendedEventId = 15503;
 
 	public required IHostSuspendControl HostSuspendControl { private get; [SetByIoC] init; }
+
+	public required KeptPermissions KeptPermissions { protected get; [SetByIoC] init; }
 
 	public required ILogger<PersistedStateMachineScopeManagerBase> LoggerPersistence { private get; [SetByIoC] init; }
 
@@ -94,6 +98,26 @@ public abstract class PersistedStateMachineScopeManagerBase : StateMachineScopeM
 	///     the host calls <see cref="SuspendAll" /> before it disposes the host, to have their storages closed.
 	/// </summary>
 	protected override void EndAll() => HostSuspendControl.Suspend();
+
+	/// <summary>
+	///     The permissions a resumed root keeps: it runs with them, not with those of whoever resumes it. Nothing is
+	///     kept for a root that ended, never was, or lost its storage: it is forgotten and not resumed again.
+	/// </summary>
+	/// <returns><see langword="null" /> when nothing is kept for the root: it is not to be resumed.</returns>
+	protected async ValueTask<SecurityContext?> RestorePermissions(SessionId sessionId)
+	{
+		if (await KeptPermissions.Restore(sessionId).ConfigureAwait(false) is { } securityContext)
+		{
+			return securityContext;
+		}
+
+		await Forget(sessionId).ConfigureAwait(false);
+
+		return null;
+	}
+
+	/// <summary>Nothing is kept for the root any more: whoever still lists it as one to resume drops it, and the log tells it.</summary>
+	protected abstract ValueTask Forget(SessionId sessionId);
 
 	/// <summary>The time since a <see cref="Stopwatch.GetTimestamp" /> reading.</summary>
 	protected static TimeSpan ElapsedSince(long timestamp) => TimeSpan.FromSeconds((double)(Stopwatch.GetTimestamp() - timestamp) / Stopwatch.Frequency);

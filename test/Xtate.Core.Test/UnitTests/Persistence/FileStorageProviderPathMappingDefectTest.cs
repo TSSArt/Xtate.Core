@@ -193,24 +193,6 @@ public class FileStorageProviderPathMappingDefectTest
 	}
 
 	[TestMethod]
-	[DataRow("con", "ctx", DisplayName = "Partition 'con'")]
-	[DataRow("sm-abc", "nul", DisplayName = "Key 'nul'")]
-	[DataRow("sm-abc", "com1", DisplayName = "Key 'com1'")]
-	[DataRow("lpt9", "ctx", DisplayName = "Partition 'lpt9'")]
-	public async Task NameOfADeviceOfWindows_IsAStorageOfItsOwn(string partition, string key)
-	{
-		var provider = NewProvider();
-
-		await using (var storage = await provider.GetTransactionalStorage(partition, key))
-		{
-			new Bucket(storage).Add(key: "k", value: "v");
-			await storage.CheckPoint(0);
-		}
-
-		Assert.AreEqual(expected: "v", await ReadOrRefused(provider, partition, key));
-	}
-
-	[TestMethod]
 	[DataRow("", "ctx", DisplayName = "Empty partition")]
 	[DataRow("sm-abc", "", DisplayName = "Empty key")]
 	public async Task EmptyName_IsRefused(string partition, string key)

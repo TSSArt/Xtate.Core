@@ -24,17 +24,14 @@ namespace Xtate.Persistence.Services;
 
 /// <summary>
 ///     Delivers events in a host that keeps its state machines in memory only while they have work. An event for a state
-///     machine that is not in memory resumes the tree of the machine first: the directory (
-///     <see cref="IStateMachineDirectory" />)
-///     says which root that is. An event for a session the directory does not
-///     know goes to the dead letters, as an event for a session that never was.
+///     machine that is not in memory resumes the tree of the machine first
+///     (<see cref="IOnDemandStateMachineScopeManager" />). An event for a session that is in no known tree goes to the
+///     dead letters, as an event for a session that never was.
 /// </summary>
 [InstantiatedByIoC]
 public class OnDemandStateMachineDispatcher : StateMachineDispatcher
 {
 	public required IOnDemandStateMachineScopeManager ScopeManager { private get; [SetByIoC] init; }
-
-	public required IStateMachineDirectory StateMachineDirectory { private get; [SetByIoC] init; }
 
 	/// <exception cref="EventRefusedException">
 	///     The host is being suspended and resumes nothing, or the state machine is not in memory yet, though its root is:
@@ -45,14 +42,12 @@ public class OnDemandStateMachineDispatcher : StateMachineDispatcher
 	/// </exception>
 	protected override async ValueTask DispatchToAbsent(SessionId sessionId, IIncomingEvent incomingEvent, CancellationToken token)
 	{
-		if (await StateMachineDirectory.FindRoot(sessionId).ConfigureAwait(false) is not { } rootSessionId)
+		if (!await ScopeManager.ResumeTree(sessionId).ConfigureAwait(false))
 		{
 			await base.DispatchToAbsent(sessionId, incomingEvent, token).ConfigureAwait(false);
 
 			return;
 		}
-
-		await ScopeManager.ResumeTree(rootSessionId).ConfigureAwait(false);
 
 		if (!await StateMachineCollection.TryDispatch(sessionId, incomingEvent, token).ConfigureAwait(false))
 		{

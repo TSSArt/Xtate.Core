@@ -67,8 +67,6 @@ public class OnDemandStateMachineHost : PersistedStateMachineHost
 	/// <summary>Not <c>ScopeManager</c>: that is the property of the base class PersistedStateMachineHost.</summary>
 	public required IOnDemandStateMachineScopeManager OnDemandScopeManager { private get; [SetByIoC] init; }
 
-	public required IStateMachineDirectory StateMachineDirectory { private get; [SetByIoC] init; }
-
 	public required ISuspendedEventScheduler SuspendedEventScheduler { private get; [SetByIoC] init; }
 
 	public required TimeProvider TimeProvider { private get; [SetByIoC] init; }
@@ -177,9 +175,9 @@ public class OnDemandStateMachineHost : PersistedStateMachineHost
 		{
 			token.ThrowIfCancellationRequested();
 
-			if (await StateMachineDirectory.FindRoot(dueEvent.SessionId).ConfigureAwait(false) is not { } rootSessionId)
+			try
 			{
-				if (Logger.IsEnabled(Level.Warning))
+				if (!await OnDemandScopeManager.ReturnDueEvent(dueEvent.SessionId, dueEvent.Event, token).ConfigureAwait(false) && Logger.IsEnabled(Level.Warning))
 				{
 					await Logger.Write(
 									Level.Warning,
@@ -187,13 +185,6 @@ public class OnDemandStateMachineHost : PersistedStateMachineHost
 									$@"Kept event is dropped: the directory does not know its state machine. SessionId: [{dueEvent.SessionId:@sessionId}], SendId: [{dueEvent.Event.SendId:@sendId}], EventName: [{dueEvent.Event.Name:@eventName}], DueTime: [{dueEvent.Event.FireOn:@dueTime}].")
 								.ConfigureAwait(false);
 				}
-
-				return;
-			}
-
-			try
-			{
-				await OnDemandScopeManager.ReturnDueEvent(rootSessionId, dueEvent.SessionId, dueEvent.Event, token).ConfigureAwait(false);
 
 				return;
 			}

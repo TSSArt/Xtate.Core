@@ -45,20 +45,12 @@ public class ReportedPublicApiUsageCoverageTest
 		Key[] keys =
 		[
 			Key.FireOn,
-			Key.OptionPersistenceLevel,
-			Key.OptionSynchronousEventProcessing,
-			Key.OptionExternalQueueSize,
-			Key.ParentSessionId,
-			Key.Sender,
-			Key.InvokeUniqueId,
-			Key.TargetServiceId,
-			Key.UnhandledErrorBehaviour,
-			Key.UriId
+			Key.TargetServiceId
 		];
-		TypeInfo[] typeInfo = [TypeInfo.InvokedService, TypeInfo.ScheduledEvent, TypeInfo.StateMachine];
+		TypeInfo[] typeInfo = [TypeInfo.InvokedService, TypeInfo.ScheduledEvent];
 
-		Assert.HasCount(expected: 10, keys);
-		Assert.HasCount(expected: 3, typeInfo);
+		Assert.HasCount(expected: 2, keys);
+		Assert.HasCount(expected: 2, typeInfo);
 		GC.KeepAlive(Const.XtateScxmlNs);
 	}
 

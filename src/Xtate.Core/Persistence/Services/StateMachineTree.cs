@@ -31,8 +31,8 @@ namespace Xtate.Persistence.Services;
 ///         Otherwise it works on.
 ///     </para>
 ///     <para>
-///         The tree takes no lock. The stage, the arriving events and the version are one word that changes in one step
-///         (<see cref="State" />); its machines are one object that is replaced, not changed (<see cref="Members" />).
+///         One lock guards everything the tree knows. Nothing outside the tree is called while it is held, but the timer
+///         and the clock: the parts of the machines, their delayed events, the log and the signals may call the tree back.
 ///     </para>
 /// </summary>
 /// <param name="root">The session of the root state machine, which is in the tree from the beginning.</param>
@@ -50,24 +50,33 @@ public class StateMachineTree(SessionId root)
 	/// <summary>The tree is suspended with the host while it is in memory; disposed when the tree ended.</summary>
 	private readonly SuspendRegistration _hostSuspended;
 
+	/// <summary>The machines in memory. With none the tree ended, for good. Its lock guards the fields below and the machines.</summary>
+	private readonly Dictionary<SessionId, Machine> _machines = new() { { root, new Machine() } };
+
+	/// <summary>The sessions of the machines that were suspended in this stay.</summary>
+	private readonly Stack<SessionId> _suspended = new();
+
 	private readonly SuspendSignal _suspendSignal = new();
+
+	/// <summary>The events that were let in and are not in a queue yet.</summary>
+	private int _arrivingEvents;
+
+	/// <summary>Something happened in the tree since it began to settle: what was true then may not be true any more.</summary>
+	private bool _changed;
 
 	/// <summary>Created when it is started first, and started again each time; disposed when the tree ended.</summary>
 	private ITimer? _idleTimer;
 
 	/// <summary>
-	///     1 from the moment the idle timer is to be started until it fires. While it is 1, a change only notes its time
-	///     (<see cref="_lastChange" />); the timer that fires too early for it is started again for the rest.
+	///     While the idle timer runs, a change only notes its time (<see cref="_lastChange" />); the timer that fires too
+	///     early for it is started again for the rest.
 	/// </summary>
-	private int _idleTimerArmed;
+	private bool _idleTimerRuns;
 
 	/// <summary>The timestamp of the last thing that happened in the tree.</summary>
 	private long _lastChange;
 
-	private Members _members = new(ImmutableDictionary<SessionId, Machine>.Empty.Add(root, new Machine()), ImmutableStack<SessionId>.Empty);
-
-	/// <summary>The value of a <see cref="State" />.</summary>
-	private long _state;
+	private Stage _stage;
 
 	/// <summary>How long a tree stays in memory with no work; without it a tree is never suspended for having none.</summary>
 	public required ISuspendOnIdleTimeout? SuspendOnIdleTimeout
@@ -94,8 +103,6 @@ public class StateMachineTree(SessionId root)
 	/// </summary>
 	public TimeSpan IdleTimeout { get; private init; }
 
-	private ImmutableDictionary<SessionId, Machine> InMemory => Volatile.Read(ref _members).InMemory;
-
 	/// <summary>The suspend signal of the machines of this tree and of the services they invoke.</summary>
 	public ISuspendSignal SuspendSignal => _suspendSignal;
 
@@ -112,40 +119,52 @@ public class StateMachineTree(SessionId root)
 	///     Whether the tree closed itself for having nothing to do. A tree that is suspended without it was told to
 	///     suspend, ready or not.
 	/// </summary>
-	internal bool ClosedForIdleness => new State(Volatile.Read(ref _state)).Stage == Stage.Closed;
+	internal bool ClosedForIdleness
+	{
+		get
+		{
+			lock (_machines)
+			{
+				return _stage == Stage.Closed;
+			}
+		}
+	}
 
 	/// <summary>The sessions of the machines of the tree that were suspended in this stay.</summary>
-	internal IReadOnlyList<SessionId> SuspendedSessions => [.. Volatile.Read(ref _members).Suspended];
+	internal IReadOnlyList<SessionId> SuspendedSessions
+	{
+		get
+		{
+			lock (_machines)
+			{
+				return [.. _suspended];
+			}
+		}
+	}
 
 	/// <summary>Whether the session is in the tree: its machine is in memory, or was suspended in this stay.</summary>
 	internal bool Contains(SessionId sessionId)
 	{
-		var members = Volatile.Read(ref _members);
-
-		return members.InMemory.ContainsKey(sessionId) || members.Suspended.Contains(sessionId);
+		lock (_machines)
+		{
+			return _machines.ContainsKey(sessionId) || _suspended.Contains(sessionId);
+		}
 	}
 
 	/// <returns><see langword="false" /> when the tree ended: nothing joins it any more.</returns>
 	internal bool TryEnter(SessionId sessionId)
 	{
-		while (true)
+		lock (_machines)
 		{
-			var members = Volatile.Read(ref _members);
-
-			if (members.Ended)
+			if (_machines.Count == 0)
 			{
 				return false;
 			}
 
-			var entered = new Members(members.InMemory.Add(sessionId, new Machine()), members.Suspended);
+			_machines.Add(sessionId, new Machine());
+			_changed = true;
 
-			if (Interlocked.CompareExchange(ref _members, entered, members) == members)
-			{
-				// After the machine can be seen: who settles the tree either sees the machine or a newer version.
-				Interlocked.Add(ref _state, State.Change);
-
-				return true;
-			}
+			return true;
 		}
 	}
 
@@ -163,34 +182,34 @@ public class StateMachineTree(SessionId root)
 
 	private bool Leave(SessionId sessionId, bool suspended)
 	{
-		while (true)
+		ITimer? idleTimer;
+
+		lock (_machines)
 		{
-			var members = Volatile.Read(ref _members);
-
-			if (!members.InMemory.ContainsKey(sessionId))
+			if (!_machines.Remove(sessionId))
 			{
 				return false;
 			}
 
-			var left = new Members(members.InMemory.Remove(sessionId), suspended ? members.Suspended.Push(sessionId) : members.Suspended);
-
-			if (Interlocked.CompareExchange(ref _members, left, members) != members)
+			if (suspended)
 			{
-				continue;
+				_suspended.Push(sessionId);
 			}
 
-			if (!left.Ended)
+			if (_machines.Count > 0)
 			{
 				return false;
 			}
 
-			// The tree ended before the timer is taken: who starts the timer now sees the end (StartIdleTimer).
-			Interlocked.Exchange(ref _idleTimer, value: null)?.Dispose();
-
-			_hostSuspended.Dispose();
-
-			return true;
+			// The tree ended: its timer is not started any more (StartIdleTimer).
+			idleTimer = _idleTimer;
+			_idleTimer = null;
 		}
+
+		idleTimer?.Dispose();
+		_hostSuspended.Dispose();
+
+		return true;
 	}
 
 	/// <summary>The tree ended, and that is known where it has to be: who waits for its end goes on.</summary>
@@ -204,21 +223,36 @@ public class StateMachineTree(SessionId root)
 	///     controller. It is asked only once the machine is built (<see cref="MachineBuilt" />). The machine is being
 	///     built, so it is in memory.
 	/// </summary>
-	internal void Join(SessionId sessionId, ISuspendReadiness part) => GetBeingBuilt(sessionId).Join(part);
+	internal void Join(SessionId sessionId, ISuspendReadiness part)
+	{
+		lock (_machines)
+		{
+			GetBeingBuilt(sessionId).Parts.Add(part);
+		}
+	}
 
 	/// <summary>
 	///     The delayed events of the machine of the session: the scheduler agrees before the machine leaves the memory,
 	///     like any other part, and before that it gives its events away and takes back one whose time has come.
 	/// </summary>
-	internal void Join(SessionId sessionId, OnDemandEventScheduler delayedEvents) => GetBeingBuilt(sessionId).Join(delayedEvents);
+	internal void Join(SessionId sessionId, OnDemandEventScheduler delayedEvents)
+	{
+		lock (_machines)
+		{
+			var machine = GetBeingBuilt(sessionId);
+
+			machine.DelayedEvents = delayedEvents;
+			machine.Parts.Add(delayedEvents);
+		}
+	}
 
 	/// <summary>
 	///     The machine of the session, which is being built: it entered the tree before anything of it was built, and
-	///     does not leave it before its scope is gone.
+	///     does not leave it before its scope is gone. Called under the lock.
 	/// </summary>
 	private Machine GetBeingBuilt(SessionId sessionId)
 	{
-		InMemory.TryGetValue(sessionId, out var machine);
+		_machines.TryGetValue(sessionId, out var machine);
 
 		Infra.NotNull(machine);
 
@@ -231,14 +265,17 @@ public class StateMachineTree(SessionId root)
 	/// </summary>
 	internal void MachineBuilt(SessionId sessionId)
 	{
-		if (InMemory.TryGetValue(sessionId, out var machine))
+		lock (_machines)
 		{
-			machine.Built();
-		}
+			if (_machines.TryGetValue(sessionId, out var machine))
+			{
+				machine.IsBuilt = true;
+			}
 
-		if (!IsSuspendRequested)
-		{
-			NoteActivity();
+			if (!IsSuspendRequested)
+			{
+				Changed();
+			}
 		}
 	}
 
@@ -246,39 +283,61 @@ public class StateMachineTree(SessionId root)
 	///     Gives the delayed events of the machine of the session away: the machine is suspended without the tree having
 	///     settled first.
 	/// </summary>
-	internal ValueTask HandOverDelayedEvents(SessionId sessionId) =>
-		InMemory.TryGetValue(sessionId, out var machine) && machine.DelayedEvents is { } delayedEvents ? delayedEvents.HandOver() : default;
+	internal ValueTask HandOverDelayedEvents(SessionId sessionId)
+	{
+		OnDemandEventScheduler? delayedEvents;
+
+		lock (_machines)
+		{
+			delayedEvents = _machines.TryGetValue(sessionId, out var machine) ? machine.DelayedEvents : null;
+		}
+
+		return delayedEvents?.HandOver() ?? default;
+	}
 
 	/// <summary>
 	///     Gives a delayed event back to the machine of the session that handed it over: its time has come, and the machine
 	///     sends it.
 	/// </summary>
 	/// <exception cref="EventRefusedException">The machine is not built yet, or the tree was told to suspend.</exception>
-	internal ValueTask ReturnDueEvent(SessionId sessionId, PersistedScheduledEvent scheduledEvent, CancellationToken token) =>
-		InMemory.TryGetValue(sessionId, out var machine) && machine is { IsBuilt: true, DelayedEvents: { } delayedEvents }
-			? delayedEvents.ReturnDueEvent(scheduledEvent, token)
-			: throw new EventRefusedException(Resources.Exception_StateMachineIsNotInMemory);
+	internal ValueTask ReturnDueEvent(SessionId sessionId, PersistedScheduledEvent scheduledEvent, CancellationToken token)
+	{
+		OnDemandEventScheduler? delayedEvents;
+
+		lock (_machines)
+		{
+			delayedEvents = _machines.TryGetValue(sessionId, out var machine) && machine.IsBuilt ? machine.DelayedEvents : null;
+		}
+
+		return delayedEvents?.ReturnDueEvent(scheduledEvent, token) ?? throw new EventRefusedException(Resources.Exception_StateMachineIsNotInMemory);
+	}
 
 	/// <summary>The machine of the session invoked a service that runs until <see cref="InvokeEnded" />.</summary>
 	internal void InvokeStarted(SessionId sessionId, InvokeId invokeId, ISuspendReadiness invoke)
 	{
-		if (InMemory.TryGetValue(sessionId, out var machine))
+		lock (_machines)
 		{
-			machine.InvokeStarted(invokeId, invoke);
-		}
+			if (_machines.TryGetValue(sessionId, out var machine))
+			{
+				machine.Invokes[invokeId] = invoke;
+			}
 
-		NoteActivity();
+			Changed();
+		}
 	}
 
 	/// <summary>The invoked service ended, and has told the machine that invoked it.</summary>
 	internal void InvokeEnded(SessionId sessionId, InvokeId invokeId)
 	{
-		if (InMemory.TryGetValue(sessionId, out var machine))
+		lock (_machines)
 		{
-			machine.InvokeEnded(invokeId);
-		}
+			if (_machines.TryGetValue(sessionId, out var machine))
+			{
+				machine.Invokes.Remove(invokeId);
+			}
 
-		NoteActivity();
+			Changed();
+		}
 	}
 
 	/// <summary>
@@ -287,79 +346,64 @@ public class StateMachineTree(SessionId root)
 	/// </summary>
 	internal void NoteActivity()
 	{
-		Interlocked.Add(ref _state, State.Change);
-
-		RestartIdleTime();
+		lock (_machines)
+		{
+			Changed();
+		}
 	}
 
-	/// <summary>
-	///     Notes the time and starts the idle timer if it does not run. The time is written before the timer is looked
-	///     at, and <see cref="IdleTimeIsUp" /> reads them the other way round: one of the two sees the other.
-	/// </summary>
-	private void RestartIdleTime()
+	/// <summary>Called under the lock.</summary>
+	private void Changed()
 	{
+		_changed = true;
+
 		if (IdleTimeout == Timeout.InfiniteTimeSpan)
 		{
 			return;
 		}
 
-		Volatile.Write(ref _lastChange, TimeProvider.GetTimestamp());
+		_lastChange = TimeProvider.GetTimestamp();
 
-		StartIdleTimer(IdleTimeout);
+		if (!_idleTimerRuns)
+		{
+			StartIdleTimer(IdleTimeout);
+		}
 	}
 
-	/// <summary>
-	///     Only who sets <see cref="_idleTimerArmed" /> starts the timer, so one at a time. The timer of a tree that
-	///     ended is not started: either <see cref="Leave" /> finds the new timer and disposes it, or the end is seen here.
-	/// </summary>
+	/// <summary>Called under the lock. The timer of a tree that ended is not started.</summary>
 	private void StartIdleTimer(TimeSpan dueTime)
 	{
-		if (Interlocked.CompareExchange(ref _idleTimerArmed, value: 1, comparand: 0) != 0)
+		if (_machines.Count == 0)
 		{
 			return;
 		}
 
-		try
-		{
-			var timer = _idleTimer;
+		_idleTimer ??= TimeProvider.CreateTimer(static tree => ((StateMachineTree)tree!).IdleTimeIsUp(), this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
-			if (timer is null)
-			{
-				timer = TimeProvider.CreateTimer(static tree => ((StateMachineTree)tree!).IdleTimeIsUp(), this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-				Interlocked.Exchange(ref _idleTimer, timer);
-
-				if (Volatile.Read(ref _members).Ended)
-				{
-					timer.Dispose();
-
-					return;
-				}
-			}
-
-			timer.Change(dueTime, Timeout.InfiniteTimeSpan);
-		}
-		catch (ObjectDisposedException)
-		{
-			// The tree ended meanwhile.
-		}
+		// Set first: a timer that fires at once clears it.
+		_idleTimerRuns = true;
+		_idleTimer.Change(dueTime, Timeout.InfiniteTimeSpan);
 	}
 
 	/// <summary>The idle timer fired: if something happened in the tree meanwhile, the rest of its idle time is waited for.</summary>
 	private void IdleTimeIsUp()
 	{
-		Interlocked.Exchange(ref _idleTimerArmed, value: 0);
-
-		var rest = IdleTimeout - TimeProvider.GetElapsedTime(Volatile.Read(ref _lastChange));
-
-		// A timer counts in whole milliseconds: a shorter rest would fire at once, again and again.
-		if (rest >= TimeSpan.FromMilliseconds(1))
+		lock (_machines)
 		{
-			StartIdleTimer(rest);
+			_idleTimerRuns = false;
+
+			var rest = IdleTimeout - TimeProvider.GetElapsedTime(_lastChange);
+
+			// A timer counts in whole milliseconds: a shorter rest would fire at once, again and again.
+			if (rest >= TimeSpan.FromMilliseconds(1))
+			{
+				StartIdleTimer(rest);
+
+				return;
+			}
 		}
-		else
-		{
-			_ = SuspendIfIdle();
-		}
+
+		_ = SuspendIfIdle();
 	}
 
 	/// <summary>
@@ -372,43 +416,57 @@ public class StateMachineTree(SessionId root)
 	/// </returns>
 	internal bool TryAdmitEvent(bool fromStateMachine)
 	{
-		while (true)
+		lock (_machines)
 		{
-			var state = new State(Volatile.Read(ref _state));
-
-			if (state.Stage == Stage.Closed || (state.Stage == Stage.Settling && !fromStateMachine))
+			if (_stage == Stage.Closed || (_stage == Stage.Settling && !fromStateMachine))
 			{
 				return false;
 			}
 
-			if (Interlocked.CompareExchange(ref _state, state.Value + State.EventAdmitted, state.Value) == state.Value)
-			{
-				return true;
-			}
+			_arrivingEvents++;
+			_changed = true;
+
+			return true;
 		}
 	}
 
 	/// <summary>The event that was let in is in the queue of its machine, or could not be put there.</summary>
 	internal void EventQueued()
 	{
-		Interlocked.Add(ref _state, State.EventQueued);
+		lock (_machines)
+		{
+			_arrivingEvents--;
 
-		RestartIdleTime();
+			Changed();
+		}
 	}
 
 	/// <summary>
 	///     Whether the machine of the session may leave the memory: it is here, it has nothing to do itself, and so has
 	///     everything it invokes.
 	/// </summary>
-	internal bool CanSuspend(SessionId sessionId) => InMemory.TryGetValue(sessionId, out var machine) && machine.CanSuspend();
+	internal bool CanSuspend(SessionId sessionId)
+	{
+		ISuspendReadiness[] parts;
+
+		lock (_machines)
+		{
+			if (!_machines.TryGetValue(sessionId, out var machine) || !machine.IsBuilt)
+			{
+				return false;
+			}
+
+			parts = [.. machine.Parts, .. machine.Invokes.Values];
+		}
+
+		return Array.TrueForAll(parts, static part => part.CanSuspend());
+	}
 
 	private async Task SuspendIfIdle()
 	{
-		State settled;
-
 		try
 		{
-			if (IsSuspendRequested || !CanSuspend(root) || !TrySettle(out settled))
+			if (IsSuspendRequested || !CanSuspend(root) || !TrySettle())
 			{
 				return;
 			}
@@ -429,17 +487,14 @@ public class StateMachineTree(SessionId root)
 
 		try
 		{
-			// Stage one. A machine that joins or is built after the tree began to settle makes a newer version.
-			foreach (var pair in InMemory)
+			// Stage one. A machine that joins or is built meanwhile is a change: the tree does not close.
+			foreach (var delayedEvents in GetDelayedEvents())
 			{
-				if (pair.Value.DelayedEvents is { } delayedEvents)
-				{
-					await delayedEvents.HandOver().ConfigureAwait(false);
-				}
+				await delayedEvents.HandOver().ConfigureAwait(false);
 			}
 
 			// Stage two.
-			if (CanSuspend(root) && TryClose(settled))
+			if (CanSuspend(root) && TryClose())
 			{
 				RequestSuspend();
 
@@ -464,99 +519,71 @@ public class StateMachineTree(SessionId root)
 			}
 		}
 
-		BackToWork(settled);
+		BackToWork();
 	}
 
-	/// <summary>Begins stage one, if the tree works, was not told to suspend and no event is on its way into a queue.</summary>
-	/// <param name="settled">The state stage one began with.</param>
-	private bool TrySettle(out State settled)
+	/// <summary>The delayed events of every machine in memory.</summary>
+	private OnDemandEventScheduler[] GetDelayedEvents()
 	{
-		while (true)
+		lock (_machines)
 		{
-			var state = new State(Volatile.Read(ref _state));
-
-			if (state.Stage != Stage.Working || state.HasArrivingEvents || IsSuspendRequested)
-			{
-				settled = default;
-
-				return false;
-			}
-
-			settled = state.With(Stage.Settling);
-
-			if (Interlocked.CompareExchange(ref _state, settled.Value, state.Value) == state.Value)
-			{
-				return true;
-			}
+			return [.. _machines.Values.Select(static machine => machine.DelayedEvents).OfType<OnDemandEventScheduler>()];
 		}
 	}
 
-	/// <summary>
-	///     Closes the tree for every event if nothing happened in it since it began to settle: whatever happens changes
-	///     the state.
-	/// </summary>
-	private bool TryClose(State settled) => Interlocked.CompareExchange(ref _state, settled.With(Stage.Closed).Value, settled.Value) == settled.Value;
+	/// <summary>Begins stage one, if the tree works, was not told to suspend and no event is on its way into a queue.</summary>
+	private bool TrySettle()
+	{
+		lock (_machines)
+		{
+			if (_stage != Stage.Working || _arrivingEvents > 0 || IsSuspendRequested)
+			{
+				return false;
+			}
+
+			_stage = Stage.Settling;
+			_changed = false;
+
+			return true;
+		}
+	}
+
+	/// <summary>Closes the tree for every event if nothing happened in it since it began to settle.</summary>
+	private bool TryClose()
+	{
+		lock (_machines)
+		{
+			if (_changed)
+			{
+				return false;
+			}
+
+			_stage = Stage.Closed;
+
+			return true;
+		}
+	}
 
 	/// <summary>
 	///     The tree did not settle. If something happened in it since it began to settle, its idle time starts anew.
 	///     Otherwise nothing would be different now, and the tree waits for something to happen.
 	/// </summary>
-	private void BackToWork(State settled)
+	private void BackToWork()
 	{
-		while (true)
+		lock (_machines)
 		{
-			var state = new State(Volatile.Read(ref _state));
-
-			if (state.Stage != Stage.Settling)
+			if (_stage != Stage.Settling)
 			{
 				return;
 			}
 
-			if (Interlocked.CompareExchange(ref _state, state.With(Stage.Working).Value, state.Value) == state.Value)
-			{
-				if (state.Value != settled.Value)
-				{
-					NoteActivity();
-				}
+			_stage = Stage.Working;
 
-				return;
+			if (_changed)
+			{
+				Changed();
 			}
 		}
-	}
-
-	/// <summary>
-	///     The stage of the tree, the events that were let in and are not in a queue yet, and a version that grows with
-	///     everything that happens in the tree (what was true before may not be true after). They are one word, so they
-	///     are read and changed together in one step, without a lock.
-	/// </summary>
-	private readonly struct State(long value)
-	{
-		private const int StageBits = 2;
-
-		private const int ArrivingEventsBits = 20;
-
-		private const long StageMask = (1L << StageBits) - 1;
-
-		private const long ArrivingEvent = 1L << StageBits;
-
-		private const long ArrivingEventsMask = ((1L << ArrivingEventsBits) - 1) << StageBits;
-
-		/// <summary>Added to the value when something happened in the tree.</summary>
-		public const long Change = 1L << (StageBits + ArrivingEventsBits);
-
-		/// <summary>Added to the value when an event is let in.</summary>
-		public const long EventAdmitted = Change + ArrivingEvent;
-
-		/// <summary>Added to the value when the event that was let in is in its queue.</summary>
-		public const long EventQueued = Change - ArrivingEvent;
-
-		public long Value => value;
-
-		public Stage Stage => (Stage)(value & StageMask);
-
-		public bool HasArrivingEvents => (value & ArrivingEventsMask) != 0;
-
-		public State With(Stage stage) => new((value & ~StageMask) | (long)stage);
 	}
 
 	private enum Stage
@@ -571,77 +598,17 @@ public class StateMachineTree(SessionId root)
 		Closed
 	}
 
-	/// <summary>
-	///     The machines of the tree: those in memory, and the sessions of those that were suspended in this stay. A machine
-	///     joins or leaves by replacing the whole in one step. With no machine in memory the tree ended, for good.
-	/// </summary>
-	private sealed class Members(ImmutableDictionary<SessionId, Machine> inMemory, ImmutableStack<SessionId> suspended)
-	{
-		public ImmutableDictionary<SessionId, Machine> InMemory => inMemory;
-
-		public ImmutableStack<SessionId> Suspended => suspended;
-
-		public bool Ended => inMemory.IsEmpty;
-	}
-
-	/// <summary>A machine of the tree that is in memory.</summary>
+	/// <summary>A machine of the tree that is in memory; read and changed under the lock of the tree.</summary>
 	private sealed class Machine
 	{
-		private volatile bool _built;
+		public bool IsBuilt { get; set; }
 
-		private volatile OnDemandEventScheduler? _delayedEvents;
+		public OnDemandEventScheduler? DelayedEvents { get; set; }
 
-		/// <summary>The services the machine invoked and that have not ended. Replaced, not changed.</summary>
-		private ImmutableDictionary<InvokeId, ISuspendReadiness> _invokes = ImmutableDictionary<InvokeId, ISuspendReadiness>.Empty;
+		/// <summary>The services the machine invoked and that have not ended.</summary>
+		public Dictionary<InvokeId, ISuspendReadiness> Invokes { get; } = [];
 
-		/// <summary>The parts of the machine that have to agree before it leaves the memory. Replaced, not changed.</summary>
-		private ImmutableList<ISuspendReadiness> _parts = ImmutableList<ISuspendReadiness>.Empty;
-
-		public bool IsBuilt => _built;
-
-		public OnDemandEventScheduler? DelayedEvents => _delayedEvents;
-
-		public void Join(ISuspendReadiness part) => ImmutableInterlocked.Update(ref _parts, static (parts, joined) => parts.Add(joined), part);
-
-		public void Join(OnDemandEventScheduler delayedEvents)
-		{
-			_delayedEvents = delayedEvents;
-
-			Join((ISuspendReadiness)delayedEvents);
-		}
-
-		public void Built() => _built = true;
-
-		public void InvokeStarted(InvokeId invokeId, ISuspendReadiness invoke) =>
-			ImmutableInterlocked.Update(ref _invokes, static (invokes, started) => invokes.SetItem(started.invokeId, started.invoke), (invokeId, invoke));
-
-		public void InvokeEnded(InvokeId invokeId) => ImmutableInterlocked.TryRemove(ref _invokes, invokeId, out _);
-
-		/// <summary>Whether the machine is built, every part of it has nothing to do, and so has everything it invokes.</summary>
-		public bool CanSuspend()
-		{
-			if (!_built)
-			{
-				return false;
-			}
-
-			foreach (var part in Volatile.Read(ref _parts))
-			{
-				if (!part.CanSuspend())
-				{
-					return false;
-				}
-			}
-
-			foreach (var invoke in Volatile.Read(ref _invokes))
-			{
-				if (!invoke.Value.CanSuspend())
-				{
-					return false;
-				}
-			}
-
-			return true;
-		}
+		/// <summary>The parts of the machine that have to agree before it leaves the memory.</summary>
+		public List<ISuspendReadiness> Parts { get; } = [];
 	}
 }
