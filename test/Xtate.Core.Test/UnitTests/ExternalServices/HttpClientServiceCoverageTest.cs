@@ -132,7 +132,22 @@ public class HttpClientServiceCoverageTest
 	}
 
 	[TestMethod]
-	public async Task ServiceRefusesAStateMachineWithoutThePermissionBeforeAnyRequest()
+	public async Task NetworkServicePermissionAllowsHttpWithoutDocumentLoading()
+	{
+		var context = SecurityContext.Create(SecurityPermissions.RunIoBoundTasks | SecurityPermissions.InvokeNetworkServices);
+		using var httpClient = new HttpClient(new RecordingMessageHandler(static _ => new HttpResponseMessage(HttpStatusCode.NoContent)));
+		var service = CreateService(httpClient, [], new DataModelList(), DataModelValue.Undefined, context);
+
+		var result = (await ((IExternalService)service).GetResult()).AsList();
+
+		Assert.AreEqual(expected: 204, result["statusCode"].AsNumber().ToInt32());
+		Assert.IsFalse(context.IsGranted(SecurityPermissions.LoadExternalResources));
+	}
+
+	[TestMethod]
+	[DataRow(SecurityPermissions.RunIoBoundTasks)]
+	[DataRow(SecurityPermissions.RunIoBoundTasks | SecurityPermissions.LoadExternalResources)]
+	public async Task ServiceRefusesAStateMachineWithoutThePermissionBeforeAnyRequest(SecurityPermissions permissions)
 	{
 		var requests = 0;
 		using var httpClient = new HttpClient(new RecordingMessageHandler(_ =>
@@ -141,7 +156,7 @@ public class HttpClientServiceCoverageTest
 
 			return new HttpResponseMessage(HttpStatusCode.NoContent);
 		}));
-		var service = CreateService(httpClient, [], new DataModelList(), DataModelValue.Undefined, SecurityContext.Restricted);
+		var service = CreateService(httpClient, [], new DataModelList(), DataModelValue.Undefined, SecurityContext.Create(permissions));
 
 		await Assert.ThrowsExactlyAsync<StateMachineSecurityException>([ExcludeFromCodeCoverage] async () => await ((IExternalService)service).GetResult());
 

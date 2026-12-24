@@ -34,6 +34,22 @@ public class KeptPermissionsUnknownFlagsDefectTest
 	private const int KnownPermissions = 0x0000_00FF;
 
 	[TestMethod]
+	public async Task RestoredNetworkServiceContextPreservesOnlyTheRequestedChildPermissions()
+	{
+		const SecurityPermissions allowed = SecurityPermissions.RunIoBoundTasks | SecurityPermissions.InvokeNetworkServices;
+		var parent = SecurityContext.Create(allowed | SecurityPermissions.StartStateMachines);
+		var child = parent.CreateForStartedStateMachine(SecurityContext.Standard);
+
+		Assert.AreEqual(allowed, child.Permissions);
+		var restored = await KeepAndRestore(sessionId: "network-service-child", stored: (int)child.Permissions);
+
+		Assert.IsNotNull(restored);
+		Assert.AreEqual(allowed, restored.Permissions);
+		Assert.IsFalse(restored.IsGranted(SecurityPermissions.LoadExternalResources));
+		Assert.IsFalse(restored.IsGranted(SecurityPermissions.StartStateMachines));
+	}
+
+	[TestMethod]
 	public async Task StoredValueWithABitThatIsNoPermission_DoesNotGrantThatBit()
 	{
 		var restored = await KeepAndRestore(sessionId: "unknown-permission-bit", stored: 0x0000_0101);

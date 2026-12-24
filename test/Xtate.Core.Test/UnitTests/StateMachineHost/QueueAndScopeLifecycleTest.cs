@@ -52,6 +52,26 @@ public class QueueAndScopeLifecycleTest
 
 	[TestMethod]
 	[Timeout(30000)]
+	public async Task CancelledDispatchBetweenAcceptedEventsPreservesTheirOrderOnCompletion()
+	{
+		using var queue = new EventQueue();
+		var first = new IncomingEvent { Name = EventName.FromString("first") };
+		var last = new IncomingEvent { Name = EventName.FromString("last") };
+		await queue.Dispatch(first, CancellationToken.None);
+		await Assert.ThrowsExactlyAsync<TaskCanceledException>(async () =>
+			await queue.Dispatch(new IncomingEvent { Name = EventName.FromString("cancelled") }, new CancellationToken(canceled: true)));
+		await queue.Dispatch(last, CancellationToken.None);
+		queue.Complete();
+
+		Assert.IsTrue(queue.TryReadEvent(out var receivedFirst));
+		Assert.AreSame(first, receivedFirst);
+		Assert.IsTrue(queue.TryReadEvent(out var receivedLast));
+		Assert.AreSame(last, receivedLast);
+		Assert.IsFalse(await queue.WaitToEvent());
+	}
+
+	[TestMethod]
+	[Timeout(30000)]
 	public async Task CancellationAfterDispatch_ThePendingReaderReceivesTheAcceptedEventOnce()
 	{
 		using var queue = new EventQueue();

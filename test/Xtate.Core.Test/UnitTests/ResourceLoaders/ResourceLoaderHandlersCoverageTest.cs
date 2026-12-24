@@ -234,6 +234,37 @@ public class ResourceLoaderHandlersCoverageTest
 	}
 
 	[TestMethod]
+	[DataRow("res")]
+	[DataRow("resx")]
+	public async Task RestrictedMachineCanReadRelativeManifestResource(string scheme)
+	{
+		var io = new Mock<IIoBoundTask>();
+		io.SetupGet(static task => task.Factory).Returns(new TaskFactory());
+		var loader = new TestResxResourceLoader
+					 {
+						 IoBoundTask = io.Object,
+						 ResourceFactory = static (stream, contentType) => new Resource(stream, contentType)
+					 };
+		IResourceLoaderProvider provider = new ResxResourceLoader.Provider
+										   {
+											   ResourceLoaderFactory = () => new ValueTask<ResxResourceLoader>(loader)
+										   };
+		var location = new Uri($"{scheme}://assembly/machines/root.scxml");
+		var service = new ResourceLoaderService
+					  {
+						  Logger = Mock.Of<ILogger<ResourceLoaderService>>(),
+						  SecurityContext = SecurityContext.Restricted,
+						  StateMachineLocation = Mock.Of<IStateMachineLocation>(machine => machine.Location == location),
+						  ResourceLoaderProviders = ToAsyncEnumerable(provider)
+					  };
+
+		await using var resource = await service.Request(new Uri("child.scxml", UriKind.Relative));
+
+		Assert.AreEqual(new Uri($"{scheme}://assembly/machines/child.scxml"), loader.RequestedUri);
+		CollectionAssert.AreEqual(new byte[] { 4, 5, 6 }, await resource.GetBytes());
+	}
+
+	[TestMethod]
 	public async Task ResxResourceLoaderProviderMatchesOnlyAbsoluteResSchemes()
 	{
 		var loader = new TestResxResourceLoader
@@ -264,21 +295,25 @@ public class ResourceLoaderHandlersCoverageTest
 	}
 
 	[TestMethod]
-	public async Task FileLoaderRefusesWithoutThePermissionBeforeItTouchesTheFile()
+	[DataRow(SecurityPermissions.RunIoBoundTasks)]
+	[DataRow(SecurityPermissions.RunIoBoundTasks | SecurityPermissions.InvokeNetworkServices)]
+	public async Task FileLoaderRefusesWithoutThePermissionBeforeItTouchesTheFile(SecurityPermissions permissions)
 	{
 		var ioBoundTask = new Mock<IIoBoundTask>(MockBehavior.Strict);
-		var loader = new FileResourceLoader { SecurityContext = SecurityContext.Restricted, IoBoundTask = ioBoundTask.Object, ResourceFactory = null! };
+		var loader = new FileResourceLoader { SecurityContext = SecurityContext.Create(permissions), IoBoundTask = ioBoundTask.Object, ResourceFactory = null! };
 
 		await Assert.ThrowsExactlyAsync<StateMachineSecurityException>([ExcludeFromCodeCoverage] async () => await loader.Request(new Uri("file:///any.scxml"), headers: null));
 	}
 
 	[TestMethod]
-	public async Task WebLoaderRefusesWithoutThePermissionBeforeItSendsARequest()
+	[DataRow(SecurityPermissions.RunIoBoundTasks)]
+	[DataRow(SecurityPermissions.RunIoBoundTasks | SecurityPermissions.InvokeNetworkServices)]
+	public async Task WebLoaderRefusesWithoutThePermissionBeforeItSendsARequest(SecurityPermissions permissions)
 	{
 		var loader = new WebResourceLoader
 					 {
 						 Logger = Mock.Of<ILogger<WebResourceLoader>>(),
-						 SecurityContext = SecurityContext.Restricted,
+						 SecurityContext = SecurityContext.Create(permissions),
 						 DisposeToken = default,
 						 ResourceFactory = null!,
 						 HttpClientFactory = [ExcludeFromCodeCoverage]() => throw new InvalidOperationException("no request is expected")
