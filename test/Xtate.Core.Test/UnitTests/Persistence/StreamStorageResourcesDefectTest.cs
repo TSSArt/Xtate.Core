@@ -18,12 +18,14 @@
 using System.IO;
 using Xtate.Logging;
 using Xtate.Persistence;
-using Xtate.Persistence.Extensions;
 using Xtate.Persistence.Services;
 
 namespace Xtate.Core.Test.UnitTests.Persistence;
 
-/// <summary>What <see cref="StreamStorage" /> holds: its pooled memory is given back, and a stream it cannot hold is refused.</summary>
+/// <summary>
+///     What <see cref="StreamStorage" /> holds: its pooled memory is given back, and a stream it cannot hold is
+///     refused.
+/// </summary>
 [TestClass]
 public class StreamStorageResourcesDefectTest
 {

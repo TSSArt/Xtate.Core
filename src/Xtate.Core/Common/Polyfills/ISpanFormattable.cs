@@ -17,7 +17,6 @@
 
 #if !NET6_0_OR_GREATER
 
-// ReSharper disable once CheckNamespace
 namespace System;
 
 internal interface ISpanFormattable : IFormattable

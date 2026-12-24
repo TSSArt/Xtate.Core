@@ -28,11 +28,11 @@ public class ResumedStateMachineGetter
 	/// <summary>The kept definition, read only when the machine is asked for: a container that has the machine does not ask.</summary>
 	private readonly byte[]? _definition;
 
-	private readonly Func<ReadOnlyMemory<byte>, InMemoryStorage> _storageFactory;
-
 	private readonly IStateMachineArguments _stateMachineArguments;
 
 	private readonly IStateMachineLocation _stateMachineLocation;
+
+	private readonly Func<ReadOnlyMemory<byte>, InMemoryStorage> _storageFactory;
 
 	public ResumedStateMachineGetter(IStateMachineSessionId sessionId,
 									 IStorage storage,

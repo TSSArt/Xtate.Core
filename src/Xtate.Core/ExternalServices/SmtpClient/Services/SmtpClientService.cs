@@ -69,7 +69,7 @@ public class SmtpClientService : ExternalServiceBase
 
 		if (hasCredentials && !client.EnableSsl)
 		{
-			// Never the user name or the password.
+			// Never the username or the password.
 			await Logger.Write(
 							Level.Warning,
 							CredentialsWithoutTlsEventId,

@@ -54,7 +54,7 @@ public class ScxmlDeserializer : IScxmlDeserializer
 		var stateMachine = await scxmlDirector.ConstructStateMachine().ConfigureAwait(false);
 
 		// A reader puts every namespace it meets into its name table, and without XIncludeReader nobody else asks for this one.
-		if (!allowed && xmlReader.NameTable.Get(XIncludeReader.XInclude1Ns) is not null)
+		if (!allowed && xmlReader.NameTable?.Get(XIncludeReader.XInclude1Ns) is not null)
 		{
 			var location = Uri.TryCreate(baseUri, UriKind.Absolute, out var uri) ? uri.ToLogString() : null;
 

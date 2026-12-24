@@ -1,17 +1,17 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -70,17 +70,20 @@ public class LeftoverStorageTest
 		var sessionId = SessionId.FromString("leftover-kept");
 		var leftover = await LeftoverOfTheEarlierMachine(sessionId);
 		var partition = "sm-" + sessionId;
-		var definition = leftover.Size(partition, "smd");
-		var context = leftover.Size(partition, "ctx");
+		var definition = leftover.Size(partition, key: "smd");
+		var context = leftover.Size(partition, key: "ctx");
 
 		await using var host = new PersistedTestHost(leftover);
 		await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => host.Start(Started, sessionId));
 
-		Assert.AreEqual(definition, leftover.Size(partition, "smd"));
-		Assert.AreEqual(context, leftover.Size(partition, "ctx"));
+		Assert.AreEqual(definition, leftover.Size(partition, key: "smd"));
+		Assert.AreEqual(context, leftover.Size(partition, key: "ctx"));
 	}
 
-	/// <summary>The storage of the session of a state machine that waits in its state, without the record of the host about it.</summary>
+	/// <summary>
+	///     The storage of the session of a state machine that waits in its state, without the record of the host about
+	///     it.
+	/// </summary>
 	private static async Task<CrashStorage> LeftoverOfTheEarlierMachine(SessionId sessionId)
 	{
 		var storage = new CrashStorage();
@@ -92,7 +95,7 @@ public class LeftoverStorageTest
 		var leftover = await storage.Copy();
 		await leftover.RemoveAllTransactionalStorage("host");
 
-		Assert.IsTrue(leftover.Size("sm-" + sessionId, "ctx") > 0, "The earlier state machine left no context: the test proves nothing.");
+		Assert.IsTrue(leftover.Size("sm-" + sessionId, key: "ctx") > 0, message: "The earlier state machine left no context: the test proves nothing.");
 
 		return leftover;
 	}

@@ -17,7 +17,6 @@
 
 #if !NETCOREAPP2_0 && !NETCOREAPP2_1_OR_GREATER && !NETSTANDARD2_1
 
-// ReSharper disable once CheckNamespace
 namespace System.Collections.Generic;
 
 internal static class KeyValuePairPolyfills

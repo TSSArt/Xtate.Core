@@ -74,6 +74,38 @@ public class PolyfillsCoverageTest
 	}
 
 	[TestMethod]
+	public void BooleanTryFormatWritesTheNameAndRejectsSmallDestinations()
+	{
+		Span<char> buffer = stackalloc char[5];
+
+		Assert.IsTrue(true.TryFormat(buffer, out var written));
+		Assert.AreEqual(expected: "True", buffer[..written].ToString());
+		Assert.IsTrue(false.TryFormat(buffer, out written));
+		Assert.AreEqual(expected: "False", buffer[..written].ToString());
+		Assert.IsFalse(false.TryFormat(buffer[..4], out written));
+		Assert.AreEqual(expected: 0, written);
+	}
+
+	[TestMethod]
+	public void DelayTakesTheTimeFromItsProvider()
+	{
+		var timer = new Mock<ITimer>();
+		var timeProvider = new Mock<TimeProvider>();
+		TimerCallback? callback = null;
+		object? state = null;
+		timeProvider.Setup(static provider => provider.CreateTimer(It.IsAny<TimerCallback>(), It.IsAny<object?>(), It.IsAny<TimeSpan>(), It.IsAny<TimeSpan>()))
+					.Callback((TimerCallback timerCallback, object? timerState, TimeSpan _,
+							   TimeSpan _) => (callback, state) = (timerCallback, timerState))
+					.Returns(timer.Object);
+
+		var delay = Task.Delay(TimeSpan.FromHours(1), timeProvider.Object);
+
+		Assert.IsFalse(delay.IsCompleted);
+		callback!(state);
+		Assert.IsTrue(delay.IsCompleted);
+	}
+
+	[TestMethod]
 	public async Task StreamReaderReadToEndAsyncReadsContentAndHonorsCancellation()
 	{
 		using var stream = new MemoryStream([.. "first line\r\nsecond line"u8]);

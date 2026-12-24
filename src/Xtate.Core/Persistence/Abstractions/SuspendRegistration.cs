@@ -25,6 +25,7 @@ public readonly struct SuspendRegistration(CancellationTokenRegistration registr
 {
 #region Interface IDisposable
 
+	// ReSharper disable once PossiblyImpureMethodCallOnReadonlyVariable
 	public void Dispose() => registration.Dispose();
 
 #endregion

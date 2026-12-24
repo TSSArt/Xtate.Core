@@ -16,7 +16,6 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Threading.Channels;
-using Xtate.Persistence.Internal;
 
 namespace Xtate.Persistence.Services;
 
@@ -35,6 +34,7 @@ public class PersistedChannel<T> : Channel<T> where T : class
 	private const int RemovedCellsToShrink = 64;
 
 	/// <summary>Stands in <see cref="_completed" /> for a channel that was completed without an error.</summary>
+	[SuppressMessage(category: "ReSharper", checkId: "StaticMemberInGenericType")]
 	private static readonly Exception CompletedWithoutError = new();
 
 	private readonly Bucket _bucket;
@@ -304,10 +304,8 @@ public class PersistedChannel<T> : Channel<T> where T : class
 	}
 
 	/// <summary>An item is accepted only once it is stored, which cannot be done synchronously.</summary>
-	private bool TryWrite(T item)
+	private bool TryWrite()
 	{
-		Infra.NotNull(item);
-
 		lock (_written)
 		{
 			return _completed is null ? false : throw new ChannelClosedException();
@@ -491,7 +489,12 @@ public class PersistedChannel<T> : Channel<T> where T : class
 
 	private class ChannelWriter(PersistedChannel<T> persistentChannel) : ChannelWriter<T>
 	{
-		public override bool TryWrite(T item) => persistentChannel.TryWrite(item);
+		public override bool TryWrite(T item)
+		{
+			Infra.NotNull(item);
+
+			return persistentChannel.TryWrite();
+		}
 
 		public override bool TryComplete(Exception? error = null) => persistentChannel.TryComplete(error);
 

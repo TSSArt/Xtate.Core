@@ -1,17 +1,17 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -21,7 +21,6 @@ using Xtate.Class;
 using Xtate.DataModel;
 using Xtate.Interpreter;
 using Xtate.IoC;
-using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
 using Xtate.Persistence.Services;
@@ -333,7 +332,8 @@ public class OnDemandDirectoryKnowsTreeTest
 			Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
 																					 {
 																						 services.AddConstant<IStorageProvider>(Storage);
-																						 services.AddConstant(Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
+																						 services.AddConstant(
+																							 Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
 																						 services.AddConstant(Mock.Of<ISuspendOnIdleTimeout>(options => options.IdleTimeout == IdleTimeout));
 																						 services.AddConstant<ILogController>(Labels);
 																						 services.AddConstant<TimeProvider>(Clock);
@@ -342,7 +342,10 @@ public class OnDemandDirectoryKnowsTreeTest
 																					 });
 	}
 
-	/// <summary>Which machines were claimed in which tree, and which resumes failed: the test learns the session of an invoked machine here.</summary>
+	/// <summary>
+	///     Which machines were claimed in which tree, and which resumes failed: the test learns the session of an invoked
+	///     machine here.
+	/// </summary>
 	private sealed class ClaimRecorder
 	{
 		private readonly Signal _changed = new();

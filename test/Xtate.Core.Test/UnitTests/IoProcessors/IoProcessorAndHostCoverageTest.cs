@@ -520,13 +520,12 @@ public class IoProcessorAndHostCoverageTest
 		var targetId = SessionId.FromString("target");
 		var incomingEvent = new IncomingEvent { Name = (EventName)"event", Data = new DataModelValue("payload") };
 		NamedPipeEventMessage? received = null;
-		var server = Serve(
-								   message =>
-								   {
-									   received = message;
+		var server = Serve(message =>
+						   {
+							   received = message;
 
-									   return ValueTask.CompletedTask;
-								   });
+							   return ValueTask.CompletedTask;
+						   });
 		await controller.SendEvent(host: null, name: null, targetId, incomingEvent, CancellationToken.None);
 		await server;
 		Assert.IsNotNull(received);

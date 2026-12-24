@@ -46,7 +46,7 @@ public class StreamStorageTornTailDefectTest
 		var bytes = await TwoCommits(secondValue: "v2");
 
 		// The second record is: mark (1 byte), size (1 byte), payload (8 bytes).
-		await AssertOnlyTheFirstCommitIsRead(WithoutTheLast(bytes, 9));
+		await AssertOnlyTheFirstCommitIsRead(WithoutTheLast(bytes, count: 9));
 	}
 
 	[TestMethod]
@@ -56,7 +56,7 @@ public class StreamStorageTornTailDefectTest
 		var bytes = await TwoCommits(value);
 
 		// The second record is: mark (1 byte), size (2 bytes), payload (207 bytes).
-		await AssertOnlyTheFirstCommitIsRead(WithoutTheLast(bytes, 208));
+		await AssertOnlyTheFirstCommitIsRead(WithoutTheLast(bytes, count: 208));
 	}
 
 	private static byte[] WithoutTheLast(byte[] bytes, int count) => [.. bytes.Take(bytes.Length - count)];

@@ -374,7 +374,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 	/// <summary>Frees the session and the scope of a state machine that is not in memory any more.</summary>
 	/// <param name="stateMachineClass">The state machine.</param>
 	/// <param name="exception">What it ended with, or what its start failed with; <see langword="null" /> when it completed.</param>
-	/// <param name="isStarted">Whether the state machine was started; when not, its start failed and it did not run.</param>
+	/// <param name="isStarted">Whether the state machine was started; when not, its start failed, and it did not run.</param>
 	protected virtual async ValueTask Cleanup(StateMachineClass stateMachineClass, Exception? exception, bool isStarted)
 	{
 		StateMachineCollection.Unregister(stateMachineClass.SessionId);

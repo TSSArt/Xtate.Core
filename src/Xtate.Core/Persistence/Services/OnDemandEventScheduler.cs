@@ -88,7 +88,7 @@ public class OnDemandEventScheduler : PersistedEventScheduler, ISuspendReadiness
 	/// </summary>
 	public virtual async ValueTask HandOver()
 	{
-		var handedOver = 0;
+		int handedOver;
 
 		await _handOverLock.WaitAsync().ConfigureAwait(false);
 

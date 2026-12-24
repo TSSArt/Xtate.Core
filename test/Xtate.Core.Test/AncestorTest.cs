@@ -40,10 +40,10 @@ public class AncestorTest
 	public async Task Method2Test()
 	{
 		await using var container = Container.Create<TransformArgsModule>(s =>
-																{
-																	s.AddType<Anc>();
-																	s.AddType<Child>();
-																});
+																		  {
+																			  s.AddType<Anc>();
+																			  s.AddType<Child>();
+																		  });
 
 		var anc = await container.GetRequiredService<Anc>();
 
@@ -56,10 +56,10 @@ public class AncestorTest
 	public async Task Method3Test()
 	{
 		await using var container = Container.Create<TransformArgsModule>(s =>
-																{
-																	s.AddType<Anc2>();
-																	s.AddType<Child2>();
-																});
+																		  {
+																			  s.AddType<Anc2>();
+																			  s.AddType<Child2>();
+																		  });
 
 		var anc = await container.GetRequiredService<Anc2>();
 
@@ -75,10 +75,10 @@ public class AncestorTest
 	public async Task Method4Test()
 	{
 		await using var container = Container.Create<TransformArgsModule>(s =>
-																{
-																	s.AddType<Anc3>();
-																	s.AddType<Child3>();
-																});
+																		  {
+																			  s.AddType<Anc3>();
+																			  s.AddType<Child3>();
+																		  });
 
 		var anc = await container.GetRequiredService<Anc3>();
 
@@ -98,15 +98,15 @@ public class AncestorTest
 	public async Task MethodATest()
 	{
 		await using var container = Container.Create<TransformArgsModule>(s =>
-																{
-																	s.AddType<ConfigFileReader>();
-																	s.AddType<SettingsFileReader>();
+																		  {
+																			  s.AddType<ConfigFileReader>();
+																			  s.AddType<SettingsFileReader>();
 
-																	s.AddImplementation<FileInstance, string>().For<IFile>();
+																			  s.AddImplementation<FileInstance, string>().For<IFile>();
 
-																	s.ForService<IFile, string>().UseArgValue("Config").IfAncestor<ConfigFileReader>();
-																	s.ForService<IFile, string>().UseArgValue("Settings").IfAncestor<SettingsFileReader>();
-																});
+																			  s.ForService<IFile, string>().UseArgValue("Config").IfAncestor<ConfigFileReader>();
+																			  s.ForService<IFile, string>().UseArgValue("Settings").IfAncestor<SettingsFileReader>();
+																		  });
 
 		var configFileReader = await container.GetRequiredService<ConfigFileReader>();
 		var settingsFileReader = await container.GetRequiredService<SettingsFileReader>();

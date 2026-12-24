@@ -169,8 +169,8 @@ public class XIncludeReader : DelegatedXmlReader
 
 	private bool IsIncludeElement() =>
 		(
-			ReferenceEquals(InnerReader.NamespaceURI, _strings.XInclude1Ns) ||
-			ReferenceEquals(InnerReader.NamespaceURI, _strings.XInclude2Ns)
+			ReferenceEquals(InnerReader.NamespaceURI, _strings.XInclude1Namespace) ||
+			ReferenceEquals(InnerReader.NamespaceURI, _strings.XInclude2Namespace)
 		)
 		&& ReferenceEquals(InnerReader.LocalName, _strings.Include);
 
@@ -511,9 +511,9 @@ public class XIncludeReader : DelegatedXmlReader
 
 		public string Parse => field ??= nameTable.Add(@"parse");
 
-		public string XInclude1Ns => field ??= nameTable.Add(XIncludeReader.XInclude1Ns);
+		public string XInclude1Namespace => field ??= nameTable.Add(XInclude1Ns);
 
-		public string XInclude2Ns => field ??= nameTable.Add(@"http://www.w3.org/2003/XInclude");
+		public string XInclude2Namespace => field ??= nameTable.Add(@"http://www.w3.org/2003/XInclude");
 	}
 
 	private enum ProcessNodeResult

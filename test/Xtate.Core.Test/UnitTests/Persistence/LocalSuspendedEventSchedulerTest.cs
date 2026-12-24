@@ -178,46 +178,51 @@ public class LocalSuspendedEventSchedulerTest
 		var other = SessionId.FromString("other");
 		HangingStorage? hanging = null;
 
-		await Stay(async scheduler =>
-				   {
-					   hanging!.Hang();
-					   var takeOver = scheduler.TakeOver(Session, [CreateEvent(First)]).AsTask();
-					   await hanging.Hangs;
+		await Stay(
+			async scheduler =>
+			{
+				hanging!.Hang();
+				var takeOver = scheduler.TakeOver(Session, [CreateEvent(First)]).AsTask();
+				await hanging.Hangs;
 
-					   var cancelled = scheduler.CancelEvent(other, First);
-					   var ended = scheduler.MachineEnded(other);
-					   var completed = cancelled.IsCompleted && ended.IsCompleted;
+				var cancelled = scheduler.CancelEvent(other, First);
+				var ended = scheduler.MachineEnded(other);
+				var completed = cancelled.IsCompleted && ended.IsCompleted;
 
-					   hanging.Release();
-					   await takeOver;
-					   await cancelled;
-					   await ended;
+				hanging.Release();
+				await takeOver;
+				await cancelled;
+				await ended;
 
-					   Assert.IsTrue(completed);
-				   }, decorate: storage => hanging = new HangingStorage(storage));
+				Assert.IsTrue(completed);
+			}, decorate: storage => hanging = new HangingStorage(storage));
 
 		Assert.AreEqual(expected: 1, await CountRecords());
 	}
 
-	/// <summary>A tree hands over while its machines work: one that ends before its events are written down leaves none behind.</summary>
+	/// <summary>
+	///     A tree hands over while its machines work: one that ends before its events are written down leaves none
+	///     behind.
+	/// </summary>
 	[TestMethod]
 	[Timeout(30000)]
 	public async Task MachineEndsWhileItsEventsAreTakenOver_NoneStaysKept()
 	{
 		HangingStorage? hanging = null;
 
-		await Stay(async scheduler =>
-				   {
-					   hanging!.Hang();
-					   var takeOver = scheduler.TakeOver(Session, [CreateEvent(First)]).AsTask();
-					   await hanging.Hangs;
+		await Stay(
+			async scheduler =>
+			{
+				hanging!.Hang();
+				var takeOver = scheduler.TakeOver(Session, [CreateEvent(First)]).AsTask();
+				await hanging.Hangs;
 
-					   var ended = scheduler.MachineEnded(Session).AsTask();
+				var ended = scheduler.MachineEnded(Session).AsTask();
 
-					   hanging.Release();
-					   await takeOver;
-					   await ended;
-				   }, decorate: storage => hanging = new HangingStorage(storage));
+				hanging.Release();
+				await takeOver;
+				await ended;
+			}, decorate: storage => hanging = new HangingStorage(storage));
 
 		await Stay(static _ => default);
 		Assert.AreEqual(expected: 0, await CountRecords());

@@ -232,6 +232,5 @@ public class StreamStorageFailedCheckPointDefectTest
 
 			await base.WriteAsync(buffer, offset, count, cancellationToken);
 		}
-
 	}
 }

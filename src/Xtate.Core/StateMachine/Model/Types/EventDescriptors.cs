@@ -86,11 +86,10 @@ public readonly struct EventDescriptors : IReadOnlyList<IEventDescriptor>, IEqua
 
 	public override string? ToString() => SegmentedName.ToString(_eventDescriptors, Separator);
 
-#pragma warning disable IDE0028
-
+#pragma warning disable IDE0028, IDE0306
 	public static implicit operator EventDescriptors(ImmutableArray<IEventDescriptor> values) => new(values);
 
 	public static EventDescriptors Create(ReadOnlySpan<IEventDescriptor> values) => new([.. values]);
 
-#pragma warning restore IDE0028
+#pragma warning restore IDE0028, IDE0306
 }

@@ -93,11 +93,11 @@ public readonly struct Target : IReadOnlyList<IIdentifier>, IEquatable<Target>, 
 
 	public override bool Equals(object? obj) => obj is Target other && Equals(other);
 
-#pragma warning disable IDE0028
+#pragma warning disable IDE0028, IDE0306
 
 	public static implicit operator Target(ImmutableArray<IIdentifier> values) => new(values);
 
 	public static Target Create(ReadOnlySpan<IIdentifier> values) => new([.. values]);
 
-#pragma warning restore IDE0028
+#pragma warning restore IDE0028, IDE0306
 }

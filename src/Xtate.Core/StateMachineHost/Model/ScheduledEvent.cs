@@ -18,7 +18,7 @@
 namespace Xtate.StateMachineHost;
 
 /// <summary>
-///     An event that waits for its time. It may be cancelled whenever, also while it is sent or after it has ended: a
+///     An event that waits for its time. It may be cancelled at any time, even while it is sent, or after it has ended: a
 ///     cancel that comes too late has no effect.
 /// </summary>
 public class ScheduledEvent : RouterEvent

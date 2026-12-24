@@ -1,17 +1,17 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -26,7 +26,6 @@ using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
-using Xtate.StateMachineHost.Services;
 
 namespace Xtate.Core.Test.DevTests;
 
@@ -73,7 +72,7 @@ public class ContextCheckPointFailureDefectTest
 			crashed = await storage.Copy();
 		}
 
-		Assert.IsTrue(crashed.ContainsPartition("sm-" + sessionId), "The storage of the state machine, with its first stable state, is removed.");
+		Assert.IsTrue(crashed.ContainsPartition("sm-" + sessionId), message: "The storage of the state machine, with its first stable state, is removed.");
 
 		await using var resumed = new PersistedTestHost(crashed);
 		await resumed.Resume();
@@ -195,7 +194,7 @@ public class ContextCheckPointFailureDefectTest
 
 		Assert.AreEqual(expected: "error", host.Labels.ToString());
 		await crashStorage.WaitForRemoval("sm-" + sessionId);
-		Assert.IsFalse(crashStorage.ContainsAnyPartitionOtherThan("host"), "Storage of the invoked state machine is kept.");
+		Assert.IsFalse(crashStorage.ContainsAnyPartitionOtherThan("host"), message: "Storage of the invoked state machine is kept.");
 	}
 
 	[TestMethod]
@@ -222,10 +221,10 @@ public class ContextCheckPointFailureDefectTest
 	[InstantiatedByIoC]
 	private sealed class WorkService : ExternalServiceBase, IResumableExternalService
 	{
-		public const string ServiceType = "urn:test:context-checkpoint-failure";
-
 		[InstantiatedByIoC]
 		public sealed class Provider() : ExternalServiceProviderBase<WorkService>(ServiceType);
+
+		public const string ServiceType = "urn:test:context-checkpoint-failure";
 
 		public required ILogController Labels { private get; [SetByIoC] init; }
 

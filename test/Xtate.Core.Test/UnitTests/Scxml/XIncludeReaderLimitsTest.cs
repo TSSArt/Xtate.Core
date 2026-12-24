@@ -142,9 +142,10 @@ public class XIncludeReaderLimitsTest
 	[DataRow("text")]
 	public void NestingLimitStopsTheNextIncludeBeforeResolvingItsContent(string parse)
 	{
-		var resolver = new CountingResolver(uri => uri.AbsolutePath == "/outer.xml"
-													 ? $"<outer xmlns:xi='{XIncludeNs}'><xi:include href='inner.xml' parse='{parse}'/></outer>"
-													 : "<inner/>", RunawayLoads);
+		var resolver = new CountingResolver(
+			uri => uri.AbsolutePath == "/outer.xml"
+				? $"<outer xmlns:xi='{XIncludeNs}'><xi:include href='inner.xml' parse='{parse}'/></outer>"
+				: "<inner/>", RunawayLoads);
 		using var reader = CreateReader($"<root xmlns:xi='{XIncludeNs}'><xi:include href='outer.xml'/></root>", resolver, maxNestingLevel: 1);
 
 		Assert.ThrowsExactly<XIncludeException>(() =>

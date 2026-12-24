@@ -43,8 +43,7 @@ internal sealed class CrashStorage : IStorageProvider
 
 	public CrashStorage() => _streams = new ConcurrentDictionary<(string Partition, string Key), MemoryStream>();
 
-	private CrashStorage(IEnumerable<KeyValuePair<(string Partition, string Key), MemoryStream>> streams) =>
-		_streams = new ConcurrentDictionary<(string Partition, string Key), MemoryStream>(streams);
+	private CrashStorage(IEnumerable<KeyValuePair<(string Partition, string Key), MemoryStream>> streams) => _streams = new ConcurrentDictionary<(string Partition, string Key), MemoryStream>(streams);
 
 	/// <summary>The copies taken after each counted check point, in the order of the check points.</summary>
 	private List<CrashStorage> Copies { get; } = [];
@@ -139,7 +138,8 @@ internal sealed class CrashStorage : IStorageProvider
 
 			if (index < 0)
 			{
-				throw new AssertFailedException($"No check point was made when the test had observed '{observed}'. Check points were made at: {string.Join(separator: " | ", Observed.Select(static item => $"'{item}'"))}");
+				throw new AssertFailedException(
+					$"No check point was made when the test had observed '{observed}'. Check points were made at: {string.Join(separator: " | ", Observed.Select(static item => $"'{item}'"))}");
 			}
 
 			return Copies[index];
@@ -182,7 +182,11 @@ internal sealed class CrashStorage : IStorageProvider
 		return clone;
 	}
 
-	private sealed class Storage(CrashStorage owner, StreamStorage storage, string partition, string key) : ITransactionalStorage
+	private sealed class Storage(
+		CrashStorage owner,
+		StreamStorage storage,
+		string partition,
+		string key) : ITransactionalStorage
 	{
 	#region Interface IAsyncDisposable
 

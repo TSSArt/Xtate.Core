@@ -1,17 +1,17 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -35,7 +35,8 @@ using Xtate.StateMachineHost.Services;
 namespace Xtate.Core.Test.DevTests;
 
 /// <summary>
-///     A host that keeps all its state machines resumes them when it starts (<see cref="PersistedStateMachineScopeManager.ResumeAll" />).
+///     A host that keeps all its state machines resumes them when it starts (
+///     <see cref="PersistedStateMachineScopeManager.ResumeAll" />).
 ///     One root that cannot be resumed fails the start of the host: the failure is seen at once, it is recorded with the
 ///     session, and the root stays kept, so a host started once the storage can be read resumes it. The host that resumes
 ///     on demand differs on purpose: it starts and leaves the tree suspended
@@ -101,7 +102,8 @@ public class PersistedHostRootThatCannotBeResumedTest
 
 		await KeepSuspended(storageProvider, labels, (broken, Broken, @"broken-entered"));
 
-		await using (var failingContainer = CreateContainer(new DefinitionCannotBeRead(storageProvider, partition: @"sm-cannot-resume-recorded"), labels, new LogRecorder<PersistedStateMachineScopeManager>()))
+		await using (var failingContainer = CreateContainer(
+						 new DefinitionCannotBeRead(storageProvider, partition: @"sm-cannot-resume-recorded"), labels, new LogRecorder<PersistedStateMachineScopeManager>()))
 		{
 			var host = await failingContainer.GetRequiredService<IStateMachineHost>();
 

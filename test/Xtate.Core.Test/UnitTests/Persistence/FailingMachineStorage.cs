@@ -1,17 +1,17 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -39,11 +39,11 @@ internal sealed class FailingMachineStorage(CrashStorage inner) : IStorageProvid
 
 	private int _failContextShrink;
 
-	private string? _sparedPartition;
-
 	private int _failEvents;
 
 	private int _failEventsAfterContext;
+
+	private string? _sparedPartition;
 
 #region Interface IStorageProvider
 
@@ -58,8 +58,8 @@ internal sealed class FailingMachineStorage(CrashStorage inner) : IStorageProvid
 
 		return key switch
 			   {
-				   ContextKey => new Storage(storage, Before: () => FailContextOnce(partition), After: ArmEventsFailure, BeforeShrink: () => FailOnce(ref _failContextShrink)),
-				   EventsKey  => new Storage(storage, Before: () => FailOnce(ref _failEvents), After: null, BeforeShrink: null),
+				   ContextKey => new Storage(storage, () => FailContextOnce(partition), ArmEventsFailure, () => FailOnce(ref _failContextShrink)),
+				   EventsKey  => new Storage(storage, () => FailOnce(ref _failEvents), After: null, BeforeShrink: null),
 				   _          => storage
 			   };
 	}
@@ -71,20 +71,20 @@ internal sealed class FailingMachineStorage(CrashStorage inner) : IStorageProvid
 #endregion
 
 	/// <summary>The next check point of a context is not written.</summary>
-	public void FailNextContextCheckPoint() => Volatile.Write(ref _failContext, 1);
+	public void FailNextContextCheckPoint() => Volatile.Write(ref _failContext, value: 1);
 
 	/// <summary>The next check point of a context of another state machine than the one with this session is not written.</summary>
 	public void FailNextContextCheckPointOfAnotherThan(SessionId sessionId)
 	{
 		Volatile.Write(ref _sparedPartition, "sm-" + sessionId);
-		Volatile.Write(ref _failContext, 1);
+		Volatile.Write(ref _failContext, value: 1);
 	}
 
 	/// <summary>The next shrink of a context fails.</summary>
-	public void FailNextContextShrink() => Volatile.Write(ref _failContextShrink, 1);
+	public void FailNextContextShrink() => Volatile.Write(ref _failContextShrink, value: 1);
 
 	/// <summary>The first check point of an event storage after the next check point of a context is not written.</summary>
-	public void FailEventsCheckPointAfterNextContextCheckPoint() => Volatile.Write(ref _failEventsAfterContext, 1);
+	public void FailEventsCheckPointAfterNextContextCheckPoint() => Volatile.Write(ref _failEventsAfterContext, value: 1);
 
 	/// <summary>What a process started now would find.</summary>
 	public Task<CrashStorage> Copy() => inner.Copy();
@@ -93,7 +93,7 @@ internal sealed class FailingMachineStorage(CrashStorage inner) : IStorageProvid
 	{
 		if (Interlocked.Exchange(ref _failEventsAfterContext, value: 0) == 1)
 		{
-			Volatile.Write(ref _failEvents, 1);
+			Volatile.Write(ref _failEvents, value: 1);
 		}
 	}
 
@@ -113,7 +113,11 @@ internal sealed class FailingMachineStorage(CrashStorage inner) : IStorageProvid
 		}
 	}
 
-	private sealed class Storage(ITransactionalStorage Inner, Action Before, Action? After, Action? BeforeShrink) : ITransactionalStorage
+	private sealed class Storage(
+		ITransactionalStorage Inner,
+		Action Before,
+		Action? After,
+		Action? BeforeShrink) : ITransactionalStorage
 	{
 	#region Interface IAsyncDisposable
 

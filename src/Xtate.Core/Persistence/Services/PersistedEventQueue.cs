@@ -50,9 +50,6 @@ public class PersistedEventQueue : EventQueue, IAsyncDisposable
 	/// <summary>The number of the event read last. Events are numbered from one in the order they were dispatched.</summary>
 	public int LastReadEvent => _channel.LastRead;
 
-	/// <summary>The events up to <paramref name="number" /> are processed: they are not read again, also after a resume.</summary>
-	public void ConsumedEvents(int number) => _channel.Consumed(number);
-
 #region Interface IAsyncDisposable
 
 	public async ValueTask DisposeAsync()
@@ -65,6 +62,9 @@ public class PersistedEventQueue : EventQueue, IAsyncDisposable
 	}
 
 #endregion
+
+	/// <summary>The events up to <paramref name="number" /> are processed: they are not read again, also after a resume.</summary>
+	public void ConsumedEvents(int number) => _channel.Consumed(number);
 
 	/// <remarks>The event is accepted once it is stored: a storage that cannot be shrunk after that loses nothing.</remarks>
 	public override async ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token)
@@ -81,7 +81,7 @@ public class PersistedEventQueue : EventQueue, IAsyncDisposable
 		}
 		catch (Exception ex)
 		{
-			await Logger.Write(Level.Warning, ShrinkFailedEventId, $@"Storage of the external queue is not shrunk, the queue goes on.", ex).ConfigureAwait(false);
+			await Logger.Write(Level.Warning, ShrinkFailedEventId, message: @"Storage of the external queue is not shrunk, the queue goes on.", ex).ConfigureAwait(false);
 		}
 	}
 

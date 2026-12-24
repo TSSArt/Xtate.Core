@@ -312,7 +312,7 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 			}
 			catch (Exception ex)
 			{
-				await PersistingLogger.Write(Level.Warning, ShrinkFailedEventId, $@"Storage of the state machine is not shrunk, the state machine goes on.", ex).ConfigureAwait(false);
+				await PersistingLogger.Write(Level.Warning, ShrinkFailedEventId, message: @"Storage of the state machine is not shrunk, the state machine goes on.", ex).ConfigureAwait(false);
 			}
 		}
 	}
@@ -413,7 +413,7 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 
 	protected override async ValueTask<bool> StartInvokeLoop()
 	{
-		if (Enter(StateBagKey.StartInvokeLoop, out bool result))
+		if (Enter(StateBagKey.StartInvokeLoop, out var result))
 		{
 			return result;
 		}
@@ -427,7 +427,7 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 
 	protected override async ValueTask<bool> ExternalQueueProcess()
 	{
-		if (Enter(StateBagKey.ExternalQueueProcess, out bool result))
+		if (Enter(StateBagKey.ExternalQueueProcess, out var result))
 		{
 			return result;
 		}
@@ -443,7 +443,7 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 
 	protected override async ValueTask<bool> Macrostep()
 	{
-		if (Enter(StateBagKey.Macrostep, out bool result))
+		if (Enter(StateBagKey.Macrostep, out var result))
 		{
 			return result;
 		}
@@ -468,7 +468,7 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 
 	protected override async ValueTask<bool> IsInternalQueueEmpty()
 	{
-		if (Enter(StateBagKey.IsInternalQueueEmpty, out bool result))
+		if (Enter(StateBagKey.IsInternalQueueEmpty, out var result))
 		{
 			return result;
 		}
@@ -482,7 +482,7 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 
 	protected override async ValueTask<bool> InternalQueueProcess()
 	{
-		if (Enter(StateBagKey.InternalQueueProcess, out bool result))
+		if (Enter(StateBagKey.InternalQueueProcess, out var result))
 		{
 			return result;
 		}
@@ -524,7 +524,7 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 
 	protected override async ValueTask<bool> Microstep(List<TransitionNode> enabledTransitions)
 	{
-		if (Enter(StateBagKey.Microstep, out bool result))
+		if (Enter(StateBagKey.Microstep, out var result))
 		{
 			return result;
 		}

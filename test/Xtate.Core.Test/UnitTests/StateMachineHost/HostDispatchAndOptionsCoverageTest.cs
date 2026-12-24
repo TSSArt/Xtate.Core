@@ -45,6 +45,7 @@ public class HostDispatchAndOptionsCoverageTest
 						  PersistenceLevel = PersistenceLevel.Transition,
 						  UnhandledErrorBehaviour = UnhandledErrorBehaviour.IgnoreError,
 						  DestroyOnIdleTimeout = TimeSpan.FromMinutes(3),
+						  SuspendOnIdleTimeout = TimeSpan.FromMinutes(2),
 						  XIncludeAllowed = true,
 						  XIncludeMaxNestingLevel = 23
 					  };
@@ -54,6 +55,7 @@ public class HostDispatchAndOptionsCoverageTest
 		Assert.AreEqual(PersistenceLevel.Transition, ((IPersistenceOptions)provider).PersistenceLevel);
 		Assert.AreEqual(UnhandledErrorBehaviour.IgnoreError, ((IUnhandledErrorBehaviour)provider).Behaviour);
 		Assert.AreEqual(TimeSpan.FromMinutes(3), ((IDestroyOnIdleTimeout)provider).IdleTimeout);
+		Assert.AreEqual(TimeSpan.FromMinutes(2), ((ISuspendOnIdleTimeout)provider).IdleTimeout);
 		Assert.IsTrue(((IXIncludeOptions)provider).XIncludeAllowed);
 		Assert.AreEqual(expected: 23, ((IXIncludeOptions)provider).MaxNestingLevel);
 	}

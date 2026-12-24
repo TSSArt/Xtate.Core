@@ -258,7 +258,7 @@ public class ResourceLoaderHandlersCoverageTest
 						  ResourceLoaderProviders = ToAsyncEnumerable(provider)
 					  };
 
-		await using var resource = await service.Request(new Uri("child.scxml", UriKind.Relative));
+		await using var resource = await service.Request(new Uri(uriString: "child.scxml", UriKind.Relative));
 
 		Assert.AreEqual(new Uri($"{scheme}://assembly/machines/child.scxml"), loader.RequestedUri);
 		CollectionAssert.AreEqual(new byte[] { 4, 5, 6 }, await resource.GetBytes());

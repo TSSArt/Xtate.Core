@@ -17,7 +17,6 @@
 
 #if !NET5_0_OR_GREATER
 
-// ReSharper disable once CheckNamespace
 namespace System.Collections.Concurrent;
 
 internal static class ConcurrentDictionaryPolyfills
@@ -47,15 +46,6 @@ internal static class ConcurrentDictionaryPolyfills
 					if (concurrentDictionary.TryAdd(key, newValue)) return newValue;
 				}
 			}
-		}
-
-		public TValue GetOrAdd<TArg>(TKey key, Func<TKey, TArg, TValue> valueFactory, TArg factoryArgument)
-		{
-			if (concurrentDictionary.TryGetValue(key, out var value)) return value;
-
-			var newValue = valueFactory(key, factoryArgument);
-
-			return concurrentDictionary.GetOrAdd(key, newValue);
 		}
 
 #endif

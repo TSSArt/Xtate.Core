@@ -28,7 +28,7 @@ namespace Xtate.Persistence.Services;
 ///         the machines are asked one after another and an event may come meanwhile. Stage one: the tree settles, it
 ///         takes events only from its own machines and gives its delayed events away. Stage two: the machines are asked
 ///         again; if nothing happened in the tree since stage one began, it is closed for every event and suspended.
-///         Otherwise it works on.
+///         Otherwise, it works on.
 ///     </para>
 ///     <para>
 ///         One lock guards everything the tree knows. Nothing outside the tree is called while it is held, but the timer
@@ -53,10 +53,10 @@ public class StateMachineTree(SessionId root)
 	/// <summary>The machines in memory. With none the tree ended, for good. Its lock guards the fields below and the machines.</summary>
 	private readonly Dictionary<SessionId, Machine> _machines = new() { { root, new Machine() } };
 
+	private readonly SuspendSignal _suspendSignal = new();
+
 	/// <summary>The sessions of the machines that were suspended in this stay.</summary>
 	private readonly Stack<SessionId> _suspended = new();
-
-	private readonly SuspendSignal _suspendSignal = new();
 
 	/// <summary>The events that were let in and are not in a queue yet.</summary>
 	private int _arrivingEvents;
@@ -566,7 +566,7 @@ public class StateMachineTree(SessionId root)
 
 	/// <summary>
 	///     The tree did not settle. If something happened in it since it began to settle, its idle time starts anew.
-	///     Otherwise nothing would be different now, and the tree waits for something to happen.
+	///     Otherwise, nothing would be different now, and the tree waits for something to happen.
 	/// </summary>
 	private void BackToWork()
 	{

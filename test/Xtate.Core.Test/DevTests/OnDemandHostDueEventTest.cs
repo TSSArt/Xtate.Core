@@ -1,17 +1,17 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -21,7 +21,6 @@ using System.Threading;
 using Xtate.Class;
 using Xtate.Core.Test.UnitTests.Persistence;
 using Xtate.DataModel;
-using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.Logging;
 using Xtate.Logging.Internal;
@@ -36,7 +35,8 @@ using Xtate.StateMachineHost.DependencyInjection;
 namespace Xtate.Core.Test.DevTests;
 
 /// <summary>
-///     What a host that suspends its trees on demand does with a kept delayed event whose time has come, seen from outside:
+///     What a host that suspends its trees on demand does with a kept delayed event whose time has come, seen from
+///     outside:
 ///     the labels its state machines reach, what the scheduler is told, what the next host finds kept, and the records of
 ///     <see cref="OnDemandStateMachineHost" />. Nothing here stands in for the scope manager or the directory of the host.
 /// </summary>
@@ -432,7 +432,10 @@ public class OnDemandHostDueEventTest
 		await clock.AdvanceUntil(task, TimeSpan.FromSeconds(1));
 	}
 
-	/// <summary>Starts the host and the machine and lets its idle time pass: it is suspended, and its delayed event is with the scheduler.</summary>
+	/// <summary>
+	///     Starts the host and the machine and lets its idle time pass: it is suspended, and its delayed event is with
+	///     the scheduler.
+	/// </summary>
 	private static async Task StartAndLetSuspend(Container container, SchedulerClock clock, SessionId sessionId)
 	{
 		var scopeManager = await StartHost(container);
@@ -500,7 +503,8 @@ public class OnDemandHostDueEventTest
 			return Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
 																							{
 																								services.AddConstant<IStorageProvider>(Storage);
-																								services.AddConstant(Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
+																								services.AddConstant(
+																									Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
 																								services.AddConstant(Mock.Of<ISuspendOnIdleTimeout>(options => options.IdleTimeout == IdleTimeout));
 																								services.AddConstant<ILogController>(Labels);
 																								services.AddConstant<TimeProvider>(Clock);
@@ -509,7 +513,8 @@ public class OnDemandHostDueEventTest
 																								services.AddSharedDecorator<ISuspendedEventScheduler>(
 																									SharedWithin.Container, (_, scheduler) => Scheduler = new SchedulerProbe(scheduler));
 																								services.AddSharedDecorator<IStateMachineDirectory>(
-																									SharedWithin.Container, (_, directory) => Directory = new HeldDirectory(directory, HoldsTreeSuspended));
+																									SharedWithin.Container,
+																									(_, directory) => Directory = new HeldDirectory(directory, HoldsTreeSuspended));
 																							});
 		}
 	}
@@ -519,9 +524,9 @@ public class OnDemandHostDueEventTest
 	{
 		private readonly Signal _changed = new();
 
-		private readonly List<(int EventId, DateTimeOffset Time)> _times = [];
-
 		private readonly List<(Level Level, int EventId, string? Message, object? Entity)> _records = [];
+
+		private readonly List<(int EventId, DateTimeOffset Time)> _times = [];
 
 		public IReadOnlyList<(Level Level, int EventId, string? Message, object? Entity)> Records
 		{
@@ -593,7 +598,10 @@ public class OnDemandHostDueEventTest
 		}
 	}
 
-	/// <summary>Stands before the scheduler of the host: tells which events were completed, and fails a completion when asked to.</summary>
+	/// <summary>
+	///     Stands before the scheduler of the host: tells which events were completed, and fails a completion when asked
+	///     to.
+	/// </summary>
 	private sealed class SchedulerProbe(ISuspendedEventScheduler scheduler) : ISuspendedEventScheduler
 	{
 		private readonly Signal _changed = new();
@@ -649,7 +657,10 @@ public class OnDemandHostDueEventTest
 		public Task WaitForCompleted(int count) => _changed.WaitFor(() => Completed.Count >= count, () => $"completed event #{count}");
 	}
 
-	/// <summary>Stands before the directory of the host: when asked to, it answers that a tree is suspended only after its release.</summary>
+	/// <summary>
+	///     Stands before the directory of the host: when asked to, it answers that a tree is suspended only after its
+	///     release.
+	/// </summary>
 	private sealed class HeldDirectory(IStateMachineDirectory directory, bool holdsTreeSuspended) : IStateMachineDirectory
 	{
 		private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);

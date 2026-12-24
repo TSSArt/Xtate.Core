@@ -415,7 +415,7 @@ public class HttpController
 			   };
 	}
 
-	protected async ValueTask<(string EventName, DataModelValue Data)> GetEventNameAndData(HttpEventRequest request, CancellationToken token)
+	private async ValueTask<(string EventName, DataModelValue Data)> GetEventNameAndData(HttpEventRequest request, CancellationToken token)
 	{
 		static string? Normalize(string? name) => string.IsNullOrWhiteSpace(name) ? null : name;
 

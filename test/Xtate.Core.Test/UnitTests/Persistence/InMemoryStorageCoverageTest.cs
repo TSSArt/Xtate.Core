@@ -24,7 +24,10 @@ namespace Xtate.Core.Test.UnitTests.Persistence;
 [TestClass]
 public class InMemoryStorageCoverageTest
 {
-	/// <summary>The changes fill several blocks before and after each check point: the log holds those since the last one only.</summary>
+	/// <summary>
+	///     The changes fill several blocks before and after each check point: the log holds those since the last one
+	///     only.
+	/// </summary>
 	[TestMethod]
 	public void TransactionLogOverSeveralBlocks_HoldsTheChangesSinceTheLastCheckPoint()
 	{

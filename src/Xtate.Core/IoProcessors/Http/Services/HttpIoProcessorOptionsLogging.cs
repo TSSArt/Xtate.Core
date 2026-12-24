@@ -18,7 +18,7 @@
 using Xtate.Logging;
 using Xtate.Logging.Extensions;
 
-namespace Xtate.IoProcessors.Http;
+namespace Xtate.IoProcessors.Http.Services;
 
 /// <summary>
 ///     The record of the options of the HTTP I/O processor that every server of it writes once when it starts: the

@@ -380,8 +380,8 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 	}
 
 	/// <summary>
-	///     Rewrites a stream that has check points above level 0 behind the last one of level 0, or changes in memory that
-	///     are not committed: the memory does not hold the state to write, so it is read from the stream. The check points
+	///     Rewrites a stream that has checkpoints above level 0 behind the last one of level 0, or changes in memory that
+	///     are not committed: the memory does not hold the state to write, so it is read from the stream. The checkpoints
 	///     above level 0 are kept as they are, so that a start can still roll them back.
 	/// </summary>
 	private async ValueTask RewriteFromStream()
@@ -601,7 +601,10 @@ public class StreamStorage : ITransactionalStorage, IAsyncInitialization
 	}
 
 	/// <summary>Reads <paramref name="count" /> bytes; <see langword="false" /> when the stream ends before.</summary>
-	private async ValueTask<bool> ReadFully(byte[] buffer, int offset, int count, CancellationToken token)
+	private async ValueTask<bool> ReadFully(byte[] buffer,
+											int offset,
+											int count,
+											CancellationToken token)
 	{
 		while (count > 0)
 		{

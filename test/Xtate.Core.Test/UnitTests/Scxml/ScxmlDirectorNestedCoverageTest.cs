@@ -53,8 +53,8 @@ public class ScxmlDirectorNestedCoverageTest
 						   ["Href"] = "href",
 						   ["Include"] = "include",
 						   ["Parse"] = "parse",
-						   ["XInclude1Ns"] = "http://www.w3.org/2001/XInclude",
-						   ["XInclude2Ns"] = "http://www.w3.org/2003/XInclude"
+						   ["XInclude1Namespace"] = "http://www.w3.org/2001/XInclude",
+						   ["XInclude2Namespace"] = "http://www.w3.org/2003/XInclude"
 					   };
 
 		foreach (var (propertyName, value) in expected)

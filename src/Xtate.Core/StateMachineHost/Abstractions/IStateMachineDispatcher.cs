@@ -27,8 +27,8 @@ public interface IStateMachineDispatcher
 
 	/// <summary>
 	///     Destroys the machine of the session, if it runs, and waits until it ended. Its result is
-	///     <see cref="StateMachineDestroyedException" />, whose inner exception is <paramref name="reason" /> when the caller
-	///     gives one.
+	///     <see cref="Interpreter.StateMachineDestroyedException" />, whose inner exception is <paramref name="reason" /> when
+	///     the caller gives one.
 	/// </summary>
 	ValueTask Destroy(SessionId sessionId, Exception? reason = null);
 }

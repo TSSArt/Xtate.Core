@@ -23,9 +23,9 @@ namespace Xtate.Persistence.Services;
 
 public readonly struct Bucket
 {
-	public static readonly RootType RootKey = RootType.Instance;
-
 	private const int BlockSize = sizeof(ulong);
+
+	public static readonly RootType RootKey = RootType.Instance;
 
 	private readonly ulong _block;
 

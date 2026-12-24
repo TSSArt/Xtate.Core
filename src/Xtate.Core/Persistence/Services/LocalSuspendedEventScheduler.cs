@@ -15,7 +15,6 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Xtate.IoC;
 using Xtate.Logging;
@@ -55,16 +54,16 @@ public class LocalSuspendedEventScheduler : ISuspendedEventScheduler, IAsyncInit
 	/// <summary>The events whose time has come and that the host did not read yet.</summary>
 	private readonly Channel<DueEvent> _dueEvents = Channel.CreateUnbounded<DueEvent>();
 
-	/// <summary>Ended before <see cref="_stop" /> is disposed: the host signal does not cancel it after that.</summary>
-	private readonly SuspendRegistration _hostSuspended;
-
-	private readonly AsyncInit<LocalSuspendedEventScheduler> _init = new(scheduler => scheduler.Init());
-
 	/// <summary>
 	///     The due events a host read and did not complete yet. The reader that comes next, the host that starts next in
 	///     this process, gets them again. Held under <see cref="_lock" />.
 	/// </summary>
 	private readonly HashSet<DueEvent> _handedOut = [];
+
+	/// <summary>Ended before <see cref="_stop" /> is disposed: the host signal does not cancel it after that.</summary>
+	private readonly SuspendRegistration _hostSuspended;
+
+	private readonly AsyncInit<LocalSuspendedEventScheduler> _init = new(scheduler => scheduler.Init());
 
 	/// <summary>
 	///     The delayed events that were handed over and are not completed yet: those of each state machine by the record they

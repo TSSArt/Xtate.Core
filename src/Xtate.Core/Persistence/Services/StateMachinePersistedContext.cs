@@ -45,17 +45,20 @@ public class StateMachinePersistedContext : StateMachineContext, IStateMachinePe
 
 	private Bucket _processedEvents;
 
-	private int _writtenProcessedEventCount;
-
 	private Bucket _stateBucket;
 
 	private OrderedSetPersistingController<StateEntityNode>? _statesToInvokeController;
+
+	private int _writtenProcessedEventCount;
 
 	public required IInterpreterModel InterpreterModel { private get; [SetByIoC] init; }
 
 	public required ITransactionalStorage Storage { private get; [SetByIoC] init; }
 
-	/// <summary>The external queue of the same machine: an event leaves it once this context has written that it was processed.</summary>
+	/// <summary>
+	///     The external queue of the same machine: an event leaves it once this context has written that it was
+	///     processed.
+	/// </summary>
 	public required PersistedEventQueue EventQueue { private get; [SetByIoC] init; }
 
 #region Interface IAsyncDisposable

@@ -169,6 +169,7 @@ public class RuntimeAndActionProviderCoverageTest
 																Assert.IsTrue(Runtime.InState("active"));
 
 																await Runtime.Log(message: "message", new DataModelValue("argument"));
+																await Runtime.Log(Level.Warning, message: "warning", new DataModelValue("argument"));
 																await Runtime.SendEvent(outgoingEvent);
 																await Runtime.CancelEvent(sendId);
 																await Runtime.StartInvoke(invokeData);
@@ -208,6 +209,7 @@ public class RuntimeAndActionProviderCoverageTest
 
 		inStateController.Verify(static controller => controller.InState(It.Is<IIdentifier>(id => id.ToString() == "active")), Times.Once);
 		logController.Verify(static controller => controller.Log(Level.Info, "message", It.Is<DataModelValue>(value => value.AsString() == "argument")), Times.Once);
+		logController.Verify(static controller => controller.Log(Level.Warning, "warning", It.Is<DataModelValue>(value => value.AsString() == "argument")), Times.Once);
 		eventController.Verify(controller => controller.Send(outgoingEvent), Times.Once);
 		eventController.Verify(controller => controller.Cancel(sendId), Times.Once);
 		invokeController.Verify(controller => controller.Start(invokeData), Times.Once);

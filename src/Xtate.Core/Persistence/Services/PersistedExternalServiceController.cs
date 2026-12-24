@@ -17,7 +17,6 @@
 
 using Xtate.DataTypes;
 using Xtate.Logging;
-using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
 
 namespace Xtate.Persistence.Services;
@@ -61,7 +60,10 @@ public class PersistedExternalServiceController : ExternalServiceController
 		return await base.GetResult().ConfigureAwait(false);
 	}
 
-	/// <summary>A suspended state machine takes no event any more: the result is kept with the invoke, and is told after the resume.</summary>
+	/// <summary>
+	///     A suspended state machine takes no event any more: the result is kept with the invoke, and is told after the
+	///     resume.
+	/// </summary>
 	protected override async ValueTask SendResult(DataModelValue result)
 	{
 		try
@@ -74,7 +76,8 @@ public class PersistedExternalServiceController : ExternalServiceController
 			{
 				await Logger.Write(
 								Level.Debug, ResultNotTakenEventId,
-								$@"The suspended state machine does not take the result of the invoke, it gets the result after the resume. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}].", ex)
+								$@"The suspended state machine does not take the result of the invoke, it gets the result after the resume. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}].",
+								ex)
 							.ConfigureAwait(false);
 			}
 
@@ -98,7 +101,8 @@ public class PersistedExternalServiceController : ExternalServiceController
 	}
 
 	/// <summary>
-	///     The suspend cancelled the service, or it failed when the state machine takes no event any more and would never learn
+	///     The suspend cancelled the service, or it failed when the state machine takes no event any more and would never
+	///     learn
 	///     of it: the invoke is kept and runs again after the resume.
 	/// </summary>
 	private async ValueTask Suspend(Exception exception)
@@ -110,7 +114,8 @@ public class PersistedExternalServiceController : ExternalServiceController
 		{
 			await Logger.Write(
 							level, SuspendedEventId,
-							$@"The invoke is suspended with its state machine. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Exception: [{exception.GetType().Name:@exceptionType}].", exception)
+							$@"The invoke is suspended with its state machine. InvokeId: [{ExternalServiceInvokeId.InvokeId:@invokeId}], Exception: [{exception.GetType().Name:@exceptionType}].",
+							exception)
 						.ConfigureAwait(false);
 		}
 

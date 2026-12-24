@@ -88,7 +88,7 @@ public class IoBoundTaskScheduler : TaskScheduler
 		}
 		catch (Exception ex)
 		{
-			// The attempt is repeated at once, so a worker that cannot start would write one record after another: at most one in a while.
+			// The attempt is repeated at once, so a worker that cannot start would write one record after another: it is written only once in a while.
 			if (SchedulerQueue.TryPeek(out var scheduler) && scheduler._logger is { } logger && ShouldReportWorkerStartFailure())
 			{
 				Wait(

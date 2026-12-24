@@ -55,7 +55,10 @@ public abstract class ResilientIoProcessorHostBase : IoProcessorHostBase
 	///     came, while that one is processed: a request that waits, for its client or for a state machine that is being
 	///     resumed, holds up no other. A sender that waits for its answer before it sends again keeps its order.
 	/// </summary>
-	/// <param name="accept">Waits for the next request. A failure of it ends the call at once: the host does not listen any more.</param>
+	/// <param name="accept">
+	///     Waits for the next request. A failure of it ends the call at once: the host does not listen any
+	///     more.
+	/// </param>
 	/// <param name="process">Processes one request and answers it. A failure of it is recorded and ends that request only.</param>
 	protected async Task ServeRequests<TRequest>(Func<CancellationToken, ValueTask<TRequest>> accept, Func<TRequest, CancellationToken, ValueTask> process)
 	{

@@ -150,12 +150,13 @@ public class HttpClientServiceCoverageTest
 	public async Task ServiceRefusesAStateMachineWithoutThePermissionBeforeAnyRequest(SecurityPermissions permissions)
 	{
 		var requests = 0;
-		using var httpClient = new HttpClient(new RecordingMessageHandler(_ =>
-		{
-			requests++;
+		using var httpClient = new HttpClient(
+			new RecordingMessageHandler(_ =>
+										{
+											requests++;
 
-			return new HttpResponseMessage(HttpStatusCode.NoContent);
-		}));
+											return new HttpResponseMessage(HttpStatusCode.NoContent);
+										}));
 		var service = CreateService(httpClient, [], new DataModelList(), DataModelValue.Undefined, SecurityContext.Create(permissions));
 
 		await Assert.ThrowsExactlyAsync<StateMachineSecurityException>([ExcludeFromCodeCoverage] async () => await ((IExternalService)service).GetResult());

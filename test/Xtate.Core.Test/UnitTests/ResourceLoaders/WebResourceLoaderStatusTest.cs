@@ -15,8 +15,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Net.Mime;
 using System.Threading;
 using Xtate.IoC.Tools;
 using Xtate.Logging;
@@ -86,7 +88,7 @@ public class WebResourceLoaderStatusTest
 	[DataRow(HttpStatusCode.Forbidden)]
 	public async Task AccessDeniedResponseDoesNotCreateAResource(HttpStatusCode status)
 	{
-		var factory = new Mock<Func<System.IO.Stream, System.Net.Mime.ContentType?, Resource>>(MockBehavior.Strict);
+		var factory = new Mock<Func<Stream, ContentType?, Resource>>(MockBehavior.Strict);
 		var loader = new WebResourceLoader
 					 {
 						 Logger = Mock.Of<ILogger<WebResourceLoader>>(),

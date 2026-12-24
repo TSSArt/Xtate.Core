@@ -127,17 +127,17 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 
 		await _log.Compact(
 					  invokes.Count + invokes.Values.Count(static invokeData => invokeData.Result is not null), () =>
-									 {
-										 foreach (var invokeData in invokes.Values)
-										 {
-											 AppendAdded(invokeData);
+																												{
+																													foreach (var invokeData in invokes.Values)
+																													{
+																														AppendAdded(invokeData);
 
-											 if (invokeData.Result is { } result)
-											 {
-												 AppendEnded(invokeData, result);
-											 }
-										 }
-									 })
+																														if (invokeData.Result is { } result)
+																														{
+																															AppendEnded(invokeData, result);
+																														}
+																													}
+																												})
 				  .ConfigureAwait(false);
 
 		if (invokes.Count > 0)
@@ -441,7 +441,10 @@ public class PersistedExternalServiceScopeManager : ExternalServiceScopeManager,
 		record.AddDataModelValue(ResultKey, result);
 	}
 
-	/// <summary>The invoke has ended and its state machine does not know it: the result stays kept. Not of an invoke the machine cancelled.</summary>
+	/// <summary>
+	///     The invoke has ended and its state machine does not know it: the result stays kept. Not of an invoke the
+	///     machine cancelled.
+	/// </summary>
 	private async ValueTask KeepResult(PersistedInvokeData invokeData, DataModelValue result)
 	{
 		await _lock.WaitAsync().ConfigureAwait(false);

@@ -336,7 +336,10 @@ public class StreamStorageCommitAndShrinkTest
 	{
 		public int ReadCount { get; private set; }
 
-		public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+		public override Task<int> ReadAsync(byte[] buffer,
+											int offset,
+											int count,
+											CancellationToken cancellationToken)
 		{
 			ReadCount++;
 

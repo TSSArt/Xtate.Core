@@ -28,6 +28,8 @@ internal sealed class HttpListenerBodyStream(HttpListenerContext context, Cancel
 {
 	private volatile bool _isAborted;
 
+	private CancellationToken _stopToken = stopToken;
+
 	/// <summary>Whether the request was aborted: there is nobody to answer.</summary>
 	public bool IsAborted => _isAborted;
 
@@ -36,14 +38,14 @@ internal sealed class HttpListenerBodyStream(HttpListenerContext context, Cancel
 											  int count,
 											  CancellationToken token)
 	{
-		using var registration = stopToken.Register(Abort);
+		using var registration = _stopToken.Register(Abort);
 
 		return await base.ReadAsync(buffer, offset, count, token).ConfigureAwait(false);
 	}
 
 	public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
 	{
-		using var registration = stopToken.Register(Abort);
+		using var registration = _stopToken.Register(Abort);
 
 		return await base.ReadAsync(buffer, token).ConfigureAwait(false);
 	}

@@ -538,7 +538,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 	public async Task ResultThatWasNotTaken_IsToldByTheResumeThatCanTellIt_AndTheServiceDoesNotRunAgain()
 	{
 		await using var storage = new TestTransactionalStorage();
-		var ended = CreateInvokeData("invoke");
+		var ended = CreateInvokeData();
 		var service = new Mock<IExternalService>();
 		service.SetupSequence(static value => value.GetResult())
 			   .Returns(new ValueTask<DataModelValue>(DataModelValue.Undefined))
@@ -559,7 +559,9 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var closedQueue = new Mock<IEventDispatcher>();
 		closedQueue.Setup(static value => value.Dispatch(It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>())).Returns(ValueTask.FromException(new ChannelClosedException()));
 		var queue = new Mock<IEventDispatcher>();
-		queue.Setup(static value => value.Dispatch(It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>())).Callback((IIncomingEvent value, CancellationToken _) => events.Add(value)).Returns(default(ValueTask));
+		queue.Setup(static value => value.Dispatch(It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()))
+			 .Callback((IIncomingEvent value, CancellationToken _) => events.Add(value))
+			 .Returns(default(ValueTask));
 
 		await Resume(closedQueue.Object);
 		Assert.AreEqual(expected: 1, recorder.Records.Count(static record => record.Level == Level.Error));
@@ -569,7 +571,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var told = events.Single();
 		Assert.AreEqual(EventName.GetDoneInvokeName(ended.InvokeId), told.Name);
 		Assert.AreEqual(ended.InvokeId, told.InvokeId);
-		Assert.AreEqual(new FullUri(Const.ScxmlIoProcessorBaseUri, "#_invoke"), told.Origin);
+		Assert.AreEqual(new FullUri(Const.ScxmlIoProcessorBaseUri, relativeUri: "#_invoke"), told.Origin);
 		Assert.AreEqual(Const.ScxmlIoProcessorId, told.OriginType);
 		Assert.AreEqual(expected: "result", told.Data.AsString());
 		Assert.IsEmpty(started);
@@ -729,7 +731,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 			new ProbeExternalServiceClass(
 				invokeData, async state =>
 							{
-								await state.SetStateProperty("step", "written");
+								await state.SetStateProperty(property: "step", value: "written");
 
 								throw new ExternalServiceSuspendedException { Owner = new object() };
 							}),
@@ -738,8 +740,8 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 
 		var secondMonitor = new CapturingTaskMonitor();
 		await using var secondManager = await CreateScopeManager(
-										   storage, CreateCollection(), Mock.Of<IExternalService>(), secondMonitor,
-										   createResumeClass: data => new ProbeResumeExternalServiceClass(data, suspended));
+			storage, CreateCollection(), Mock.Of<IExternalService>(), secondMonitor,
+			createResumeClass: data => new ProbeResumeExternalServiceClass(data, suspended));
 		await secondManager.InitializeAsync();
 		await Task.WhenAll(secondMonitor.ForgottenTasks);
 
@@ -748,14 +750,14 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var observed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 		var thirdMonitor = new CapturingTaskMonitor();
 		await using var thirdManager = await CreateScopeManager(
-										  storage, CreateCollection(), Mock.Of<IExternalService>(), thirdMonitor,
-										  createResumeClass: data => new ProbeResumeExternalServiceClass(
-																 data, state =>
-																	   {
-																		   observed.SetResult(state.State["step"].AsString());
+			storage, CreateCollection(), Mock.Of<IExternalService>(), thirdMonitor,
+			createResumeClass: data => new ProbeResumeExternalServiceClass(
+								   data, state =>
+										 {
+											 observed.SetResult(state.State["step"].AsString());
 
-																		   return Task.FromResult(string.Empty);
-																	   }));
+											 return Task.FromResult(string.Empty);
+										 }));
 		await thirdManager.InitializeAsync();
 
 		Assert.AreEqual(expected: "written", await observed.Task);
@@ -980,6 +982,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 			Mock.Of<IStateMachineInvokeData>(), Mock.Of<IStateMachineRuntimeData>());
 
 	[ExcludeFromCodeCoverage]
+
 	/// <summary>A service that runs <see cref="StateProbe.Run" /> with the state of its invoke and ends with what it returns.</summary>
 	private sealed class StateProbeService : IExternalService, IResumableExternalService
 	{

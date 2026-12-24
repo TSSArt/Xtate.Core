@@ -23,7 +23,10 @@ using Xtate.Logging;
 
 namespace Xtate.Core.Test.UnitTests.IoProcessors;
 
-/// <summary>How a host of an I/O processor serves requests beside each other (<see cref="ResilientIoProcessorHostBase" />).</summary>
+/// <summary>
+///     How a host of an I/O processor serves requests beside each other (<see cref="ResilientIoProcessorHostBase" />
+///     ).
+/// </summary>
 [TestClass]
 public class ServeRequestsTest
 {
@@ -148,7 +151,10 @@ public class ServeRequestsTest
 		await host.Start();
 	}
 
-	/// <summary>Whether the task ends while nothing else happens: it gets many turns of the thread pool, more than a stop needs.</summary>
+	/// <summary>
+	///     Whether the task ends while nothing else happens: it gets many turns of the thread pool, more than a stop
+	///     needs.
+	/// </summary>
 	private static async Task<bool> EndsByItself(Task task)
 	{
 		for (var turn = 0; turn < 10000 && !task.IsCompleted; turn++)
@@ -166,14 +172,14 @@ public class ServeRequestsTest
 	/// <summary>Each request ends when the test says so.</summary>
 	private sealed class TestHost : ResilientIoProcessorHostBase
 	{
+		private readonly Channel<TaskCompletionSource> _inProgress = Channel.CreateUnbounded<TaskCompletionSource>();
+
 		/// <summary>Without room: a request is sent when the host takes it.</summary>
 		private readonly SemaphoreSlim _sent = new(0);
 
 		private readonly SemaphoreSlim _taken = new(0);
 
 		private volatile bool _failAccept;
-
-		private readonly Channel<TaskCompletionSource> _inProgress = Channel.CreateUnbounded<TaskCompletionSource>();
 
 		public new ValueTask Start() => base.Start();
 

@@ -15,14 +15,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using System.ComponentModel;
 #if NET6_0_OR_GREATER
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-
 #else
 using System.Text;
 #endif
+using System.ComponentModel;
 
 namespace Xtate.StateMachine.Internal;
 

@@ -36,7 +36,8 @@ namespace Xtate.Core.Test.UnitTests.Scxml;
 [TestClass]
 public class ScxmlReaderModeTest
 {
-	private const string Document = "<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'><state id='a'><onentry><log label='l'/><script>a + b</script><send event='e'><content><b xmlns='urn:b'>text</b></content></send></onentry></state><final id='b'/></scxml>";
+	private const string Document =
+		"<scxml xmlns='http://www.w3.org/2005/07/scxml' version='1.0'><state id='a'><onentry><log label='l'/><script>a + b</script><send event='e'><content><b xmlns='urn:b'>text</b></content></send></onentry></state><final id='b'/></scxml>";
 
 	[TestMethod]
 	[DataRow(false)]
@@ -92,7 +93,7 @@ public class ScxmlReaderModeTest
 		_ = XmlConverter.FromXml("<value/>");
 		var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-		Assert.IsLessThan(upperBound: 32 * 1024L, allocated);
+		Assert.IsLessThan(32 * 1024L, allocated);
 	}
 #endif
 

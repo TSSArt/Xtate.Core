@@ -88,7 +88,7 @@ public class HttpIoProcessorOptions
 		}
 	} = 0;
 
-	/// <summary>How long a sent event waits for its answer.</summary>
+	/// <summary>How long an event that was sent waits for its answer.</summary>
 	public TimeSpan Timeout
 	{
 		get;

@@ -141,10 +141,9 @@ public class MachineLifecycleLogTest
 
 		return;
 
-		static bool IsEndOfTheRun(Record record) => record.Source == typeof(Xtate.TaskMonitor.Services.TaskMonitor) && record.Message!.Contains(value: "ExecuteAsync", StringComparison.Ordinal);
+		static bool IsEndOfTheRun(Record record) => record.Source == typeof(TaskMonitor.Services.TaskMonitor) && record.Message!.Contains(value: "ExecuteAsync", StringComparison.Ordinal);
 
-		static bool IsEndOfTheMachine(Record record) =>
-			record.Source == typeof(StateMachineScopeManager) && record.Message!.StartsWith(value: "State machine ended", StringComparison.Ordinal);
+		static bool IsEndOfTheMachine(Record record) => record.Source == typeof(StateMachineScopeManager) && record.Message!.StartsWith(value: "State machine ended", StringComparison.Ordinal);
 	}
 
 	[TestMethod]
@@ -193,7 +192,8 @@ public class MachineLifecycleLogTest
 		await manager.Destroy(second);
 
 		var endings = provider.Records.Where(static record => record.Source == typeof(StateMachineScopeManager) &&
-															 record.Message!.StartsWith(value: "State machine ended", StringComparison.Ordinal)).ToArray();
+															  record.Message!.StartsWith(value: "State machine ended", StringComparison.Ordinal))
+							  .ToArray();
 
 		Assert.HasCount(expected: 2, endings);
 		Assert.Contains(substring: "first-session", endings[0].Message!);

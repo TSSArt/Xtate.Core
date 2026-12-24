@@ -103,11 +103,11 @@ public readonly struct EventName : IReadOnlyList<IIdentifier>, IEquatable<EventN
 
 #endregion
 
-#pragma warning disable IDE0028
+#pragma warning disable IDE0028, IDE0306
 
 	public static EventName Create(ReadOnlySpan<IIdentifier> values) => new([.. values]);
 
-#pragma warning restore IDE0028
+#pragma warning restore IDE0028, IDE0306
 
 	public ImmutableArray<IIdentifier>.Enumerator GetEnumerator() => _parts.IsDefaultOrEmpty ? ImmutableArray<IIdentifier>.Empty.GetEnumerator() : _parts.GetEnumerator();
 
@@ -168,9 +168,10 @@ public readonly struct EventName : IReadOnlyList<IIdentifier>, IEquatable<EventN
 
 		SetParts(buf, name);
 
-#pragma warning disable IDE0028
+#pragma warning disable IDE0028, IDE0306
+
 		return new EventName(ImmutableCollectionsMarshal.AsImmutableArray(buf));
-#pragma warning restore IDE0028
+#pragma warning restore IDE0028, IDE0306
 	}
 
 	private static EventName GetEventName(IIdentifier id1, IIdentifier id2, string name)
@@ -189,9 +190,10 @@ public readonly struct EventName : IReadOnlyList<IIdentifier>, IEquatable<EventN
 
 		SetParts(buf.AsSpan(start: 2, count), name);
 
-#pragma warning disable IDE0028
+#pragma warning disable IDE0028, IDE0306
+
 		return new EventName(ImmutableCollectionsMarshal.AsImmutableArray(buf));
-#pragma warning restore IDE0028
+#pragma warning restore IDE0028, IDE0306
 	}
 
 	public bool IsError() => !_parts.IsDefaultOrEmpty && _parts[0].Equals(ErrorIdentifier);

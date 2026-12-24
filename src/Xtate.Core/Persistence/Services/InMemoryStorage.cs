@@ -22,10 +22,9 @@ namespace Xtate.Persistence.Services;
 
 public class InMemoryStorage : IStorage
 {
-	private IMemoryOwner<byte>? _baselineOwner;
+	private readonly SortedSet<Entry>? _readModel;
 
-	/// <summary>The size of the current data as <see cref="WriteDataToSpan" /> writes it.</summary>
-	private int _dataSize;
+	private IMemoryOwner<byte>? _baselineOwner;
 
 	private Memory<byte> _buffer;
 
@@ -41,14 +40,15 @@ public class InMemoryStorage : IStorage
 	/// </summary>
 	private int _committedBuffers;
 
+	/// <summary>The size of the current data as <see cref="WriteDataToSpan" /> writes it.</summary>
+	private int _dataSize;
+
 	private bool _disposed;
 
 	/// <summary>Where the transaction log starts in the block that is written now: before it the block holds committed data.</summary>
 	private int _logStart;
 
 	private IMemoryOwner<byte>? _owner;
-
-	private readonly SortedSet<Entry>? _readModel;
 
 	public InMemoryStorage(ReadOnlySpan<byte> baseline) : this(false)
 	{

@@ -256,7 +256,10 @@ public class ExternalServiceScopeManager : IExternalServiceScopeManager, IDispos
 		}
 	}
 
-	/// <summary>Disposes the scope of every invoke, also when one of them fails: a scope that is left out keeps its service running.</summary>
+	/// <summary>
+	///     Disposes the scope of every invoke, also when one of them fails: a scope that is left out keeps its service
+	///     running.
+	/// </summary>
 	protected virtual async ValueTask DisposeAsyncCore()
 	{
 		if (_scopes is { } scopes)

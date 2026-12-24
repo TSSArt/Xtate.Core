@@ -32,6 +32,7 @@ public class Logger<TSource> : ILogger<TSource>
 {
 	private static readonly ImmutableArray<IEntityParserHandler> ExceptionOnly = [new ExceptionHandler()];
 
+	[SuppressMessage(category: "ReSharper", checkId: "StaticMemberInGenericType")]
 	private static int _failureReported;
 
 	private ImmutableArray<IEntityParserHandler> _entityParserHandlers;

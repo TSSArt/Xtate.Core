@@ -81,7 +81,7 @@ public interface IStateMachineDirectory
 	///     need them; one that only learns of the suspended machines here does.
 	/// </param>
 	/// <param name="idle">
-	///     <see langword="true" /> when the tree was suspended for having nothing to do. Otherwise it was told to suspend,
+	///     <see langword="true" /> when the tree was suspended for having nothing to do. Otherwise, it was told to suspend,
 	///     ready or not: its state machines may have events in their queues that they did not handle.
 	/// </param>
 	ValueTask TreeSuspended(SessionId rootSessionId, IReadOnlyList<SessionId> sessionIds, bool idle);

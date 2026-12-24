@@ -355,7 +355,6 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 		{
 			_notResumed.TryAdd(sessionId, value: true);
 		}
-
 	}
 
 	private ValueTask Register(SessionId sessionId) => Write(RecordType.Registered, sessionId);

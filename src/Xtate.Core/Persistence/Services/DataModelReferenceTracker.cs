@@ -98,7 +98,10 @@ public sealed class DataModelReferenceTracker : IDisposable
 	///     The list is known by its reference before its controller restores its entries: an entry that refers back to it,
 	///     directly or through other lists, gets this list and the reference it counts.
 	/// </summary>
-	private void Restore(int refId, DataModelList list, in Bucket bucket, int? refCount)
+	private void Restore(int refId,
+						 DataModelList list,
+						 in Bucket bucket,
+						 int? refCount)
 	{
 		_lists[list] = new Entry { RefCount = refCount, RefId = refId };
 		_refIds[refId] = list;

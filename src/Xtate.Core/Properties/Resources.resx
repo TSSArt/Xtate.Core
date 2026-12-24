@@ -713,7 +713,7 @@
     <value>Unknown XPath variable. Namespace:'{0}', Name:'{1}'.</value>
   </data>
   <data name="Exception_ValueMustBeNonNegativeInteger" xml:space="preserve">
-    <value>Value must be non negative integer.</value>
+    <value>Value must be a non-negative integer.</value>
   </data>
   <data name="Exception_DataModelValueIsNotDataModelList" xml:space="preserve">
     <value>DataModelValue is not DataModelList. Actual type: {0}.</value>

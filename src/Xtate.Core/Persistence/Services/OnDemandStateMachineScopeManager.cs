@@ -68,7 +68,10 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 	private const int ResumeAtStartStoppedEventId = 15611;
 
-	/// <summary>How many trees are resumed at a time when the host starts: the others wait only while so many are slow, and the storage is not flooded.</summary>
+	/// <summary>
+	///     How many trees are resumed at a time when the host starts: the others wait only while so many are slow, and
+	///     the storage is not flooded.
+	/// </summary>
 	internal const int MaxResumesAtStart = 16;
 
 	private readonly ConcurrentDictionary<SessionId, Lazy<Task>> _resumes = new();
@@ -160,6 +163,8 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 #endregion
 
+#region Interface IStateMachineScopeManager
+
 	/// <summary>The host stops: the trees not resumed yet at its start are not resumed into it.</summary>
 	public override async ValueTask DestroyAll(Exception? reason = null)
 	{
@@ -167,6 +172,8 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 		await base.DestroyAll(reason).ConfigureAwait(false);
 	}
+
+#endregion
 
 	private void StopResumeAtStart()
 	{

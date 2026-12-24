@@ -24,7 +24,10 @@ namespace Xtate.Security;
 /// </summary>
 public sealed class SecurityContext
 {
-	/// <summary>Every permission that exists: the named values of <see cref="SecurityPermissions" /> without <see cref="SecurityPermissions.All" />.</summary>
+	/// <summary>
+	///     Every permission that exists: the named values of <see cref="SecurityPermissions" /> without
+	///     <see cref="SecurityPermissions.All" />.
+	/// </summary>
 	private static readonly SecurityPermissions DefinedPermissions = GetDefinedPermissions();
 
 	private SecurityContext(SecurityPermissions permissions) => Permissions = permissions;

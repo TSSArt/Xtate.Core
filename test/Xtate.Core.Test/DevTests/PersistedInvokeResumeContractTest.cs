@@ -1,17 +1,17 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -31,7 +31,6 @@ using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
-using Xtate.StateMachineHost.Services;
 
 namespace Xtate.Core.Test.DevTests;
 
@@ -251,7 +250,10 @@ public class PersistedInvokeResumeContractTest
 		Assert.AreEqual(expected: 0, run.Labels.Count("error"));
 	}
 
-	/// <summary>One state machine and what outlives the hosts it runs in: its storage, its labels and the calls of its services.</summary>
+	/// <summary>
+	///     One state machine and what outlives the hosts it runs in: its storage, its labels and the calls of its
+	///     services.
+	/// </summary>
 	private sealed class Run(string session)
 	{
 		private readonly StateMachinePersistenceTest.TestStorage _storage = new();
@@ -266,7 +268,8 @@ public class PersistedInvokeResumeContractTest
 			var container = Container.Create<StateMachineProcessorModule, PersistenceModule>(services =>
 																							 {
 																								 services.AddConstant<IStorageProvider>(_storage);
-																								 services.AddConstant(Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
+																								 services.AddConstant(
+																									 Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
 																								 services.AddConstant<ILogController>(Labels);
 																								 services.AddConstant<ILogger<PersistedExternalServiceController>>(recorder);
 																								 services.AddConstant(Calls);
@@ -286,7 +289,11 @@ public class PersistedInvokeResumeContractTest
 	}
 
 	/// <summary>A host over the storage of the run. It resumes the state machine when it starts.</summary>
-	private sealed class Host(Container container, SessionId sessionId, Labels labels, LogRecorder<PersistedExternalServiceController> recorder) : IAsyncDisposable
+	private sealed class Host(
+		Container container,
+		SessionId sessionId,
+		Labels labels,
+		LogRecorder<PersistedExternalServiceController> recorder) : IAsyncDisposable
 	{
 		public LogRecorder<PersistedExternalServiceController> Recorder => recorder;
 

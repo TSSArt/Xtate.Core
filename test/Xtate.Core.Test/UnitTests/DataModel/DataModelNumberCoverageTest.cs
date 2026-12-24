@@ -37,6 +37,15 @@ public class DataModelNumberCoverageTest
 	}
 
 	[TestMethod]
+	[DataRow(1, false)]
+	[DataRow(2, true)]
+	[DataRow(3, true)]
+	[DataRow(4, true)]
+	[DataRow(5, false)]
+	public void IsBetweenIncludesBothBounds(int value, bool expected) =>
+		Assert.AreEqual(expected, DataModelNumber.FromInt32(value).IsBetween(DataModelNumber.FromDouble(2), DataModelNumber.FromDecimal(4)));
+
+	[TestMethod]
 	public void FloatingAndDecimalNumbersCannotBeConvertedToDates()
 	{
 		IConvertible floating = DataModelNumber.FromDouble(1.25);

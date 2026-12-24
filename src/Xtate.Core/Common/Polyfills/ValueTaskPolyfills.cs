@@ -17,7 +17,6 @@
 
 #if !NET5_0_OR_GREATER
 
-// ReSharper disable once CheckNamespace
 namespace System.Threading.Tasks;
 
 internal static class ValueTaskPolyfills

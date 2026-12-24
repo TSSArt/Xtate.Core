@@ -1,17 +1,17 @@
 ﻿// Copyright © 2019-2026 Sergii Artemenko
-//
+// 
 // This file is part of the Xtate project. <https://xtate.net/>
-//
+// 
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU Affero General Public License as published
 // by the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
-//
+// 
 // This program is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
-//
+// 
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
@@ -20,7 +20,6 @@ using System.Threading;
 using Xtate.Class;
 using Xtate.Core.Test.UnitTests.Persistence;
 using Xtate.DataModel;
-using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.Logging;
 using Xtate.Persistence;
@@ -75,8 +74,11 @@ public class OnDemandHostStartedAgainKeptEventDefectTest
 		await using var container = Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
 																											 {
 																												 services.AddConstant<IStorageProvider>(storage);
-																												 services.AddConstant(Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
-																												 services.AddConstant(Mock.Of<ISuspendOnIdleTimeout>(options => options.IdleTimeout == IdleTimeout));
+																												 services.AddConstant(
+																													 Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel ==
+																														 PersistenceLevel.StableState));
+																												 services.AddConstant(
+																													 Mock.Of<ISuspendOnIdleTimeout>(options => options.IdleTimeout == IdleTimeout));
 																												 services.AddConstant<ILogController>(labels);
 																												 services.AddConstant<TimeProvider>(clock);
 																												 services.AddConstant<ILogger<OnDemandStateMachineHost>>(hostRecords);

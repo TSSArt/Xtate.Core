@@ -39,6 +39,18 @@ public class PersistedEventQueueCoverageTest
 	}
 
 	[TestMethod]
+	public async Task ADerivedQueueReleasesItsOwnResourcesBeforeTheStorage()
+	{
+		var storage = new TrackingStorage();
+		var queue = new DerivedQueue(storage) { Logger = Mock.Of<ILogger<PersistedEventQueue>>() };
+
+		await queue.DisposeAsync();
+
+		Assert.AreEqual(expected: 0, queue.StorageDisposeCountAtRelease);
+		Assert.AreEqual(expected: 1, storage.DisposeCount);
+	}
+
+	[TestMethod]
 	public async Task PersistenceModuleReplacesTheInMemoryEventQueue()
 	{
 		await using var container =
@@ -98,6 +110,18 @@ public class PersistedEventQueueCoverageTest
 		Assert.IsTrue(resumedQueue.TryReadEvent(out var actual));
 		Infra.NotNull(actual);
 		Assert.AreEqual(expected.Name, actual.Name);
+	}
+
+	private sealed class DerivedQueue(TrackingStorage storage) : PersistedEventQueue(storage)
+	{
+		public int? StorageDisposeCountAtRelease { get; private set; }
+
+		protected override ValueTask DisposeAsyncCore()
+		{
+			StorageDisposeCountAtRelease = storage.DisposeCount;
+
+			return base.DisposeAsyncCore();
+		}
 	}
 
 	private sealed class TrackingStorage : ITransactionalStorage

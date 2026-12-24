@@ -17,7 +17,6 @@
 
 #if !NETSTANDARD2_1 && !NETCOREAPP2_1_OR_GREATER
 
-// ReSharper disable once CheckNamespace
 namespace System;
 
 internal struct HashCode

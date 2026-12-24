@@ -71,6 +71,7 @@ public class RecordLogFailedCommitDefectTest
 		await Assert.ThrowsExactlyAsync<IOException>(async () => await log.Compact(currentRecords: 1, () => log.Append(type: 2).Add(ValueKey, value: 20)));
 
 		var number = log.Count;
+
 		if (failNextCommit)
 		{
 			log.Append(type: 4).Add(ValueKey, value: 40);

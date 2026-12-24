@@ -22,7 +22,10 @@ using Xtate.IoC.AncestorTracker.DependencyInjection;
 
 namespace Xtate.Core.Test.UnitTests.Common;
 
-/// <summary>The tracker keeps the chain of ancestors in the execution context of whoever asks for a service, and leaves it as it was.</summary>
+/// <summary>
+///     The tracker keeps the chain of ancestors in the execution context of whoever asks for a service, and leaves it
+///     as it was.
+/// </summary>
 [TestClass]
 public class AncestorTrackerExecutionContextTest
 {
@@ -32,10 +35,10 @@ public class AncestorTrackerExecutionContextTest
 	public async Task ValueAFactorySets_StaysWhenTheServiceIsCreated()
 	{
 		await using var container = Container.Create<AncestorTrackerModule>(static services =>
-																{
-																	services.AddTypeSync<Outer>();
-																	services.AddTypeSync<SetsAmbient>();
-																});
+																			{
+																				services.AddTypeSync<Outer>();
+																				services.AddTypeSync<SetsAmbient>();
+																			});
 
 		Ambient.Value = "before";
 
@@ -50,12 +53,12 @@ public class AncestorTrackerExecutionContextTest
 	{
 		var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 		await using var container = Container.Create<AncestorTrackerModule>(services =>
-																{
-																	services.AddConstant(pending);
-																	services.AddType<SlowParent>();
-																	services.AddType<Slow>();
-																	services.AddType<LateChild>();
-																});
+																			{
+																				services.AddConstant(pending);
+																				services.AddType<SlowParent>();
+																				services.AddType<Slow>();
+																				services.AddType<LateChild>();
+																			});
 
 		Ambient.Value = "of the caller";
 		var creating = container.GetRequiredService<SlowParent>();
@@ -73,10 +76,10 @@ public class AncestorTrackerExecutionContextTest
 	public async Task CallerThatSuppressedTheFlow_GetsServicesThatKnowTheirAncestor()
 	{
 		await using var container = Container.Create<AncestorTrackerModule>(static services =>
-																{
-																	services.AddType<PlainParent>();
-																	services.AddType<PlainChild>();
-																});
+																			{
+																				services.AddType<PlainParent>();
+																				services.AddType<PlainChild>();
+																			});
 
 		ValueTask<PlainParent> creating;
 
@@ -95,10 +98,10 @@ public class AncestorTrackerExecutionContextTest
 	public async Task CreatedServices_LeaveTheExecutionContextOfTheCaller()
 	{
 		await using var container = Container.Create<AncestorTrackerModule>(static services =>
-																{
-																	services.AddTypeSync<Parent>();
-																	services.AddTypeSync<Child>();
-																});
+																			{
+																				services.AddTypeSync<Parent>();
+																				services.AddTypeSync<Child>();
+																			});
 
 		Ambient.Value = "any";
 		var before = ExecutionContext.Capture();

@@ -19,9 +19,7 @@
 using Xtate;
 #endif
 
-#pragma warning disable IDE0130
 namespace System.Threading.Tasks;
-#pragma warning restore IDE0130
 
 internal static class TaskPolyfills
 {

@@ -26,7 +26,10 @@ using Xtate.StateMachineHost.Services;
 
 namespace Xtate.Core.Test.UnitTests.Persistence;
 
-/// <summary>What <see cref="OnDemandStateMachineDispatcher" /> does with an event for a state machine that is not in memory.</summary>
+/// <summary>
+///     What <see cref="OnDemandStateMachineDispatcher" /> does with an event for a state machine that is not in
+///     memory.
+/// </summary>
 [TestClass]
 public class OnDemandStateMachineDispatcherTest
 {

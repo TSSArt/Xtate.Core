@@ -463,7 +463,7 @@ public static class XmlConverter
 	}
 
 	/// <summary>
-	///     What has been read inside an element. The value of an element that has only text is the text; next to child
+	///     The content of an element read so far. The value of an element that has only text is the text; next to child
 	///     elements every piece of text is an item of its own.
 	/// </summary>
 	/// <remarks>

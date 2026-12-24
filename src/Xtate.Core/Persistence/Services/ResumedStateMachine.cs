@@ -38,6 +38,7 @@ public class ResumedStateMachine : StateMachineClass
 		base.AddServices(services);
 
 		services.AddModule<PersistenceModule>();
+
 		// A machine with actions of code cannot be read from the storage: the host that resumes it has it in its container.
 		services.AddSharedFactory<ResumedStateMachineGetter>(SharedWithin.Scope).For<IStateMachine>(Option.IfNotRegistered).For<IStateMachineLocation>().For<IStateMachineArguments>();
 		services.AddForwarding(_ => _data);

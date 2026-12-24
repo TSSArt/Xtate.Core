@@ -114,7 +114,10 @@ public class LazyTaskCoverageTest
 		Assert.IsTrue(task.IsCanceled);
 	}
 
-	/// <summary>The factory ends because of the cancellation, before the task itself is told of it: the task is cancelled all the same.</summary>
+	/// <summary>
+	///     The factory ends because of the cancellation, before the task itself is told of it: the task is cancelled all
+	///     the same.
+	/// </summary>
 	[TestMethod]
 	[DataRow(true)]
 	[DataRow(false)]

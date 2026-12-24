@@ -196,3 +196,9 @@ ModelManifest.xml
 launchSettings.json
 
 *.lutconfig
+.claude/*
+!.claude/settings.json
+!.claude/rules/
+!.claude/hooks/
+!.claude/skills/
+!.claude/agents/

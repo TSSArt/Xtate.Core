@@ -399,7 +399,10 @@ public class HostWithoutSharedServicesTest
 		}
 	}
 
-	/// <summary>A host starts the machine and is suspended while an event is in its queue: the next host resumes it at its start.</summary>
+	/// <summary>
+	///     A host starts the machine and is suspended while an event is in its queue: the next host resumes it at its
+	///     start.
+	/// </summary>
 	private static async Task LeaveUnfinished(IStorageProvider storageProvider,
 											  SessionId sessionId,
 											  Labels labels,

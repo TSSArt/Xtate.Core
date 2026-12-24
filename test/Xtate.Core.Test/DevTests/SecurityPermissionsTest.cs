@@ -299,22 +299,22 @@ public class SecurityPermissionsTest
 		try
 		{
 			var machine = $$"""
-			                <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="parent">
-			                  <state id="parent">
-			                    <invoke type="scxml.restricted"><content>
-			                      <scxml version="1.0" datamodel="null" initial="done"><final id="done" /></scxml>
-			                    </content></invoke>
-			                    <transition event="done.invoke" target="load" />
-			                    <transition event="error" target="end" />
-			                  </state>
-			                  <state id="load">
-			                    <invoke type="scxml" src="{{file}}" />
-			                    <transition event="done.invoke" target="end"><log label="file:read" /></transition>
-			                    <transition event="error" target="end"><log label="file:refused" /></transition>
-			                  </state>
-			                  <final id="end" />
-			                </scxml>
-			                """;
+							<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="parent">
+							  <state id="parent">
+							    <invoke type="scxml.restricted"><content>
+							      <scxml version="1.0" datamodel="null" initial="done"><final id="done" /></scxml>
+							    </content></invoke>
+							    <transition event="done.invoke" target="load" />
+							    <transition event="error" target="end" />
+							  </state>
+							  <state id="load">
+							    <invoke type="scxml" src="{{file}}" />
+							    <transition event="done.invoke" target="end"><log label="file:read" /></transition>
+							    <transition event="error" target="end"><log label="file:refused" /></transition>
+							  </state>
+							  <final id="end" />
+							</scxml>
+							""";
 			var labels = new Labels();
 			await using var container = Container.Create<StateMachineProcessorModule>(services => services.AddConstant<ILogController>(labels));
 			var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();

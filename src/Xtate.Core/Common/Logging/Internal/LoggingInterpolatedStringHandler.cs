@@ -86,7 +86,7 @@ public readonly struct LoggingInterpolatedStringHandler
 	}
 
 	/// <summary>
-	///     Splits a <c>@name|format</c> format clause into the parameter name and the actual format string.
+	///     Splits the clause <c>@name|format</c> of a hole into the parameter name and the actual format string.
 	///     Returns <see langword="null" /> when the clause does not start with <c>@</c> (format is left untouched) or
 	///     the name part is empty (format is still replaced by the part after <c>|</c>).
 	/// </summary>

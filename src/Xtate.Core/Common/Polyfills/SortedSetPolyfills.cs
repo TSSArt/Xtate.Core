@@ -17,7 +17,6 @@
 
 #if !NETCOREAPP2_0 && !NETCOREAPP2_1_OR_GREATER && !NETSTANDARD2_1 && !NET472 && !NET48
 
-// ReSharper disable once CheckNamespace
 namespace System.Collections.Generic;
 
 internal static class SortedSetPolyfills

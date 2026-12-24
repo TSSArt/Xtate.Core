@@ -38,6 +38,22 @@ public class DataModelValueNestedCoverageTest
 	}
 
 	[TestMethod]
+	public void IndexersOfAValueWriteToItsList()
+	{
+		var list = new DataModelList { ["name"] = "old" };
+		var value = new DataModelValue(list);
+
+		value["added"] = "by key";
+		value[key: "NAME", caseInsensitive: true] = "by any case";
+		value[2] = "by index";
+
+		Assert.AreEqual(expected: 3, list.Count);
+		Assert.AreEqual(expected: "by key", list["added"].AsString());
+		Assert.AreEqual(expected: "by any case", list["name"].AsString());
+		Assert.AreEqual(expected: "by index", list[2].AsString());
+	}
+
+	[TestMethod]
 	public void NumberAndDateTimeNestedValuesCoverAllRepresentationsCachedAndNoncachedOffsets() => AssertNumberAndDateTimeNestedValues(assertCrossRepresentationHash: true);
 
 	[TestMethod]

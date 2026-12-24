@@ -235,7 +235,7 @@ public class HttpClientService : ExternalServiceBase
 			}
 		}
 
-		// A body that no handler reads reaches the machine as empty content. No body is nothing to report; .NET Framework has no content then.
+		// A body that no handler reads reaches the machine as empty content. An answer without a body is not reported; .NET Framework has no content then.
 		if (response.Content is { } content && content.Headers.ContentLength != 0)
 		{
 			await Logger.Write(
