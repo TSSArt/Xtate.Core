@@ -19,6 +19,7 @@ using Xtate.DataModel;
 using Xtate.Interpreter;
 using Xtate.Interpreter.DependencyInjection;
 using Xtate.IoC;
+using Xtate.Scxml.Services;
 using Xtate.Security.DependencyInjection;
 using Xtate.StateMachineHost.Services;
 using Xtate.TaskMonitor.DependencyInjection;
@@ -34,6 +35,7 @@ public class StateMachineProcessorModule : Module<ExternalServiceModule, EventSc
 
 		Services.AddSharedImplementation<StateMachineScopeManager>(SharedWithin.Container).For<IStateMachineScopeManager>();
 		Services.AddSharedType<StateMachineCollection>(SharedWithin.Container);
+		Services.AddSharedType<StateMachineCache>(SharedWithin.Container);
 		Services.AddSharedImplementation<StateMachineDispatcher>(SharedWithin.Container).For<IStateMachineDispatcher>();
 
 		Services.AddFactory<StateMachineDestroyOnIdle>().For<INotifyStateChanged>();

@@ -30,6 +30,7 @@
 		<PackageReference Include="Xtate.IoC" />
 		<PackageReference Include="System.Threading.Tasks.Extensions" />
 		<PackageReference Include="System.Threading.Channels" />
+		<PackageReference Include="System.IO.Hashing" />
 		<PackageReference Include="ConfigureAwaitChecker.Analyzer" PrivateAssets="all" />
 	</ItemGroup>
 

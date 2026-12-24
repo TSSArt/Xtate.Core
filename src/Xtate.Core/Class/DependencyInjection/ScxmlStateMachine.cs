@@ -40,6 +40,6 @@ public abstract class ScxmlStateMachine : StateMachineClass, IScxmlStateMachine
 
 		services.AddModule<ScxmlModule>();
 		services.AddForwarding<IScxmlStateMachine>(_ => this);
-		services.AddFactory<ScxmlReaderStateMachineGetter>().For<IStateMachine>(SharedWithin.Scope);
+		services.AddFactory<CachedScxmlReaderStateMachineGetter>().For<IStateMachine>(SharedWithin.Scope);
 	}
 }

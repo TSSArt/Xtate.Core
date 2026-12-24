@@ -19,6 +19,12 @@ namespace Xtate.StateMachine.Validator;
 
 public interface IErrorProcessor
 {
+	/// <summary>
+	///     Errors are collected that nobody has thrown yet. Always <c>false</c> for a processor that throws in
+	///     <see cref="AddError" />.
+	/// </summary>
+	bool HasErrors { get; }
+
 	void AddError(ErrorItem errorItem);
 
 	/// <summary>Throws the collected errors, if there are any.</summary>

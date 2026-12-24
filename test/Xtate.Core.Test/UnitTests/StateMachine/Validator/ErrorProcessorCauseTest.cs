@@ -32,6 +32,7 @@ public class ErrorProcessorCauseTest
 		var exception = Assert.ThrowsExactly<StateMachineValidationException>(() => processor.AddError(new ErrorItem(typeof(ErrorProcessorCauseTest), message: "error", cause)));
 
 		Assert.AreSame(cause, exception.InnerException);
+		Assert.IsFalse(processor.HasErrors);
 	}
 
 	[TestMethod]

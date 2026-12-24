@@ -30,6 +30,8 @@ public class DetailedErrorProcessorCoverageTest
 		var processor = new DetailedErrorProcessor(SessionId.FromString("session"));
 
 		processor.ThrowIfErrors();
+
+		Assert.IsFalse(processor.HasErrors);
 	}
 
 	[TestMethod]
@@ -44,12 +46,16 @@ public class DetailedErrorProcessorCoverageTest
 		errorProcessor.AddError(first);
 		errorProcessor.AddError(second);
 
+		Assert.IsTrue(processor.HasErrors);
+
 		var exception = Assert.ThrowsExactly<StateMachineValidationException>(() => processor.ThrowIfErrors());
 
 		Assert.AreSame(sessionId, exception.SessionId);
 		Assert.AreEqual(expected: 2, exception.ValidationMessages.Length);
 		Assert.AreSame(first, exception.ValidationMessages[0]);
 		Assert.AreSame(second, exception.ValidationMessages[1]);
+
+		Assert.IsFalse(processor.HasErrors);
 
 		processor.ThrowIfErrors();
 		Assert.ThrowsExactly<ArgumentNullException>([ExcludeFromCodeCoverage]() => errorProcessor.AddError(null!));

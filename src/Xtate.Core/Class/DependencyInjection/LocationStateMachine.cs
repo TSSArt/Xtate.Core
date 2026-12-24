@@ -45,6 +45,6 @@ public class LocationStateMachine : StateMachineClass
 		base.AddServices(services);
 
 		services.AddModule<ScxmlModule>();
-		services.AddFactory<ScxmlLocationStateMachineGetter>().For<IStateMachine>(SharedWithin.Scope);
+		services.AddFactory<CachedScxmlLocationStateMachineGetter>().For<IStateMachine>(SharedWithin.Scope);
 	}
 }

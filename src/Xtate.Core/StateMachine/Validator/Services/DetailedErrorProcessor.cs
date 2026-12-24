@@ -27,6 +27,8 @@ public class DetailedErrorProcessor(SessionId? sessionId) : IErrorProcessor
 
 #region Interface IErrorProcessor
 
+	public bool HasErrors => _errors is not null;
+
 	public void ThrowIfErrors(Exception? cause = null)
 	{
 		if (_errors is { } errors)
