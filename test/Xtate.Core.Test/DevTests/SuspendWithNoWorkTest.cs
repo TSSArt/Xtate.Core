@@ -16,6 +16,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Threading;
+using System.Xml;
+using Xtate.Actions.System;
 using Xtate.Class;
 using Xtate.DataModel;
 using Xtate.Interpreter;
@@ -102,6 +104,18 @@ public class SuspendWithNoWorkTest
 											    <final id="failed"><onentry><log label="failed" /></onentry></final>
 											  </scxml>
 											  """;
+
+	private const string Sender = """
+								  <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="s">
+								    <state id="s">
+								      <transition event="go">
+								        <log label="sending" />
+								        <send event="ping" target="#_scxml_suspend-receiver" />
+								      </transition>
+								      <transition event="error.communication"><log label="refused" /></transition>
+								    </state>
+								  </scxml>
+								  """;
 
 	private static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(1);
 
@@ -254,10 +268,9 @@ public class SuspendWithNoWorkTest
 		Assert.AreEqual(expected: 0, suspendedEvents.ScheduledBy(sessionId).Count);
 
 		// It works on and still has the event: after the next event it is idle again, hands the event over and is suspended.
-		// While the tree settles it takes the events of state machines only, so this one is sent as one of them.
 		suspendedEvents.Refuses = false;
 
-		await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"ping")) { Type = EventType.External, OriginType = Const.ScxmlIoProcessorId }, CancellationToken.None);
+		await Send(dispatcher, sessionId, name: @"ping");
 		await labels.WaitFor(label: @"ping", count: 1);
 
 		await clock.AdvanceUntil(result, IdleTimeout);
@@ -276,9 +289,9 @@ public class SuspendWithNoWorkTest
 	[TestMethod]
 	[DoNotParallelize]
 	[Timeout(30000)]
-	public async Task TreeThatSettles_RefusesAnEventFromOutsideAndWorksOnAfterAnEventOfAStateMachine()
+	public async Task EventFromOutsideWhileTheTreeSettles_IsTakenAndTheTreeWorksOn()
 	{
-		var sessionId = SessionId.FromString(@"suspend-settling-refuses");
+		var sessionId = SessionId.FromString(@"suspend-settling-takes-event");
 		var labels = new Labels();
 		var suspendedEvents = new SharedServicesRecorder();
 		var clock = new SchedulerClock();
@@ -299,24 +312,20 @@ public class SuspendWithNoWorkTest
 
 		await clock.AdvanceUntil(suspendedEvents.Asked, IdleTimeout);
 
-		// The sender of an event from outside is told at once, and sends it again later.
-		await Assert.ThrowsExactlyAsync<EventRefusedException>(() => Send(dispatcher, sessionId, name: @"ping").AsTask());
-		Assert.AreEqual(expected: 0, labels.Count(@"ping"));
-
-		// An event of a state machine is taken; with it something happened in the tree, so the tree is not suspended.
-		await dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"ping")) { Type = EventType.External, OriginType = Const.ScxmlIoProcessorId }, CancellationToken.None);
+		// The event is taken, whoever sent it; with it something happened in the tree, so the tree is not suspended.
+		await Send(dispatcher, sessionId, name: @"ping");
 		await labels.WaitFor(label: @"ping", count: 1);
 
 		suspendedEvents.Release();
 
-		// It works on, and every event is let in again; the delayed event stays handed over.
-		await Send(dispatcher, sessionId, name: @"ping", untilLetIn: true);
+		// It works on; the delayed event stays handed over.
+		await Send(dispatcher, sessionId, name: @"ping");
 		await labels.WaitFor(label: @"ping", count: 2);
 
 		Assert.IsFalse(result.IsCompleted);
 		Assert.AreEqual(expected: 1, suspendedEvents.ScheduledBy(sessionId).Count);
 
-		// Idle again, it is suspended, and then lets no event in.
+		// Idle again, it is suspended.
 		await clock.AdvanceUntil(result, IdleTimeout);
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(() => result);
 
@@ -416,6 +425,295 @@ public class SuspendWithNoWorkTest
 		await host.Stop();
 	}
 
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task EventWhileTheTreeFallsAsleep_WaitsForItAndGoesToTheResumedMachine()
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var sessionId = SessionId.FromString(@"suspend-event-while-asleep");
+		var labels = new Labels();
+		var directory = new SharedServicesRecorder();
+		var clock = new SchedulerClock();
+
+		await using var container = CreateContainer(storageProvider, labels, directory, clock);
+
+		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
+		await host.Start();
+
+		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
+
+		await scopeManager.Start(new ScxmlStringStateMachine(WithDelayedEvent) { SessionId = sessionId }, SecurityContext.Standard);
+
+		// The tree closed itself and left the memory; the directory is being told.
+		directory.HoldSuspended();
+		await clock.AdvanceUntil(directory.SuspendedAsked, IdleTimeout);
+
+		var send = Send(dispatcher, sessionId, name: @"ping").AsTask();
+
+		Assert.IsFalse(send.IsCompleted);
+
+		directory.ReleaseSuspended();
+		await send;
+		await labels.WaitFor(label: @"ping", count: 1);
+
+		CollectionAssert.AreEqual(
+			new[] { "claimed:suspend-event-while-asleep", "suspended:suspend-event-while-asleep", "claimed:suspend-event-while-asleep" }, directory.Log.ToArray());
+		Assert.AreEqual(expected: 1, labels.Count(@"ping"));
+
+		await host.Stop();
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task EventOfAnInvokeWhileItsTreeFallsAsleep_IsRefusedAtOnce()
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var sessionId = SessionId.FromString(@"suspend-invoke-while-asleep");
+		var labels = new Labels();
+		var directory = new SharedServicesRecorder();
+		var clock = new SchedulerClock();
+
+		await using var container = CreateContainer(storageProvider, labels, directory, clock);
+
+		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
+		await host.Start();
+
+		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
+
+		await scopeManager.Start(new ScxmlStringStateMachine(WithDelayedEvent) { SessionId = sessionId }, SecurityContext.Standard);
+
+		directory.HoldSuspended();
+		await clock.AdvanceUntil(directory.SuspendedAsked, IdleTimeout);
+
+		// The invoke is a part of the tree: the end of the tree may wait for it, so it does not wait for the end.
+		var ofInvoke = new IncomingEvent(new EventEntity(@"ping")) { Type = EventType.External, InvokeId = InvokeId.FromString(@"watch") };
+
+		await Assert.ThrowsExactlyAsync<EventRefusedException>(() => dispatcher.Dispatch(sessionId, ofInvoke, CancellationToken.None).AsTask());
+
+		directory.ReleaseSuspended();
+		await host.Suspend();
+
+		Assert.AreEqual(expected: 0, labels.Count(@"ping"));
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task EventThatWaitsForATreeThatFallsAsleep_IsGivenUpWithItsToken()
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var sessionId = SessionId.FromString(@"suspend-event-cancelled");
+		var labels = new Labels();
+		var directory = new SharedServicesRecorder();
+		var clock = new SchedulerClock();
+
+		await using var container = CreateContainer(storageProvider, labels, directory, clock);
+
+		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
+		await host.Start();
+
+		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
+
+		await scopeManager.Start(new ScxmlStringStateMachine(WithDelayedEvent) { SessionId = sessionId }, SecurityContext.Standard);
+
+		directory.HoldSuspended();
+		await clock.AdvanceUntil(directory.SuspendedAsked, IdleTimeout);
+
+		using var cancellation = new CancellationTokenSource();
+		var send = dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(@"ping")) { Type = EventType.External }, cancellation.Token).AsTask();
+
+		Assert.IsFalse(send.IsCompleted);
+
+		cancellation.Cancel();
+
+		await Assert.ThrowsAsync<OperationCanceledException>(() => send);
+
+		directory.ReleaseSuspended();
+		await host.Suspend();
+
+		Assert.AreEqual(expected: 0, labels.Count(@"ping"));
+	}
+
+	/// <summary>
+	///     The host waits for the machine that sends, and the machine waits for the tree that falls asleep: that tree waits
+	///     for nobody, so all of them end.
+	/// </summary>
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task HostSuspendedWhileAMachineSendsToATreeThatFallsAsleep_TheMachineIsRefusedAndTheHostIsSuspended()
+	{
+		var receiver = SessionId.FromString(@"suspend-receiver");
+		var sender = SessionId.FromString(@"suspend-sender");
+		var labels = new Labels();
+		var directory = new SharedServicesRecorder();
+		var clock = new SchedulerClock();
+
+		await using var container = CreateContainer(new StateMachinePersistenceTest.TestStorage(), labels, directory, clock);
+
+		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
+		await host.Start();
+
+		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
+		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
+
+		await scopeManager.Start(new ScxmlStringStateMachine(WithDelayedEvent) { SessionId = receiver }, SecurityContext.Standard);
+
+		directory.HoldSuspended();
+		await clock.AdvanceUntil(directory.SuspendedAsked, IdleTimeout);
+
+		var maySend = SecurityContext.Create(SecurityContext.Standard.Permissions | SecurityPermissions.SendEventsToSessions);
+		await scopeManager.Start(new ScxmlStringStateMachine(Sender) { SessionId = sender }, maySend);
+		await Send(dispatcher, sender, name: @"go");
+		await labels.WaitFor(label: @"sending", count: 1);
+
+		var suspend = host.Suspend().AsTask();
+
+		directory.ReleaseSuspended();
+		await suspend;
+
+		// Not taken, and not lost without a word: the sender knows.
+		Assert.AreEqual(expected: 0, labels.Count(@"ping"));
+		Assert.AreEqual(expected: 1, labels.Count(@"refused"));
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task DestroyOfASleepingMachine_EndsItAndRemovesWhatIsKept()
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var sessionId = SessionId.FromString(@"suspend-destroy-asleep");
+		var labels = new Labels();
+		var directory = new SharedServicesRecorder();
+		var clock = new SchedulerClock();
+
+		await using var container = CreateContainer(storageProvider, labels, directory, clock);
+
+		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
+		await host.Start();
+
+		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
+
+		var started = await scopeManager.Start(new ScxmlStringStateMachine(WithDelayedEvent) { SessionId = sessionId }, SecurityContext.Standard);
+		await SuspendedAfterIdleTime(clock, started);
+		Assert.IsTrue(storageProvider.ContainsPartition("sm-" + sessionId));
+
+		await scopeManager.Destroy(sessionId);
+
+		Assert.IsFalse(storageProvider.ContainsPartition("sm-" + sessionId), message: "The storage of the destroyed machine was kept.");
+		Assert.AreEqual(expected: 1, directory.MachineEndedCount(sessionId));
+		Assert.AreEqual(expected: 1, directory.EventsDroppedFor(sessionId));
+
+		// Nothing holds the session any more.
+		await scopeManager.Start(new ScxmlStringStateMachine(WithDelayedEvent) { SessionId = sessionId }, SecurityContext.Standard);
+
+		await host.Stop();
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task DestroyWhileTheTreeFallsAsleep_EndsTheMachine()
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var sessionId = SessionId.FromString(@"suspend-destroy-falling-asleep");
+		var labels = new Labels();
+		var directory = new SharedServicesRecorder();
+		var clock = new SchedulerClock();
+
+		await using var container = CreateContainer(storageProvider, labels, directory, clock);
+
+		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
+		await host.Start();
+
+		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
+
+		await scopeManager.Start(new ScxmlStringStateMachine(WithDelayedEvent) { SessionId = sessionId }, SecurityContext.Standard);
+
+		directory.HoldSuspended();
+		await clock.AdvanceUntil(directory.SuspendedAsked, IdleTimeout);
+
+		var destroy = scopeManager.Destroy(sessionId).AsTask();
+
+		directory.ReleaseSuspended();
+		await destroy;
+
+		Assert.IsFalse(storageProvider.ContainsPartition("sm-" + sessionId), message: "The storage of the destroyed machine was kept.");
+		Assert.AreEqual(expected: 1, directory.MachineEndedCount(sessionId));
+
+		await host.Stop();
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task DestroyOfAnUnknownSession_DoesNothing()
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var sessionId = SessionId.FromString(@"suspend-destroy-unknown");
+		var labels = new Labels();
+		var directory = new SharedServicesRecorder();
+		var clock = new SchedulerClock();
+
+		await using var container = CreateContainer(storageProvider, labels, directory, clock);
+
+		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
+		await host.Start();
+
+		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
+
+		await scopeManager.Destroy(sessionId);
+
+		Assert.AreEqual(expected: 0, directory.Log.Count);
+
+		await host.Stop();
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task DestroyByAnotherMachine_OfASleepingMachine_RemovesWhatIsKept()
+	{
+		var storageProvider = new StateMachinePersistenceTest.TestStorage();
+		var sessionId = SessionId.FromString(@"suspend-destroy-by-machine");
+		var labels = new Labels();
+		var directory = new SharedServicesRecorder();
+		var clock = new SchedulerClock();
+
+		await using var container = CreateContainer(storageProvider, labels, directory, clock);
+
+		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
+		await host.Start();
+
+		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
+
+		var started = await scopeManager.Start(new ScxmlStringStateMachine(WithDelayedEvent) { SessionId = sessionId }, SecurityContext.Standard);
+		await SuspendedAfterIdleTime(clock, started);
+
+		var destroyer = await scopeManager.Start(
+							new ScxmlStringStateMachine(
+								"""
+								<scxml version="1.0" xmlns="http://www.w3.org/2005/07/scxml" xmlns:sys="http://xtate.net/scxml/system" datamodel="null" initial="s">
+								  <state id="s">
+								    <onentry><sys:destroy sessionId="suspend-destroy-by-machine"/></onentry>
+								    <transition target="f"/>
+								  </state>
+								  <final id="f"/>
+								</scxml>
+								"""), SecurityContext.FullAccess);
+		await destroyer.GetResult();
+
+		Assert.IsFalse(storageProvider.ContainsPartition("sm-" + sessionId), message: "The storage of the destroyed machine was kept.");
+
+		await host.Stop();
+	}
+
 	private static Container CreateContainer(IStorageProvider storageProvider,
 											 Labels labels,
 											 SharedServicesRecorder suspendedEvents,
@@ -436,6 +734,8 @@ public class SuspendWithNoWorkTest
 																						 services.AddSharedImplementation<IdleTimeoutOption>(SharedWithin.Scope).For<ISuspendOnIdleTimeout>();
 																					 }
 
+																					 services.AddImplementationSync<DestroyAction.Provider>().For<IActionProvider>();
+																					 services.AddTypeSync<DestroyAction, XmlReader>();
 																					 suspendedEvents.AddTo(services);
 																					 services.AddConstant<ILogController>(labels);
 																					 services.AddConstant<TimeProvider>(clock);
@@ -452,27 +752,6 @@ public class SuspendWithNoWorkTest
 
 	private static ValueTask Send(IStateMachineDispatcher dispatcher, SessionId sessionId, string name) =>
 		dispatcher.Dispatch(sessionId, new IncomingEvent(new EventEntity(name)) { Type = EventType.External }, CancellationToken.None);
-
-	/// <summary>Sends the event as its sender does: again, as long as it is refused.</summary>
-	private static async Task Send(IStateMachineDispatcher dispatcher,
-								   SessionId sessionId,
-								   string name,
-								   bool untilLetIn)
-	{
-		while (untilLetIn)
-		{
-			try
-			{
-				await Send(dispatcher, sessionId, name);
-
-				return;
-			}
-			catch (EventRefusedException)
-			{
-				await Task.Yield();
-			}
-		}
-	}
 
 	private sealed class IdleTimeoutOption : ISuspendOnIdleTimeout
 	{

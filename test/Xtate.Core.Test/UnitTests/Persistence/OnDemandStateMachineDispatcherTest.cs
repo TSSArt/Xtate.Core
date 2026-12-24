@@ -47,7 +47,9 @@ public class OnDemandStateMachineDispatcherTest
 							 LoggerBase = Mock.Of<ILogger<StateMachineDispatcher>>(),
 							 StateMachineCollection = new StateMachineCollection(),
 							 DeadLetterQueue = deadLetters.Object,
-							 ScopeManager = scopeManager.Object
+							 ScopeManager = scopeManager.Object,
+							 StateMachineTreeCollection = new StateMachineTreeCollection { StateMachineTreeFactory = _ => throw new NotSupportedException() },
+							 Logger = Mock.Of<ILogger<OnDemandStateMachineDispatcher>>()
 						 };
 
 		await dispatcher.Dispatch(sessionId, incomingEvent, CancellationToken.None);

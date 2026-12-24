@@ -56,7 +56,7 @@ public class StateMachineTreeStagesTest
 
 		_clock.Advance(TimeSpan.FromMinutes(4));
 
-		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent());
 		tree.EventQueued();
 
 		_clock.Advance(TimeSpan.FromMinutes(4));
@@ -116,7 +116,7 @@ public class StateMachineTreeStagesTest
 		var tree = await Join(Timeout.InfiniteTimeSpan, Root, new Readiness(ready: true));
 
 		tree.NoteActivity();
-		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent());
 		tree.EventQueued();
 		tree.InvokeStarted(Root, Invoke, new Readiness(ready: true));
 		tree.InvokeEnded(Root, Invoke);
@@ -187,7 +187,7 @@ public class StateMachineTreeStagesTest
 		Assert.IsFalse(tree.ClosedForIdleness);
 
 		// Ready or not: every event is let in until the machines left.
-		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent());
 		tree.EventQueued();
 	}
 
@@ -206,8 +206,7 @@ public class StateMachineTreeStagesTest
 
 		// Its delayed events are given away and no machine got work: it had nothing to do, whoever told it to suspend.
 		Assert.IsTrue(tree.ClosedForIdleness);
-		Assert.IsFalse(tree.TryAdmitEvent(fromStateMachine: true));
-		Assert.IsFalse(tree.TryAdmitEvent(fromStateMachine: false));
+		Assert.IsFalse(tree.TryAdmitEvent());
 	}
 
 	[TestMethod]
@@ -218,7 +217,7 @@ public class StateMachineTreeStagesTest
 
 		_clock.Advance(TimeSpan.Zero);
 
-		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: true));
+		Assert.IsTrue(tree.TryAdmitEvent());
 		tree.EventQueued();
 		tree.RequestSuspend();
 		handOver.SetResult();
@@ -226,7 +225,7 @@ public class StateMachineTreeStagesTest
 		// The tree is suspended, but not for having nothing to do: every event is let in, the machines keep them.
 		Assert.IsTrue(tree.IsSuspendRequested);
 		Assert.IsFalse(tree.ClosedForIdleness);
-		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent());
 		tree.EventQueued();
 	}
 
@@ -254,7 +253,7 @@ public class StateMachineTreeStagesTest
 		handOver.SetResult();
 
 		Assert.IsFalse(tree.IsSuspendRequested);
-		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent());
 		tree.EventQueued();
 		Assert.AreEqual(expected: 1, _recorder.Records.Count(static record => record.EventId == SuspendGivenUpEventId));
 
@@ -270,7 +269,15 @@ public class StateMachineTreeStagesTest
 	public async Task InvokeThatStartsOrEndsWhileTheTreeSettles_KeepsTheTreeUntilItsNextIdleTime(bool started)
 	{
 		var handOver = new TaskCompletionSource();
-		var tree = await Join(TimeSpan.FromMinutes(1), Root, new Readiness(ready: true), handOver: () => new ValueTask(handOver.Task));
+		var handOvers = 0;
+
+		var tree = await Join(
+			TimeSpan.FromMinutes(1), Root, new Readiness(ready: true), handOver: () =>
+																				 {
+																					 handOvers++;
+
+																					 return new ValueTask(handOver.Task);
+																				 });
 
 		if (!started)
 		{
@@ -279,8 +286,8 @@ public class StateMachineTreeStagesTest
 
 		_clock.Advance(TimeSpan.FromMinutes(1));
 
-		// Stage one began: an event from outside is refused.
-		Assert.IsFalse(tree.TryAdmitEvent(fromStateMachine: false));
+		// Stage one began.
+		Assert.AreEqual(expected: 1, handOvers);
 
 		if (started)
 		{
@@ -294,7 +301,7 @@ public class StateMachineTreeStagesTest
 		handOver.SetResult();
 
 		Assert.IsFalse(tree.IsSuspendRequested);
-		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent());
 		tree.EventQueued();
 
 		_clock.Advance(TimeSpan.FromSeconds(59));
@@ -326,9 +333,6 @@ public class StateMachineTreeStagesTest
 
 		Assert.AreEqual(expected: 1, handOvers);
 		Assert.IsFalse(tree.IsSuspendRequested);
-
-		// Stage one is still under way: only an event of a state machine is let in.
-		Assert.IsFalse(tree.TryAdmitEvent(fromStateMachine: false));
 
 		handOver.SetResult();
 
@@ -483,7 +487,7 @@ public class StateMachineTreeStagesTest
 															   {
 																   for (var i = 0; i < eventsPerThread; i++)
 																   {
-																	   if (!tree.TryAdmitEvent(fromStateMachine: (i + thread) % 2 == 0))
+																	   if (!tree.TryAdmitEvent())
 																	   {
 																		   continue;
 																	   }
@@ -515,7 +519,7 @@ public class StateMachineTreeStagesTest
 
 			Assert.IsTrue(tree.IsSuspendRequested);
 			Assert.IsTrue(tree.ClosedForIdleness);
-			Assert.IsFalse(tree.TryAdmitEvent(fromStateMachine: true));
+			Assert.IsFalse(tree.TryAdmitEvent());
 		}
 
 		Assert.AreEqual(expected: 0, closedWithEventOnItsWay);

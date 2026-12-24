@@ -229,7 +229,7 @@ public class OnDemandEventScheduler : PersistedEventScheduler, ISuspendReadiness
 			{
 				// Only the hand-over takes an event that waits away, and it does not run now. Once the tree let the event in,
 				// the tree is not suspended, so the event may be in neither set for a moment.
-				if (Volatile.Read(ref _waiting).Contains(scheduledEvent) && !StateMachineTree.IsSuspendRequested && StateMachineTree.TryAdmitEvent(fromStateMachine: true))
+				if (Volatile.Read(ref _waiting).Contains(scheduledEvent) && !StateMachineTree.IsSuspendRequested && StateMachineTree.TryAdmitEvent())
 				{
 					Remove(ref _waiting, scheduledEvent);
 					ImmutableInterlocked.Update(ref _onTheirWay, static (onTheirWay, added) => onTheirWay.Add(added), (ScheduledEvent)scheduledEvent);

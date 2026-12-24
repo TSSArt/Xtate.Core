@@ -71,7 +71,7 @@ public class OnDemandEventQueue(ITransactionalStorage storage) : PersistedEventQ
 	{
 		var tree = StateMachineTree;
 
-		if (!tree.TryAdmitEvent(incomingEvent.OriginType == Const.ScxmlIoProcessorId))
+		if (!tree.TryAdmitEvent())
 		{
 			throw new EventRefusedException(Resources.Exception_StateMachineTreeIsBeingSuspended);
 		}

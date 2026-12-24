@@ -16,6 +16,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.DataModel;
+using Xtate.IoC;
+using Xtate.Logging;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
@@ -25,13 +27,57 @@ namespace Xtate.Persistence.Services;
 /// <summary>
 ///     Delivers events in a host that keeps its state machines in memory only while they have work. An event for a state
 ///     machine that is not in memory resumes the tree of the machine first
-///     (<see cref="IOnDemandStateMachineScopeManager" />). An event for a session that is in no known tree goes to the
-///     dead letters, as an event for a session that never was.
+///     (<see cref="IOnDemandStateMachineScopeManager" />). An event that comes just when the tree suspends itself waits
+///     until the tree left the memory, and resumes it. An event for a session that is in no known tree goes to the dead
+///     letters, as an event for a session that never was.
 /// </summary>
 [InstantiatedByIoC]
 public class OnDemandStateMachineDispatcher : StateMachineDispatcher
 {
+	private const int EventWaitsEventId = 15621;
+
 	public required IOnDemandStateMachineScopeManager ScopeManager { private get; [SetByIoC] init; }
+
+	public required StateMachineTreeCollection StateMachineTreeCollection { private get; [SetByIoC] init; }
+
+	public required ILogger<OnDemandStateMachineDispatcher> Logger { private get; [SetByIoC] init; }
+
+	/// <summary>
+	///     A tree that closed itself had nothing to do, so its end waits for no sender, and the sender may wait for that
+	///     end. The exception is an invoke of the state machine: it is a part of the tree, and the end of the tree waits for
+	///     it. A tree that was told to suspend may have a machine that waits for the sender. Both are refused at once.
+	/// </summary>
+	/// <exception cref="EventRefusedException">
+	///     The tree of the state machine is being suspended with the host, or on demand, or the event is of an invoke of a
+	///     tree that suspends itself: the sender sends the event again.
+	/// </exception>
+	public override async ValueTask Dispatch(SessionId sessionId, IIncomingEvent incomingEvent, CancellationToken token)
+	{
+		while (true)
+		{
+			// Found first: when the event is refused, the tree may be gone already.
+			var tree = StateMachineTreeCollection.Find(sessionId);
+
+			try
+			{
+				await base.Dispatch(sessionId, incomingEvent, token).ConfigureAwait(false);
+
+				return;
+			}
+			catch (EventRefusedException) when (tree is { ClosedForIdleness: true } && incomingEvent.InvokeId is null)
+			{
+				if (Logger.IsEnabled(Level.Debug))
+				{
+					await Logger.Write(
+									Level.Debug, EventWaitsEventId,
+									$@"The tree of the state machine is just suspending itself: the event waits and resumes it. SessionId: [{sessionId:@sessionId}], EventName: [{incomingEvent.Name:@eventName}].")
+								.ConfigureAwait(false);
+				}
+			}
+
+			await tree.Ended.WaitAsync(token).ConfigureAwait(false);
+		}
+	}
 
 	/// <exception cref="EventRefusedException">
 	///     The host is being suspended and resumes nothing, or the state machine is not in memory yet, though its root is:

@@ -165,6 +165,39 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 #region Interface IStateMachineScopeManager
 
+	/// <summary>
+	///     A state machine that sleeps is resumed first: it ends as one in memory does, and nothing of it is kept. One
+	///     whose tree is just suspending itself is waited for.
+	/// </summary>
+	/// <exception cref="EventRefusedException">The state machine sleeps, and the host is being suspended: it stays kept.</exception>
+	/// <exception cref="StateMachineInAnotherHostException">The tree of the state machine is in memory of another host.</exception>
+	public override async ValueTask Destroy(SessionId sessionId, Exception? reason = null)
+	{
+		while (true)
+		{
+			if (StateMachineTreeCollection.Find(sessionId) is null)
+			{
+				await ResumeTree(sessionId).ConfigureAwait(false);
+			}
+
+			// Found before the destroy: when the machine turns out to be suspended, its tree may be gone already.
+			var tree = StateMachineTreeCollection.Find(sessionId);
+
+			if (tree is not { ClosedForIdleness: true })
+			{
+				try
+				{
+					await base.Destroy(sessionId, reason).ConfigureAwait(false);
+
+					return;
+				}
+				catch (StateMachineSuspendedException) when (tree is { ClosedForIdleness: true }) { }
+			}
+
+			await tree.Ended.ConfigureAwait(false);
+		}
+	}
+
 	/// <summary>The host stops: the trees not resumed yet at its start are not resumed into it.</summary>
 	public override async ValueTask DestroyAll(Exception? reason = null)
 	{

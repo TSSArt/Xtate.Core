@@ -199,26 +199,25 @@ public class StateMachineTreeIdleTest
 	}
 
 	[TestMethod]
-	public async Task StageOne_OnlyAnEventOfAStateMachineIsLetIn_AndTheTreeWorksOnAfterIt()
+	public async Task StageOne_AnEventIsLetIn_AndTheTreeWorksOnAfterIt()
 	{
 		var handOver = new TaskCompletionSource();
 		var tree = await Join(TimeSpan.Zero, Root, new Readiness(ready: true), handOver: () => new ValueTask(handOver.Task));
 
-		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent());
 		tree.EventQueued();
 
 		// Stage one lasts until the delayed events are given away.
 		_clock.Advance(TimeSpan.Zero);
 
-		Assert.IsFalse(tree.TryAdmitEvent(fromStateMachine: false));
-		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: true));
+		Assert.IsTrue(tree.TryAdmitEvent());
 		tree.EventQueued();
 
 		handOver.SetResult();
 
-		// Something happened in the tree since stage one began: it is not suspended, and every event is let in again.
+		// Something happened in the tree since stage one began: it is not suspended.
 		Assert.IsFalse(tree.IsSuspendRequested);
-		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent());
 		tree.EventQueued();
 	}
 
@@ -251,7 +250,7 @@ public class StateMachineTreeIdleTest
 		handOver.SetResult();
 
 		Assert.IsFalse(tree.IsSuspendRequested);
-		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent());
 	}
 
 	[TestMethod]
@@ -259,7 +258,7 @@ public class StateMachineTreeIdleTest
 	{
 		var tree = await Join(TimeSpan.Zero, Root, new Readiness(ready: true));
 
-		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent());
 		_clock.Advance(TimeSpan.Zero);
 
 		Assert.IsFalse(tree.IsSuspendRequested);
@@ -278,8 +277,7 @@ public class StateMachineTreeIdleTest
 		_clock.Advance(TimeSpan.Zero);
 
 		Assert.IsTrue(tree.IsSuspendRequested);
-		Assert.IsFalse(tree.TryAdmitEvent(fromStateMachine: false));
-		Assert.IsFalse(tree.TryAdmitEvent(fromStateMachine: true));
+		Assert.IsFalse(tree.TryAdmitEvent());
 	}
 
 	[TestMethod]
@@ -291,7 +289,7 @@ public class StateMachineTreeIdleTest
 		_clock.Advance(TimeSpan.Zero);
 
 		Assert.IsFalse(tree.IsSuspendRequested);
-		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent());
 		tree.EventQueued();
 
 		refuses = false;
@@ -349,7 +347,7 @@ public class StateMachineTreeIdleTest
 
 		// Every event is still let in: the machines are suspended ready or not, as before.
 		Assert.AreEqual(expected: 0, handedOver);
-		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent());
 	}
 
 	[TestMethod]
@@ -363,7 +361,7 @@ public class StateMachineTreeIdleTest
 		handOver.SetResult();
 
 		Assert.IsFalse(tree.IsSuspendRequested);
-		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent());
 	}
 
 	[TestMethod]
@@ -378,7 +376,7 @@ public class StateMachineTreeIdleTest
 		handOver.SetResult();
 
 		Assert.IsFalse(tree.IsSuspendRequested);
-		Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+		Assert.IsTrue(tree.TryAdmitEvent());
 	}
 
 	[TestMethod]
@@ -405,7 +403,7 @@ public class StateMachineTreeIdleTest
 		for (var i = 0; i < 100; i++)
 		{
 			tree.NoteActivity();
-			Assert.IsTrue(tree.TryAdmitEvent(fromStateMachine: false));
+			Assert.IsTrue(tree.TryAdmitEvent());
 			tree.EventQueued();
 		}
 
@@ -445,7 +443,7 @@ public class StateMachineTreeIdleTest
 													  tree.NoteActivity();
 
 													  // The tree may be suspended already, if this thread was held up for its idle time.
-													  if (tree.TryAdmitEvent(fromStateMachine: false))
+													  if (tree.TryAdmitEvent())
 													  {
 														  tree.EventQueued();
 													  }

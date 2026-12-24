@@ -26,7 +26,7 @@ namespace Xtate.Persistence.Services;
 ///     <para>
 ///         It suspends itself when every machine has nothing to do for the idle time. That is done in two stages, since
 ///         the machines are asked one after another and an event may come meanwhile. Stage one: the tree settles, it
-///         takes events only from its own machines and gives its delayed events away. Stage two: the machines are asked
+///         gives its delayed events away and still takes every event. Stage two: the machines are asked
 ///         again; if nothing happened in the tree since stage one began, it is closed for every event and suspended.
 ///         Otherwise, it works on.
 ///     </para>
@@ -407,18 +407,17 @@ public class StateMachineTree(SessionId root)
 	}
 
 	/// <summary>
-	///     An event comes for a machine of the tree. While the tree settles, only an event of its own machines is let
-	///     in; once the tree is closed, none is.
+	///     An event comes for a machine of the tree. A tree that settles works on with it; once the tree is closed, no
+	///     event is let in.
 	/// </summary>
-	/// <param name="fromStateMachine">Whether the event was sent by a state machine or by its invoke: SCXML Event I/O.</param>
 	/// <returns>
 	///     <see langword="true" /> when the event is let in: <see cref="EventQueued" /> follows once it is in the queue.
 	/// </returns>
-	internal bool TryAdmitEvent(bool fromStateMachine)
+	internal bool TryAdmitEvent()
 	{
 		lock (_machines)
 		{
-			if (_stage == Stage.Closed || (_stage == Stage.Settling && !fromStateMachine))
+			if (_stage == Stage.Closed)
 			{
 				return false;
 			}
@@ -588,10 +587,10 @@ public class StateMachineTree(SessionId root)
 
 	private enum Stage
 	{
-		/// <summary>Every event is let in.</summary>
+		/// <summary>The tree has work, or its idle time is not up.</summary>
 		Working,
 
-		/// <summary>The tree may be idle: only an event of its own machines is let in.</summary>
+		/// <summary>The tree may be idle: whatever happens in it now, an event too, keeps it in memory.</summary>
 		Settling,
 
 		/// <summary>The tree is being suspended: no event is let in.</summary>
