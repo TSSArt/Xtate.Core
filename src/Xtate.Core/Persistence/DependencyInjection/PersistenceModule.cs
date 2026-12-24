@@ -32,7 +32,7 @@ using Xtate.StateMachineHost.Services;
 namespace Xtate.Persistence.DependencyInjection;
 
 [InstantiatedByIoC]
-public class PersistenceModule : Module<StateMachineInterpreterModule, PersistenceInterpreterModelBuilderModule, DataModelHandlersModule, IoCModule>
+public class PersistenceModule : Module<StateMachineInterpreterModule, PersistenceInterpreterModelBuilderModule, DataModelHandlersModule, IoCModule, TransformArgsModule>
 {
 	protected override void AddServices()
 	{

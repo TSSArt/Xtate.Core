@@ -17,8 +17,9 @@
 
 using Xtate.IoC;
 using Xtate.IoC.AncestorTracker;
-using Xtate.IoC.DependencyInjection;
 using Xtate.IoC.TransformArgs.DependencyInjection;
+using Xtate.Persistence.DependencyInjection;
+using Xtate.StateMachineHost.DependencyInjection;
 
 namespace Xtate.Core.Test;
 
@@ -26,9 +27,19 @@ namespace Xtate.Core.Test;
 public class AncestorTest
 {
 	[TestMethod]
+	public async Task StateMachinesWithoutPersistence_DoNotPayForTheAncestorTracker()
+	{
+		await using var plain = Container.Create<StateMachineProcessorModule>();
+		await using var persisted = Container.Create<PersistenceModule>();
+
+		Assert.IsNull(await plain.GetService<IAncestorTracker>());
+		Assert.IsNotNull(await persisted.GetService<IAncestorTracker>());
+	}
+
+	[TestMethod]
 	public async Task Method2Test()
 	{
-		await using var container = Container.Create<IoCModule>(s =>
+		await using var container = Container.Create<TransformArgsModule>(s =>
 																{
 																	s.AddType<Anc>();
 																	s.AddType<Child>();
@@ -44,7 +55,7 @@ public class AncestorTest
 	[TestMethod]
 	public async Task Method3Test()
 	{
-		await using var container = Container.Create<IoCModule>(s =>
+		await using var container = Container.Create<TransformArgsModule>(s =>
 																{
 																	s.AddType<Anc2>();
 																	s.AddType<Child2>();
@@ -63,7 +74,7 @@ public class AncestorTest
 	[TestMethod]
 	public async Task Method4Test()
 	{
-		await using var container = Container.Create<IoCModule>(s =>
+		await using var container = Container.Create<TransformArgsModule>(s =>
 																{
 																	s.AddType<Anc3>();
 																	s.AddType<Child3>();
@@ -86,7 +97,7 @@ public class AncestorTest
 	[TestMethod]
 	public async Task MethodATest()
 	{
-		await using var container = Container.Create<IoCModule>(s =>
+		await using var container = Container.Create<TransformArgsModule>(s =>
 																{
 																	s.AddType<ConfigFileReader>();
 																	s.AddType<SettingsFileReader>();

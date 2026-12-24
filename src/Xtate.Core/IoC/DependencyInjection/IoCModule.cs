@@ -15,11 +15,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using Xtate.IoC.AncestorTracker.DependencyInjection;
 using Xtate.IoC.Options.DependencyInjection;
 using Xtate.IoC.ServiceArray.DependencyInjection;
 using Xtate.IoC.Tools.DependencyInjection;
-using Xtate.IoC.TransformArgs.DependencyInjection;
 
 namespace Xtate.IoC.DependencyInjection;
 
@@ -28,10 +26,8 @@ public class IoCModule : Module
 {
 	protected override void AddServices()
 	{
-		Services.AddModule<AncestorTrackerModule>();
 		Services.AddModule<OptionsModule>();
 		Services.AddModule<ServiceArrayModule>();
 		Services.AddModule<ToolsModule>();
-		Services.AddModule<TransformArgsModule>();
 	}
 }

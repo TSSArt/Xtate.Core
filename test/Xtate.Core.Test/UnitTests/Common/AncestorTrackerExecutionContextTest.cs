@@ -18,7 +18,7 @@
 using System.Threading;
 using Xtate.IoC;
 using Xtate.IoC.AncestorTracker;
-using Xtate.IoC.DependencyInjection;
+using Xtate.IoC.AncestorTracker.DependencyInjection;
 
 namespace Xtate.Core.Test.UnitTests.Common;
 
@@ -31,7 +31,7 @@ public class AncestorTrackerExecutionContextTest
 	[TestMethod]
 	public async Task ValueAFactorySets_StaysWhenTheServiceIsCreated()
 	{
-		await using var container = Container.Create<IoCModule>(static services =>
+		await using var container = Container.Create<AncestorTrackerModule>(static services =>
 																{
 																	services.AddTypeSync<Outer>();
 																	services.AddTypeSync<SetsAmbient>();
@@ -49,7 +49,7 @@ public class AncestorTrackerExecutionContextTest
 	public async Task ServiceCreatedAfterADependencyEndedOnAnotherThread_KnowsItsAncestor()
 	{
 		var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-		await using var container = Container.Create<IoCModule>(services =>
+		await using var container = Container.Create<AncestorTrackerModule>(services =>
 																{
 																	services.AddConstant(pending);
 																	services.AddType<SlowParent>();
@@ -72,7 +72,7 @@ public class AncestorTrackerExecutionContextTest
 	[TestMethod]
 	public async Task CallerThatSuppressedTheFlow_GetsServicesThatKnowTheirAncestor()
 	{
-		await using var container = Container.Create<IoCModule>(static services =>
+		await using var container = Container.Create<AncestorTrackerModule>(static services =>
 																{
 																	services.AddType<PlainParent>();
 																	services.AddType<PlainChild>();
@@ -94,7 +94,7 @@ public class AncestorTrackerExecutionContextTest
 	[TestMethod]
 	public async Task CreatedServices_LeaveTheExecutionContextOfTheCaller()
 	{
-		await using var container = Container.Create<IoCModule>(static services =>
+		await using var container = Container.Create<AncestorTrackerModule>(static services =>
 																{
 																	services.AddTypeSync<Parent>();
 																	services.AddTypeSync<Child>();
