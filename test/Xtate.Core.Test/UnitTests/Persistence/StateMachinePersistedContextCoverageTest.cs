@@ -21,6 +21,7 @@ using Xtate.DataModel;
 using Xtate.DataModel.Services;
 using Xtate.Interpreter;
 using Xtate.Interpreter.Model;
+using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.Persistence.Extensions;
 using Xtate.Persistence.Internal;
@@ -168,7 +169,7 @@ public class StateMachinePersistedContextCoverageTest
 				   StateMachineSessionId = Mock.Of<IStateMachineSessionId>(static value => value.SessionId == SessionId.FromString("persisted-session")),
 				   InterpreterModel = Mock.Of<IInterpreterModel>(value => value.EntityMap == entityMap),
 				   Storage = storage,
-				   EventQueue = new PersistedEventQueue(new MemoryTransactionalStorage())
+				   EventQueue = new PersistedEventQueue(new MemoryTransactionalStorage()) { Logger = Mock.Of<ILogger<PersistedEventQueue>>() }
 			   };
 	}
 

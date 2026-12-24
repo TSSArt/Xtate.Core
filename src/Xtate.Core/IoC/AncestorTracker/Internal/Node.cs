@@ -24,4 +24,12 @@ public class Node(Type ancestorType, Node? prevNode)
 	public readonly Node? PrevNode = prevNode;
 
 	public object? AncestorConsumer;
+
+#if NET
+	/// <summary>The execution context before this node became the current one, until it is restored.</summary>
+	public ExecutionContext? PrevContext;
+
+	/// <summary>The execution context in which this node became the current one, until the previous one is restored.</summary>
+	public ExecutionContext? Context;
+#endif
 }

@@ -134,6 +134,30 @@ public class StreamStorageFailedCheckPointDefectTest
 	}
 
 	[TestMethod]
+	[DataRow(0)]
+	[DataRow(1)]
+	[DataRow(2)]
+	[DataRow(3)]
+	public async Task ShrinkThatFailed_KeepsTheCheckPointThatCanBeRolledBack(int writesBeforeFailure)
+	{
+		var stream = new FailingWriteStream();
+		var storage = CreateStorage(stream);
+		await storage.InitializeAsync();
+		var bucket = new Bucket(storage);
+		bucket.Add(key: "k", value: "a long value that is overwritten");
+		await storage.CheckPoint(0);
+		bucket.Add(key: "k", value: "v0");
+		await storage.CheckPoint(0);
+		bucket.Add(key: "k", value: "v1");
+		await storage.CheckPoint(1);
+		stream.FailNextWrite(bytesWrittenBeforeFailure: 0, writesBeforeFailure);
+		await Assert.ThrowsExactlyAsync<IOException>(async () => await storage.Shrink());
+
+		Assert.AreEqual(expected: "v1", await ReadAfterRestart(stream, key: "k"));
+		Assert.AreEqual(expected: "v0", await ReadAfterRestart(stream, key: "k", rollbackLevel: 0));
+	}
+
+	[TestMethod]
 	public async Task CutOfAPartlyWrittenCheckPoint_IsRecorded()
 	{
 		var stream = new FailingWriteStream();
@@ -162,16 +186,16 @@ public class StreamStorageFailedCheckPointDefectTest
 		Assert.Contains($"BytesBefore: [{committedLength + 5}], BytesAfter: [{committedLength}]", record.Message!);
 	}
 
-	private static async Task<string?> ReadAfterRestart(MemoryStream stream, string key)
+	private static async Task<string?> ReadAfterRestart(MemoryStream stream, string key, int? rollbackLevel = null)
 	{
-		await using var storage = CreateStorage(new MemoryStream(stream.ToArray()));
+		await using var storage = CreateStorage(new MemoryStream(stream.ToArray()), rollbackLevel);
 		await storage.InitializeAsync();
 
 		return new Bucket(storage).GetString(key);
 	}
 
-	private static StreamStorage CreateStorage(Stream stream) =>
-		new(stream, disposeStream: false)
+	private static StreamStorage CreateStorage(Stream stream, int? rollbackLevel = null) =>
+		new(stream, disposeStream: false, rollbackLevel)
 		{
 			InMemoryStorageFactory = static writeOnly => new InMemoryStorage(writeOnly),
 			InMemoryStorageBaselineFactory = static memory => new InMemoryStorage(memory.Span),

@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.IO;
+using System.Threading;
 using Xtate.Logging;
 using Xtate.Persistence.Extensions;
 using Xtate.Persistence.Services;
@@ -288,6 +289,27 @@ public class StreamStorageCommitAndShrinkTest
 		CollectionAssert.AreEqual(new[] { "1" }, await ReadAtTheNextStart(new MemoryStream(stream.ToArray(), index: 0, count: 8), "a"));
 	}
 
+	[TestMethod]
+	public async Task ShrinkAfterACommit_WritesTheStateFromMemoryAndDoesNotReadTheStream()
+	{
+		var stream = new ReadCountingStream();
+
+		await using var storage = await Open(stream);
+		var bucket = new Bucket(storage);
+		bucket.Add(key: "a", value: "rolled over");
+		await storage.CheckPoint(1);
+		bucket.Add(key: "a", value: "1");
+		await storage.CheckPoint(0);
+		bucket.Add(key: "a", value: "2");
+		await storage.CheckPoint(0);
+
+		await storage.Shrink();
+
+		Assert.AreEqual(expected: 0, stream.ReadCount, message: "The state to write is in memory.");
+		Assert.AreEqual(expected: 8L, stream.Length, message: "One record: mark, size, 'a' = '2' (6 bytes).");
+		CollectionAssert.AreEqual(new[] { "2" }, await ReadAtTheNextStart(stream, "a"));
+	}
+
 	private static async Task<string?[]> ReadAtTheNextStart(MemoryStream stream, params string[] keys)
 	{
 		await using var storage = await Open(new MemoryStream(stream.ToArray()));
@@ -308,5 +330,17 @@ public class StreamStorageCommitAndShrinkTest
 		await storage.InitializeAsync();
 
 		return storage;
+	}
+
+	private sealed class ReadCountingStream : MemoryStream
+	{
+		public int ReadCount { get; private set; }
+
+		public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+		{
+			ReadCount++;
+
+			return base.ReadAsync(buffer, offset, count, cancellationToken);
+		}
 	}
 }

@@ -30,6 +30,9 @@ internal sealed class MemoryTransactionalStorage : ITransactionalStorage
 
 	public int ShrinkCount { get; private set; }
 
+	/// <summary>What every shrink does, if set.</summary>
+	public Func<ValueTask>? OnShrink { private get; set; }
+
 	/// <summary>The number of bytes of the data that the storage holds now.</summary>
 	public int GetDataSize() => _storage.GetDataSize();
 
@@ -75,7 +78,7 @@ internal sealed class MemoryTransactionalStorage : ITransactionalStorage
 	{
 		ShrinkCount++;
 
-		return ValueTask.CompletedTask;
+		return OnShrink?.Invoke() ?? ValueTask.CompletedTask;
 	}
 
 #endregion

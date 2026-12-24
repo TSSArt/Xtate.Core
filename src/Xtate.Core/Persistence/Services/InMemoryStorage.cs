@@ -48,7 +48,7 @@ public class InMemoryStorage : IStorage
 
 	private IMemoryOwner<byte>? _owner;
 
-	private SortedSet<Entry>? _readModel;
+	private readonly SortedSet<Entry>? _readModel;
 
 	public InMemoryStorage(ReadOnlySpan<byte> baseline) : this(false)
 	{
@@ -203,27 +203,12 @@ public class InMemoryStorage : IStorage
 			}
 			else
 			{
-				var toDelete = new List<ReadOnlyMemory<byte>>();
-
-				foreach (var entry in _readModel.GetViewBetween(new Entry(value), upperValue: default))
-				{
-					if (entry.Key.Length < value.Length || !value.Span.SequenceEqual(entry.Key[..value.Length].Span))
-					{
-						break;
-					}
-
-					toDelete.Add(entry.Key);
-				}
-
-				foreach (var keyToDelete in toDelete)
-				{
-					RemoveFromReadModel(keyToDelete);
-				}
+				while (RemoveFromReadModel(Entry.AnyWithPrefix(value))) { }
 			}
 		}
 		else
 		{
-			RemoveFromReadModel(key);
+			RemoveFromReadModel(new Entry(key));
 
 			if (!value.IsEmpty)
 			{
@@ -233,13 +218,17 @@ public class InMemoryStorage : IStorage
 		}
 	}
 
-	private void RemoveFromReadModel(ReadOnlyMemory<byte> key)
+	private bool RemoveFromReadModel(in Entry search)
 	{
-		if (_readModel!.TryGetValue(new Entry(key), out var entry))
+		if (!_readModel!.TryGetValue(search, out var entry))
 		{
-			_readModel.Remove(entry);
-			_dataSize -= GetRowSize(entry.Key.Length, entry.Value.Length);
+			return false;
 		}
+
+		_readModel.Remove(entry);
+		_dataSize -= GetRowSize(entry.Key.Length, entry.Value.Length);
+
+		return true;
 	}
 
 	private static int GetRowSize(int keyLength, int valueLength) => Encode.GetEncodedLength(keyLength) + keyLength + Encode.GetEncodedLength(valueLength) + valueLength;
@@ -399,6 +388,10 @@ public class InMemoryStorage : IStorage
 
 		public readonly ReadOnlyMemory<byte> Value = value;
 
+		private readonly bool _isPrefix;
+
+		private Entry(ReadOnlyMemory<byte> key, bool isPrefix) : this(key) => _isPrefix = isPrefix;
+
 	#region Interface IComparable<Entry>
 
 		public int CompareTo(Entry other)
@@ -413,10 +406,24 @@ public class InMemoryStorage : IStorage
 				return -1;
 			}
 
-			return Key.Span.SequenceCompareTo(other.Key.Span);
+			var key = Key.Span;
+			var otherKey = other.Key.Span;
+
+			if ((_isPrefix && otherKey.StartsWith(key)) || (other._isPrefix && key.StartsWith(otherKey)))
+			{
+				return 0;
+			}
+
+			return key.SequenceCompareTo(otherKey);
 		}
 
 	#endregion
+
+		/// <summary>
+		///     A value to search the read model with: it is equal to every entry whose key starts with
+		///     <paramref name="prefix" />. Such keys stand next to each other in the order, so the order stays valid.
+		/// </summary>
+		public static Entry AnyWithPrefix(ReadOnlyMemory<byte> prefix) => new(prefix, isPrefix: true);
 
 		public void Deconstruct(out ReadOnlyMemory<byte> key, out ReadOnlyMemory<byte> value)
 		{

@@ -72,6 +72,11 @@ public abstract class XmlDirector<TDirector> where TDirector : XmlDirector<TDire
 			? new ValueTask<string>(_xmlReader.ReadInnerXmlAsync())
 			: new ValueTask<string>(_xmlReader.ReadInnerXml());
 
+	private ValueTask<bool> Read() =>
+		UseAsync
+			? new ValueTask<bool>(_xmlReader.ReadAsync())
+			: new ValueTask<bool>(_xmlReader.Read());
+
 	private ValueTask<XmlNodeType> MoveToContent() =>
 		UseAsync
 			? new ValueTask<XmlNodeType>(_xmlReader.MoveToContentAsync())
@@ -139,7 +144,7 @@ public abstract class XmlDirector<TDirector> where TDirector : XmlDirector<TDire
 	{
 		if (await MoveToContent().ConfigureAwait(false) == XmlNodeType.Element)
 		{
-			await _xmlReader.ReadAsync().ConfigureAwait(false);
+			await Read().ConfigureAwait(false);
 		}
 		else
 		{
@@ -152,7 +157,7 @@ public abstract class XmlDirector<TDirector> where TDirector : XmlDirector<TDire
 	{
 		if (await MoveToContent().ConfigureAwait(false) == XmlNodeType.EndElement)
 		{
-			await _xmlReader.ReadAsync().ConfigureAwait(false);
+			await Read().ConfigureAwait(false);
 		}
 		else
 		{

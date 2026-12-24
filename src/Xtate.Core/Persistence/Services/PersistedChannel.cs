@@ -28,6 +28,12 @@ namespace Xtate.Persistence.Services;
 /// </summary>
 public class PersistedChannel<T> : Channel<T> where T : class
 {
+	/// <summary>
+	///     How many cells are removed before the storage is shrunk. A shrink rewrites the storage: it is not done for every
+	///     item, also when the storage holds little else than the last one.
+	/// </summary>
+	private const int RemovedCellsToShrink = 64;
+
 	/// <summary>Stands in <see cref="_completed" /> for a channel that was completed without an error.</summary>
 	private static readonly Exception CompletedWithoutError = new();
 
@@ -58,6 +64,12 @@ public class PersistedChannel<T> : Channel<T> where T : class
 	private int _headIndex;
 
 	private int _lastRead;
+
+	/// <summary>
+	///     The cells removed since the storage was asked to shrink; written under <see cref="_storageLock" />. What was
+	///     removed before the channel was opened is not known: the storage is asked with the first item.
+	/// </summary>
+	private int _removedCells = RemovedCellsToShrink;
 
 	/// <summary>The item of the cell after <see cref="_lastRead" />, read from the storage.</summary>
 	private T? _restored;
@@ -147,6 +159,35 @@ public class PersistedChannel<T> : Channel<T> where T : class
 			{
 				_consumed = number;
 			}
+		}
+	}
+
+	/// <summary>
+	///     Gives back the space of the removed cells once there are enough of them. A failure loses no item: the storage
+	///     goes on as it is, and is asked again after as many removed cells.
+	/// </summary>
+	public async ValueTask Shrink()
+	{
+		// Without the lock: a writer whose item is stored does not wait for the items of the others.
+		if (Volatile.Read(ref _removedCells) < RemovedCellsToShrink)
+		{
+			return;
+		}
+
+		await _storageLock.WaitAsync().ConfigureAwait(false);
+
+		try
+		{
+			if (_removedCells >= RemovedCellsToShrink)
+			{
+				_removedCells = 0;
+
+				await _storage.Shrink().ConfigureAwait(false);
+			}
+		}
+		finally
+		{
+			_storageLock.Release();
 		}
 	}
 
@@ -373,6 +414,7 @@ public class PersistedChannel<T> : Channel<T> where T : class
 		}
 
 		_bucket.Add(Keys.Head, consumed);
+		_removedCells += unchecked(consumed - _headIndex);
 		_headIndex = consumed;
 	}
 

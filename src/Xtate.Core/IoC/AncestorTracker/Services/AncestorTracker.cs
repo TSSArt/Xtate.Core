@@ -48,7 +48,7 @@ public class AncestorTracker : IAncestorTracker, IServiceProviderActions, IServi
 		switch (type)
 		{
 			case ActionsEventType.FactoryCalling:
-				context.UserDataObject = _node.Value = new Node(context.ServiceType, _node.Value);
+				context.UserDataObject = EnterNode(context.ServiceType);
 
 				break;
 
@@ -84,9 +84,39 @@ public class AncestorTracker : IAncestorTracker, IServiceProviderActions, IServi
 
 #endregion
 
+	private Node EnterNode(Type ancestorType)
+	{
+		var node = new Node(ancestorType, _node.Value);
+
+#if NET
+		node.PrevContext = ExecutionContext.Capture();
+		_node.Value = node;
+		node.Context = ExecutionContext.Capture();
+#else
+		_node.Value = node;
+#endif
+
+		return node;
+	}
+
 	private Node RestoreNode(object? userDataObject)
 	{
 		var node = (Node)userDataObject!;
+
+#if NET
+		var (prevContext, context) = (node.PrevContext, node.Context);
+		(node.PrevContext, node.Context) = (null, null);
+
+		// Every value set makes a new execution context, and this is done for every service: the previous one is taken
+		// back instead, unless the factory changed something else in it or runs in another one.
+		if (prevContext is not null && context is not null && ReferenceEquals(ExecutionContext.Capture(), context))
+		{
+			ExecutionContext.Restore(prevContext);
+
+			return node;
+		}
+#endif
+
 		_node.Value = node.PrevNode;
 
 		return node;

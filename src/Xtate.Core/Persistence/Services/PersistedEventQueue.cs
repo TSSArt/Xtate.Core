@@ -17,6 +17,7 @@
 
 using Xtate.DataModel;
 using Xtate.Interpreter.Services;
+using Xtate.Logging;
 
 namespace Xtate.Persistence.Services;
 
@@ -27,9 +28,13 @@ namespace Xtate.Persistence.Services;
 [InstantiatedByIoC]
 public class PersistedEventQueue : EventQueue, IAsyncDisposable
 {
+	private const int ShrinkFailedEventId = 15221;
+
 	private readonly PersistedChannel<IIncomingEvent> _channel;
 
 	private readonly ITransactionalStorage _storage;
+
+	private volatile bool _disposed;
 
 	[CalledByIoC]
 	public PersistedEventQueue(ITransactionalStorage storage) : this(storage, new PersistedChannel<IIncomingEvent>(storage, PersistedIncomingEvent.Store, PersistedIncomingEvent.Restore)) { }
@@ -39,6 +44,8 @@ public class PersistedEventQueue : EventQueue, IAsyncDisposable
 		_storage = storage;
 		_channel = channel;
 	}
+
+	public required ILogger<PersistedEventQueue> Logger { private get; [SetByIoC] init; }
 
 	/// <summary>The number of the event read last. Events are numbered from one in the order they were dispatched.</summary>
 	public int LastReadEvent => _channel.LastRead;
@@ -59,8 +66,29 @@ public class PersistedEventQueue : EventQueue, IAsyncDisposable
 
 #endregion
 
+	/// <remarks>The event is accepted once it is stored: a storage that cannot be shrunk after that loses nothing.</remarks>
+	public override async ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token)
+	{
+		await base.Dispatch(incomingEvent, token).ConfigureAwait(false);
+
+		try
+		{
+			await _channel.Shrink().ConfigureAwait(false);
+		}
+		catch (Exception ex) when (_disposed && ex is OperationCanceledException or ObjectDisposedException)
+		{
+			// The state machine ended meanwhile and took its storage with it: an interrupted shrink is read at the next start.
+		}
+		catch (Exception ex)
+		{
+			await Logger.Write(Level.Warning, ShrinkFailedEventId, $@"Storage of the external queue is not shrunk, the queue goes on.", ex).ConfigureAwait(false);
+		}
+	}
+
 	protected override void Dispose(bool disposing)
 	{
+		_disposed = true;
+
 		if (disposing)
 		{
 			_storage.Dispose();
@@ -69,5 +97,10 @@ public class PersistedEventQueue : EventQueue, IAsyncDisposable
 		base.Dispose(disposing);
 	}
 
-	protected virtual ValueTask DisposeAsyncCore() => _storage.DisposeAsync();
+	protected virtual ValueTask DisposeAsyncCore()
+	{
+		_disposed = true;
+
+		return _storage.DisposeAsync();
+	}
 }

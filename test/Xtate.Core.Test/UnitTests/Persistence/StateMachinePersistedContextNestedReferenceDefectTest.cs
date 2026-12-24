@@ -18,6 +18,7 @@
 using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
+using Xtate.Logging;
 using Xtate.Persistence;
 using Xtate.Persistence.Services;
 using Xtate.StateMachine;
@@ -64,6 +65,6 @@ public class StateMachinePersistedContextNestedReferenceDefectTest
 			StateMachineSessionId = Mock.Of<IStateMachineSessionId>(static value => value.SessionId == SessionId.FromString("persisted-session")),
 			InterpreterModel = Mock.Of<IInterpreterModel>(static value => value.EntityMap == Mock.Of<IEntityMap>()),
 			Storage = storage,
-			EventQueue = new PersistedEventQueue(new MemoryTransactionalStorage())
+			EventQueue = new PersistedEventQueue(new MemoryTransactionalStorage()) { Logger = Mock.Of<ILogger<PersistedEventQueue>>() }
 		};
 }

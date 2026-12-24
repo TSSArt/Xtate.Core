@@ -25,6 +25,8 @@ public readonly struct Bucket
 {
 	public static readonly RootType RootKey = RootType.Instance;
 
+	private const int BlockSize = sizeof(ulong);
+
 	private readonly ulong _block;
 
 	private readonly Node _node;
@@ -87,9 +89,13 @@ public readonly struct Bucket
 		return 8;
 	}
 
-	private int GetFullKeyLength<TKey>(TKey key) where TKey : notnull
+	/// <summary>
+	///     The size of a buffer that <see cref="CreateFullKey" /> can work in: the block is written there whole, also when
+	///     only a part of it belongs to the key.
+	/// </summary>
+	private int GetFullKeyBufferSize<TKey>(TKey key) where TKey : notnull
 	{
-		var size = KeyHelper<TKey>.Converter.GetLength(key) + GetSize(_block);
+		var size = KeyHelper<TKey>.Converter.GetLength(key) + BlockSize;
 
 		for (var n = _node; n is not null; n = n.Previous)
 		{
@@ -102,7 +108,7 @@ public readonly struct Bucket
 	private ReadOnlySpan<byte> CreateFullKey<TKey>(Span<byte> buf, TKey key) where TKey : notnull
 	{
 		var len = KeyHelper<TKey>.Converter.GetLength(key);
-		var nextBuf = WritePrevious(_node, len + 8, ref buf);
+		var nextBuf = WritePrevious(_node, buf);
 
 		var size = GetSize(_block);
 		var length = buf.Length - nextBuf.Length + len + size;
@@ -113,22 +119,17 @@ public readonly struct Bucket
 		return buf[..length];
 	}
 
-	private static Span<byte> WritePrevious(Node? node, int size, ref Span<byte> buf)
+	private static Span<byte> WritePrevious(Node? node, Span<byte> buf)
 	{
-		if (node is not null)
+		if (node is null)
 		{
-			var nextBuf = WritePrevious(node.Previous, size + node.Size, ref buf);
-			node.WriteTo(nextBuf);
-
-			return nextBuf[node.Size..];
+			return buf;
 		}
 
-		if (buf.Length < size)
-		{
-			buf = new byte[size];
-		}
+		var nextBuf = WritePrevious(node.Previous, buf);
+		node.WriteTo(nextBuf);
 
-		return buf;
+		return nextBuf[node.Size..];
 	}
 
 	public void Add<TKey>(TKey key, ReadOnlySpan<byte> value) where TKey : notnull
@@ -140,7 +141,7 @@ public readonly struct Bucket
 			return;
 		}
 
-		using var ss = new StackSpan<byte>(GetFullKeyLength(key));
+		using var ss = new StackSpan<byte>(GetFullKeyBufferSize(key));
 		var span = ss ? ss : stackalloc byte[ss];
 
 		_node.Storage.Set(CreateFullKey(span, key), value);
@@ -155,7 +156,7 @@ public readonly struct Bucket
 			return;
 		}
 
-		using var ssKey = new StackSpan<byte>(GetFullKeyLength(key));
+		using var ssKey = new StackSpan<byte>(GetFullKeyBufferSize(key));
 		var spanKey = ssKey ? ssKey : stackalloc byte[ssKey];
 
 		using var ssVal = new StackSpan<byte>(ValueHelper<TValue>.Converter.GetLength(value));
@@ -167,7 +168,7 @@ public readonly struct Bucket
 
 	public void Remove<TKey>(TKey key) where TKey : notnull
 	{
-		using var ss = new StackSpan<byte>(GetFullKeyLength(key));
+		using var ss = new StackSpan<byte>(GetFullKeyBufferSize(key));
 		var span = ss ? ss : stackalloc byte[ss];
 
 		_node.Storage.Remove(CreateFullKey(span, key));
@@ -175,7 +176,7 @@ public readonly struct Bucket
 
 	public void RemoveSubtree<TKey>(TKey key) where TKey : notnull
 	{
-		using var ss = new StackSpan<byte>(GetFullKeyLength(key));
+		using var ss = new StackSpan<byte>(GetFullKeyBufferSize(key));
 		var span = ss ? ss : stackalloc byte[ss];
 
 		_node.Storage.RemoveAll(CreateFullKey(span, key));
@@ -183,7 +184,7 @@ public readonly struct Bucket
 
 	public bool TryGet<TKey>(TKey key, out ReadOnlyMemory<byte> value) where TKey : notnull
 	{
-		using var ss = new StackSpan<byte>(GetFullKeyLength(key));
+		using var ss = new StackSpan<byte>(GetFullKeyBufferSize(key));
 		var span = ss ? ss : stackalloc byte[ss];
 
 		value = _node.Storage.Get(CreateFullKey(span, key));
@@ -195,7 +196,7 @@ public readonly struct Bucket
 									 [NotNullWhen(true)] [MaybeNullWhen(false)]
 									 out TValue value) where TKey : notnull
 	{
-		using var ss = new StackSpan<byte>(GetFullKeyLength(key));
+		using var ss = new StackSpan<byte>(GetFullKeyBufferSize(key));
 		var span = ss ? ss : stackalloc byte[ss];
 
 		var memory = _node.Storage.Get(CreateFullKey(span, key));

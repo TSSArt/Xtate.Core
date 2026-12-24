@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.IO;
 using System.Xml;
 using Xtate.Interpreter;
 using Xtate.NameTable;
@@ -38,6 +39,8 @@ public class ScxmlReaderStateMachineGetter
 
 	public required IStateMachineValidator StateMachineValidator { private get; [SetByIoC] init; }
 
+	public required IXIncludeOptions? XIncludeOptions { private get; [SetByIoC] init; }
+
 	[CalledByIoC]
 	public virtual async ValueTask<IStateMachine> GetStateMachine()
 	{
@@ -50,7 +53,20 @@ public class ScxmlReaderStateMachineGetter
 		return stateMachine;
 	}
 
-	protected virtual XmlReader CreateXmlReader() => XmlReader.Create(ScxmlStateMachine.CreateTextReader(), GetXmlReaderSettings(), GetXmlParserContext());
+	protected virtual XmlReader CreateXmlReader()
+	{
+		var textReader = ScxmlStateMachine.CreateTextReader();
+		var settings = GetXmlReaderSettings();
+
+		// A string is read without waiting, and an asynchronous reader takes a buffer of 64 KB for any document. The resources
+		// XInclude loads are read the way the document is: with it the reader stays asynchronous.
+		if (textReader is StringReader && XIncludeOptions?.XIncludeAllowed != true)
+		{
+			settings.Async = false;
+		}
+
+		return XmlReader.Create(textReader, settings, GetXmlParserContext());
+	}
 
 	protected virtual XmlReaderSettings GetXmlReaderSettings() =>
 		new()

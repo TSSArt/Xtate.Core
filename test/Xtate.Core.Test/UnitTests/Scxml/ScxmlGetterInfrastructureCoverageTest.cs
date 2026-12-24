@@ -107,7 +107,8 @@ public class ScxmlGetterInfrastructureCoverageTest
 			XmlResolver = resolver,
 			StateMachineLocation = location,
 			NameTableProvider = Mock.Of<INameTableProvider>(provider => provider.GetNameTable() == nameTable),
-			StateMachineValidator = Mock.Of<IStateMachineValidator>()
+			StateMachineValidator = Mock.Of<IStateMachineValidator>(),
+			XIncludeOptions = null
 		};
 
 	private sealed class TestLocationGetter : ScxmlLocationStateMachineGetter

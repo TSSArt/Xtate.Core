@@ -46,7 +46,10 @@ public static class XmlConverter
 
 	private const string UndefinedTypeValue = @"undefined";
 
-	private static readonly XmlReaderSettings DefaultReaderSettings = new() { ConformanceLevel = ConformanceLevel.Auto, Async = true };
+	private static readonly XmlReaderSettings ReaderSettings = new() { ConformanceLevel = ConformanceLevel.Auto };
+
+	/// <summary>An asynchronous reader takes a buffer of 64 KB for any document: only for what is read asynchronously.</summary>
+	private static readonly XmlReaderSettings AsyncReaderSettings = new() { ConformanceLevel = ConformanceLevel.Auto, Async = true };
 
 	public static string ToXml(in DataModelValue value, bool indent)
 	{
@@ -139,21 +142,21 @@ public static class XmlConverter
 	public static DataModelValue FromXml(string xml, XmlParserContext? context = null)
 	{
 		using var reader = new StringReader(xml);
-		using var xmlReader = XmlReader.Create(reader, DefaultReaderSettings, context);
+		using var xmlReader = XmlReader.Create(reader, ReaderSettings, context);
 
 		return LoadValue(xmlReader);
 	}
 
 	public static DataModelValue FromXmlStream(Stream stream, XmlParserContext? context = null)
 	{
-		using var xmlReader = XmlReader.Create(stream, DefaultReaderSettings, context);
+		using var xmlReader = XmlReader.Create(stream, ReaderSettings, context);
 
 		return LoadValue(xmlReader);
 	}
 
 	public static async ValueTask<DataModelValue> FromXmlStreamAsync(Stream stream, XmlParserContext? context = null)
 	{
-		using var xmlReader = XmlReader.Create(stream, DefaultReaderSettings, context);
+		using var xmlReader = XmlReader.Create(stream, AsyncReaderSettings, context);
 
 		return await LoadValueAsync(xmlReader).ConfigureAwait(false);
 	}
