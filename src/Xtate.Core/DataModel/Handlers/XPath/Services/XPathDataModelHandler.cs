@@ -71,16 +71,16 @@ public class XPathDataModelHandler : DataModelHandlerBase
 			}
 			catch (XPathException ex)
 			{
-				AddErrorMessage(valueExpression, Resources.Exception_ErrorOnParsingXPathExpression, ex);
+				AddErrorMessage(valueExpression, Resources.ErrorMessage_ErrorOnParsingXPathExpression, ex);
 			}
 			catch (ArgumentException ex)
 			{
-				AddErrorMessage(valueExpression, Resources.Exception_ErrorOnParsingXPathExpression, ex);
+				AddErrorMessage(valueExpression, Resources.ErrorMessage_ErrorOnParsingXPathExpression, ex);
 			}
 		}
 		else
 		{
-			AddErrorMessage(valueExpression, Resources.Exception_ValueExpressionMustBePresent);
+			AddErrorMessage(valueExpression, Resources.ErrorMessage_ValueExpressionMustBePresent);
 		}
 	}
 
@@ -103,7 +103,7 @@ public class XPathDataModelHandler : DataModelHandlerBase
 				break;
 
 			case XPathResultType.Error:
-				AddErrorMessage(valueExpression, Resources.Exception_ResultOfXPathExpressionCantBeIdentified);
+				AddErrorMessage(valueExpression, Resources.ErrorMessage_ResultOfXPathExpressionCantBeIdentified);
 
 				break;
 
@@ -124,16 +124,16 @@ public class XPathDataModelHandler : DataModelHandlerBase
 			}
 			catch (XPathException ex)
 			{
-				AddErrorMessage(conditionExpression, Resources.Exception_ErrorOnParsingXPathExpression, ex);
+				AddErrorMessage(conditionExpression, Resources.ErrorMessage_ErrorOnParsingXPathExpression, ex);
 			}
 			catch (ArgumentException ex)
 			{
-				AddErrorMessage(conditionExpression, Resources.Exception_ErrorOnParsingXPathExpression, ex);
+				AddErrorMessage(conditionExpression, Resources.ErrorMessage_ErrorOnParsingXPathExpression, ex);
 			}
 		}
 		else
 		{
-			AddErrorMessage(conditionExpression, Resources.Exception_ValueExpressionMustBePresent);
+			AddErrorMessage(conditionExpression, Resources.ErrorMessage_ValueExpressionMustBePresent);
 		}
 	}
 
@@ -155,12 +155,12 @@ public class XPathDataModelHandler : DataModelHandlerBase
 			case XPathResultType.String:
 			case XPathResultType.NodeSet:
 			case XPathResultType.Number:
-				AddErrorMessage(conditionExpression, Resources.Exception_ResultOfXPathExpressionShouldBeBooleanValue);
+				AddErrorMessage(conditionExpression, Resources.ErrorMessage_ResultOfXPathExpressionShouldBeBooleanValue);
 
 				break;
 
 			case XPathResultType.Error:
-				AddErrorMessage(conditionExpression, Resources.Exception_ResultOfXPathExpressionCantBeIdentified);
+				AddErrorMessage(conditionExpression, Resources.ErrorMessage_ResultOfXPathExpressionCantBeIdentified);
 
 				break;
 
@@ -181,16 +181,16 @@ public class XPathDataModelHandler : DataModelHandlerBase
 			}
 			catch (XPathException ex)
 			{
-				AddErrorMessage(locationExpression, Resources.Exception_ErrorOnParsingXPathExpression, ex);
+				AddErrorMessage(locationExpression, Resources.ErrorMessage_ErrorOnParsingXPathExpression, ex);
 			}
 			catch (ArgumentException ex)
 			{
-				AddErrorMessage(locationExpression, Resources.Exception_ErrorOnParsingXPathExpression, ex);
+				AddErrorMessage(locationExpression, Resources.ErrorMessage_ErrorOnParsingXPathExpression, ex);
 			}
 		}
 		else
 		{
-			AddErrorMessage(locationExpression, Resources.Exception_ValueExpressionMustBePresent);
+			AddErrorMessage(locationExpression, Resources.ErrorMessage_ValueExpressionMustBePresent);
 		}
 	}
 
@@ -212,12 +212,12 @@ public class XPathDataModelHandler : DataModelHandlerBase
 			case XPathResultType.Boolean:
 			case XPathResultType.String:
 			case XPathResultType.Number:
-				AddErrorMessage(locationExpression, Resources.Exception_ResultOfXPathExpressionShouldBeElement);
+				AddErrorMessage(locationExpression, Resources.ErrorMessage_ResultOfXPathExpressionShouldBeElement);
 
 				break;
 
 			case XPathResultType.Error:
-				AddErrorMessage(locationExpression, Resources.Exception_ResultOfXPathExpressionCantBeIdentified);
+				AddErrorMessage(locationExpression, Resources.ErrorMessage_ResultOfXPathExpressionCantBeIdentified);
 
 				break;
 
@@ -246,7 +246,7 @@ public class XPathDataModelHandler : DataModelHandlerBase
 
 		if (!assign.Location.UseAncestor.Is<XPathLocationExpression>(out var xPathLocationExpression))
 		{
-			AddErrorMessage(assign, Resources.Exception_UnexpectedTypeAttributeValue);
+			AddErrorMessage(assign, Res.Format(Resources.ErrorMessage_UnexpectedTypeAttributeValue, assign.Type));
 		}
 		else if (xPathLocationExpression.AssignType == XPathAssignType.AddAttribute && string.IsNullOrEmpty(assign.Attribute))
 		{

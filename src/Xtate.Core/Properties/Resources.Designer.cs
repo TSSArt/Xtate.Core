@@ -61,166 +61,11 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Custom action does not configured..
-        /// </summary>
-        internal static string Assertion_CustomActionDoesNotConfigured {
-            get {
-                return ResourceManager.GetString("Assertion_CustomActionDoesNotConfigured", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Objects structure mismatch..
         /// </summary>
         internal static string Assertion_ObjectsStructureMismatch {
             get {
                 return ResourceManager.GetString("Assertion_ObjectsStructureMismatch", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to {0}: {1}
-        ///Arguments: {2}
-        ///Exception: {3}.
-        /// </summary>
-        internal static string DefaultLogEvent_Message {
-            get {
-                return ResourceManager.GetString("DefaultLogEvent_Message", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Name: [{0}]. SessionId: [{1}]. Message: &quot;{2}&quot;. Arguments: {3} Exception: {4}.
-        /// </summary>
-        internal static string DefaultLogger_InterpreterLogEntry {
-            get {
-                return ResourceManager.GetString("DefaultLogger_InterpreterLogEntry", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Message: &quot;{0}&quot;. Arguments: {1} Exception: {2} LoggerContextType: {3} Properties: {4}.
-        /// </summary>
-        internal static string DefaultLogger_LogEntry {
-            get {
-                return ResourceManager.GetString("DefaultLogger_LogEntry", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Type: [{0}]. Name: [{1}]. SessionId: [{2}]. SourceEntityId: [{3}]. Exception: {4}.
-        /// </summary>
-        internal static string DefaultLogger_LogError {
-            get {
-                return ResourceManager.GetString("DefaultLogger_LogError", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Cancel event. SendId: [{0}]..
-        /// </summary>
-        internal static string DefaultLogger_TraceCancelEvent {
-            get {
-                return ResourceManager.GetString("DefaultLogger_TraceCancelEvent", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Cancel invoke. InvokeId: [{0}]..
-        /// </summary>
-        internal static string DefaultLogger_TraceCancelInvoke {
-            get {
-                return ResourceManager.GetString("DefaultLogger_TraceCancelInvoke", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Entered to state: [{0}]. SessionId: [{1}]..
-        /// </summary>
-        internal static string DefaultLogger_TraceEnteredState {
-            get {
-                return ResourceManager.GetString("DefaultLogger_TraceEnteredState", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Entering to state: [{0}]. SessionId: [{1}]..
-        /// </summary>
-        internal static string DefaultLogger_TraceEnteringState {
-            get {
-                return ResourceManager.GetString("DefaultLogger_TraceEnteringState", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Exited from state: [{0}]. SessionId: [{1}]..
-        /// </summary>
-        internal static string DefaultLogger_TraceExitedState {
-            get {
-                return ResourceManager.GetString("DefaultLogger_TraceExitedState", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Exiting from state: [{0}]. SessionId: [{1}]..
-        /// </summary>
-        internal static string DefaultLogger_TraceExitingState {
-            get {
-                return ResourceManager.GetString("DefaultLogger_TraceExitingState", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Interpreter state has changed to [{0}]. SessionId: [{1}]..
-        /// </summary>
-        internal static string DefaultLogger_TraceInterpreterState {
-            get {
-                return ResourceManager.GetString("DefaultLogger_TraceInterpreterState", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Performed {0} transition to: [{1}]. Event: [{2}]. SessionId: [{3}]..
-        /// </summary>
-        internal static string DefaultLogger_TracePerformedTransition {
-            get {
-                return ResourceManager.GetString("DefaultLogger_TracePerformedTransition", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Performing {0} transition to: [{1}]. Event: [{2}]. SessionId: [{3}]..
-        /// </summary>
-        internal static string DefaultLogger_TracePerformingTransition {
-            get {
-                return ResourceManager.GetString("DefaultLogger_TracePerformingTransition", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Processing {0} event [{1}]. SendId: [{2}]. InvokeId: [{3}]. Data: [{4}]. OriginType: [{5}]. Origin: [{6}]. SessionId: [{7}]..
-        /// </summary>
-        internal static string DefaultLogger_TraceProcessingEvent {
-            get {
-                return ResourceManager.GetString("DefaultLogger_TraceProcessingEvent", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Send event: [{0}]. SendId: [{1}]..
-        /// </summary>
-        internal static string DefaultLogger_TraceSendEvent {
-            get {
-                return ResourceManager.GetString("DefaultLogger_TraceSendEvent", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Start invoke. InvokeId: [{0}]..
-        /// </summary>
-        internal static string DefaultLogger_TraceStartInvoke {
-            get {
-                return ResourceManager.GetString("DefaultLogger_TraceStartInvoke", resourceCulture);
             }
         }
         
@@ -351,15 +196,6 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Custom action executor can&apos;t be found..
-        /// </summary>
-        internal static string ErrorMessage_CustomActionExecutorCantBeFound {
-            get {
-                return ResourceManager.GetString("ErrorMessage_CustomActionExecutorCantBeFound", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to DataModel not supported in NULL data model..
         /// </summary>
         internal static string ErrorMessage_DataModelNotSupportedForNull {
@@ -423,11 +259,11 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Error on creation CustomAction executor..
+        ///   Looks up a localized string similar to Error on parsing XPath expression..
         /// </summary>
-        internal static string ErrorMessage_ErrorOnCreationCustomActionExecutor {
+        internal static string ErrorMessage_ErrorOnParsingXPathExpression {
             get {
-                return ResourceManager.GetString("ErrorMessage_ErrorOnCreationCustomActionExecutor", resourceCulture);
+                return ResourceManager.GetString("ErrorMessage_ErrorOnParsingXPathExpression", resourceCulture);
             }
         }
         
@@ -585,16 +421,6 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Initial attribute and Initial state can&apos;t be used at the same time in State element..
-        /// </summary>
-        internal static string ErrorMessage_InitialAttributeAndInitialStateCantBeUsedAtTheSameTimeInStateElement {
-            get {
-                return ResourceManager.GetString("ErrorMessage_InitialAttributeAndInitialStateCantBeUsedAtTheSameTimeInStateElement" +
-                        "", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Initial state/property can be used only in complex (compound) states..
         /// </summary>
         internal static string ErrorMessage_InitialStatePropertyCanBeUsedOnlyInComplexStates {
@@ -631,20 +457,20 @@ namespace Xtate {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to (Ln: {0}, Col: {1}).
+        /// </summary>
+        internal static string ErrorMessage_Location {
+            get {
+                return ResourceManager.GetString("ErrorMessage_Location", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Location expression can&apos;t be null..
         /// </summary>
         internal static string ErrorMessage_LocationExpressionCantBeNull {
             get {
                 return ResourceManager.GetString("ErrorMessage_LocationExpressionCantBeNull", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to &apos;Location expression&apos; does not implement ILocationEvaluator..
-        /// </summary>
-        internal static string ErrorMessage_LocationExpressionDoesNotImplementILocationEvaluator {
-            get {
-                return ResourceManager.GetString("ErrorMessage_LocationExpressionDoesNotImplementILocationEvaluator", resourceCulture);
             }
         }
         
@@ -721,15 +547,6 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Not initialized..
-        /// </summary>
-        internal static string ErrorMessage_Not_initialized {
-            get {
-                return ResourceManager.GetString("ErrorMessage_Not_initialized", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Only one &lt;{0}&gt; element allowed..
         /// </summary>
         internal static string ErrorMessage_OnlyOneElementAllowed {
@@ -748,11 +565,47 @@ namespace Xtate {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to [permissions] has a name that is not a permission: {0}..
+        /// </summary>
+        internal static string ErrorMessage_PermissionsHasUnknownName {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PermissionsHasUnknownName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Raise can&apos;t be used in Finalize element..
         /// </summary>
         internal static string ErrorMessage_RaiseCantBeUsedInFinalizeElement {
             get {
                 return ResourceManager.GetString("ErrorMessage_RaiseCantBeUsedInFinalizeElement", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Result of XPath expression can&apos;t be identified..
+        /// </summary>
+        internal static string ErrorMessage_ResultOfXPathExpressionCantBeIdentified {
+            get {
+                return ResourceManager.GetString("ErrorMessage_ResultOfXPathExpressionCantBeIdentified", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Result of XPath expression should be boolean value..
+        /// </summary>
+        internal static string ErrorMessage_ResultOfXPathExpressionShouldBeBooleanValue {
+            get {
+                return ResourceManager.GetString("ErrorMessage_ResultOfXPathExpressionShouldBeBooleanValue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Result of XPath expression should be element..
+        /// </summary>
+        internal static string ErrorMessage_ResultOfXPathExpressionShouldBeElement {
+            get {
+                return ResourceManager.GetString("ErrorMessage_ResultOfXPathExpressionShouldBeElement", resourceCulture);
             }
         }
         
@@ -902,7 +755,7 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Target Id does not exist..
+        ///   Looks up a localized string similar to Target Id &apos;{0}&apos; does not exist..
         /// </summary>
         internal static string ErrorMessage_TargetIdDoesNotExist {
             get {
@@ -956,20 +809,29 @@ namespace Xtate {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Unexpected type attribute value: {0}..
+        /// </summary>
+        internal static string ErrorMessage_UnexpectedTypeAttributeValue {
+            get {
+                return ResourceManager.GetString("ErrorMessage_UnexpectedTypeAttributeValue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Unknown Data Model..
+        /// </summary>
+        internal static string ErrorMessage_UnknownDataModel {
+            get {
+                return ResourceManager.GetString("ErrorMessage_UnknownDataModel", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to [url] and [urlExpr] attributes should not be assigned in Start element..
         /// </summary>
         internal static string ErrorMessage_UrlAndUrlExprAttributesShouldNotBeAssignedInStartElement {
             get {
                 return ResourceManager.GetString("ErrorMessage_UrlAndUrlExprAttributesShouldNotBeAssignedInStartElement", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to [permissions] has a name that is not a permission: {0}..
-        /// </summary>
-        internal static string ErrorMessage_PermissionsHasUnknownName {
-            get {
-                return ResourceManager.GetString("ErrorMessage_PermissionsHasUnknownName", resourceCulture);
             }
         }
         
@@ -983,11 +845,11 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to &apos;Value expression&apos; does not implement IValueEvaluator..
+        ///   Looks up a localized string similar to Value Expression must be present..
         /// </summary>
-        internal static string ErrorMessage_ValueExpressionDoesNotImplementIValueEvaluator {
+        internal static string ErrorMessage_ValueExpressionMustBePresent {
             get {
-                return ResourceManager.GetString("ErrorMessage_ValueExpressionDoesNotImplementIValueEvaluator", resourceCulture);
+                return ResourceManager.GetString("ErrorMessage_ValueExpressionMustBePresent", resourceCulture);
             }
         }
         
@@ -1024,15 +886,6 @@ namespace Xtate {
         internal static string Exception_AccessDeniedPermissionRequired {
             get {
                 return ResourceManager.GetString("Exception_AccessDeniedPermissionRequired", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Another asynchronous operation in progress..
-        /// </summary>
-        internal static string Exception_AnotherAsynchronousOperationInProgress {
-            get {
-                return ResourceManager.GetString("Exception_AnotherAsynchronousOperationInProgress", resourceCulture);
             }
         }
         
@@ -1082,6 +935,15 @@ namespace Xtate {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The location expression &apos;{0}&apos; does not select any node..
+        /// </summary>
+        internal static string Exception_AssignLocationDoesNotSelectNodes {
+            get {
+                return ResourceManager.GetString("Exception_AssignLocationDoesNotSelectNodes", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Async args transformer is not supported in synchronous context..
         /// </summary>
         internal static string Exception_AsyncArgsTransformerIsNotSupportedInSynchronousContext {
@@ -1096,15 +958,6 @@ namespace Xtate {
         internal static string Exception_CannotFindResourceLoaderToLoadExternalResource {
             get {
                 return ResourceManager.GetString("Exception_CannotFindResourceLoaderToLoadExternalResource", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Cannot find target..
-        /// </summary>
-        internal static string Exception_CannotFindTarget {
-            get {
-                return ResourceManager.GetString("Exception_CannotFindTarget", resourceCulture);
             }
         }
         
@@ -1136,83 +989,11 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Can&apos;t cast/forward delegate {0} to {1}..
-        /// </summary>
-        internal static string Exception_CantCastForwardDelegate {
-            get {
-                return ResourceManager.GetString("Exception_CantCastForwardDelegate", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Can&apos;t find entity parser for type {0}..
-        /// </summary>
-        internal static string Exception_CantFindEntityParser {
-            get {
-                return ResourceManager.GetString("Exception_CantFindEntityParser", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Can&apos;t find factory for type [{0}]..
-        /// </summary>
-        internal static string Exception_CantFindFactoryForType {
-            get {
-                return ResourceManager.GetString("Exception_CantFindFactoryForType", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Can&apos;t find State Machine provider..
-        /// </summary>
-        internal static string Exception_CantFindStateMachineProvider {
-            get {
-                return ResourceManager.GetString("Exception_CantFindStateMachineProvider", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Can&apos;t get access to IHost interface..
-        /// </summary>
-        internal static string Exception_CantGetAccessToIHostInterface {
-            get {
-                return ResourceManager.GetString("Exception_CantGetAccessToIHostInterface", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Can&apos;t match network interface to listen..
-        /// </summary>
-        internal static string Exception_CantMatchNetworkInterfaceToListen {
-            get {
-                return ResourceManager.GetString("Exception_CantMatchNetworkInterfaceToListen", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Can&apos;t restore element..
         /// </summary>
         internal static string Exception_CantRestoreElement {
             get {
                 return ResourceManager.GetString("Exception_CantRestoreElement", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Catalog closed for modifications..
-        /// </summary>
-        internal static string Exception_CatalogClosedForModifications {
-            get {
-                return ResourceManager.GetString("Exception_CatalogClosedForModifications", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Channel can&apos;t consume previously persisted object..
-        /// </summary>
-        internal static string Exception_ChannelCantConsumePreviouslyPersistedObject {
-            get {
-                return ResourceManager.GetString("Exception_ChannelCantConsumePreviouslyPersistedObject", resourceCulture);
             }
         }
         
@@ -1244,29 +1025,11 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Custom action does not supported..
-        /// </summary>
-        internal static string Exception_CustomActionDoesNotSupported {
-            get {
-                return ResourceManager.GetString("Exception_CustomActionDoesNotSupported", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Cycle reference detected..
         /// </summary>
         internal static string Exception_CycleReferenceDetected {
             get {
                 return ResourceManager.GetString("Exception_CycleReferenceDetected", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Data format not supported..
-        /// </summary>
-        internal static string Exception_DataFormatNotSupported {
-            get {
-                return ResourceManager.GetString("Exception_DataFormatNotSupported", resourceCulture);
             }
         }
         
@@ -1325,15 +1088,6 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Decorated object missed..
-        /// </summary>
-        internal static string Exception_DecoratedObjectMissed {
-            get {
-                return ResourceManager.GetString("Exception_DecoratedObjectMissed", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Delay parsing error. Format is ###0(ms|s)..
         /// </summary>
         internal static string Exception_DelayParsingError {
@@ -1352,75 +1106,12 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Error on dispatching event. SendId: {0}..
-        /// </summary>
-        internal static string Exception_ErrorOnDispatchingEvent {
-            get {
-                return ResourceManager.GetString("Exception_ErrorOnDispatchingEvent", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Error on event consumer side. Exception message: {0}.
         ///{1}.
         /// </summary>
         internal static string Exception_ErrorOnEventConsumerSide {
             get {
                 return ResourceManager.GetString("Exception_ErrorOnEventConsumerSide", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Error on parsing XPath expression..
-        /// </summary>
-        internal static string Exception_ErrorOnParsingXPathExpression {
-            get {
-                return ResourceManager.GetString("Exception_ErrorOnParsingXPathExpression", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Event dispatcher not found..
-        /// </summary>
-        internal static string Exception_EventDispatcherNotFound {
-            get {
-                return ResourceManager.GetString("Exception_EventDispatcherNotFound", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Event scheduling is not supported..
-        /// </summary>
-        internal static string Exception_EventSchedulingIsNotSupported {
-            get {
-                return ResourceManager.GetString("Exception_EventSchedulingIsNotSupported", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Events for external services can&apos;t be delayed..
-        /// </summary>
-        internal static string Exception_EventsForExternalServicesCantBeDelayed {
-            get {
-                return ResourceManager.GetString("Exception_EventsForExternalServicesCantBeDelayed", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Events from external services can&apos;t be delayed..
-        /// </summary>
-        internal static string Exception_EventsFromExternalServicesCantBeDelayed {
-            get {
-                return ResourceManager.GetString("Exception_EventsFromExternalServicesCantBeDelayed", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Event Target did not specify..
-        /// </summary>
-        internal static string Exception_EventTargetDidNotSpecify {
-            get {
-                return ResourceManager.GetString("Exception_EventTargetDidNotSpecify", resourceCulture);
             }
         }
         
@@ -1443,60 +1134,6 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to External Service with provided InvokeId does not exist..
-        /// </summary>
-        internal static string Exception_ExternalServiceWithProvidedInvokeIdDoesNotExist {
-            get {
-                return ResourceManager.GetString("Exception_ExternalServiceWithProvidedInvokeIdDoesNotExist", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to External Service with same InvokeId already registered..
-        /// </summary>
-        internal static string Exception_ExternalServiceWithSameInvokeIdAlreadyRegistered {
-            get {
-                return ResourceManager.GetString("Exception_ExternalServiceWithSameInvokeIdAlreadyRegistered", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Factory of [{0}] raised exception..
-        /// </summary>
-        internal static string Exception_FactoryOfRaisedException {
-            get {
-                return ResourceManager.GetString("Exception_FactoryOfRaisedException", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Factory should not return {null} value..
-        /// </summary>
-        internal static string Exception_FactoryShouldNotReturnNullValue {
-            get {
-                return ResourceManager.GetString("Exception_FactoryShouldNotReturnNullValue", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to The location expression &apos;{0}&apos; does not select any node..
-        /// </summary>
-        internal static string Exception_AssignLocationDoesNotSelectNodes {
-            get {
-                return ResourceManager.GetString("Exception_AssignLocationDoesNotSelectNodes", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Variable &apos;{0}&apos; is not defined..
-        /// </summary>
-        internal static string Exception_VariableIsNotDefined {
-            get {
-                return ResourceManager.GetString("Exception_VariableIsNotDefined", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Failed to load the external script &apos;{0}&apos;..
         /// </summary>
         internal static string Exception_FailedToLoadExternalScript {
@@ -1504,7 +1141,7 @@ namespace Xtate {
                 return ResourceManager.GetString("Exception_FailedToLoadExternalScript", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Forward entities required to restore state machine..
         /// </summary>
@@ -1533,20 +1170,11 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Found more than one interface to listen..
+        ///   Looks up a localized string similar to The host data must be an object..
         /// </summary>
-        internal static string Exception_FoundMoreThanOneInterfaceToListen {
+        internal static string Exception_HostDataMustBeObject {
             get {
-                return ResourceManager.GetString("Exception_FoundMoreThanOneInterfaceToListen", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Generic type {0} can&apos;t be constructed from interface {1}..
-        /// </summary>
-        internal static string Exception_GenericTypeCantBeConstructedFromInterface {
-            get {
-                return ResourceManager.GetString("Exception_GenericTypeCantBeConstructedFromInterface", resourceCulture);
+                return ResourceManager.GetString("Exception_HostDataMustBeObject", resourceCulture);
             }
         }
         
@@ -1587,6 +1215,15 @@ namespace Xtate {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Incorrect usage pattern..
+        /// </summary>
+        internal static string Exception_IncorrectUsagePattern {
+            get {
+                return ResourceManager.GetString("Exception_IncorrectUsagePattern", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Index should be non-negative and less than array size..
         /// </summary>
         internal static string Exception_IndexShouldBeNonNegativeAndLessThanAarraySize {
@@ -1614,38 +1251,11 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Shared instance of {0} is not created..
-        /// </summary>
-        internal static string Exception_InstanceIsNotCreated {
-            get {
-                return ResourceManager.GetString("Exception_InstanceIsNotCreated", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Instance of {0} is not shared..
-        /// </summary>
-        internal static string Exception_InstanceIsNotShared {
-            get {
-                return ResourceManager.GetString("Exception_InstanceIsNotShared", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Internal events can&apos;t be delayed..
         /// </summary>
         internal static string Exception_InternalEventsCantBeDelayed {
             get {
                 return ResourceManager.GetString("Exception_InternalEventsCantBeDelayed", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Invalid InvokeId..
-        /// </summary>
-        internal static string Exception_InvalidInvokeId {
-            get {
-                return ResourceManager.GetString("Exception_InvalidInvokeId", resourceCulture);
             }
         }
         
@@ -1691,33 +1301,6 @@ namespace Xtate {
         internal static string Exception_InvalidURI {
             get {
                 return ResourceManager.GetString("Exception_InvalidURI", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Missed InvokeId..
-        /// </summary>
-        internal static string Exception_InvokedServiceMetaMissedInvokeId {
-            get {
-                return ResourceManager.GetString("Exception_InvokedServiceMetaMissedInvokeId", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to IoBoundTaskScheduler infrastructure failure: {0}.
-        /// </summary>
-        internal static string Exception_IoBoundTaskSchedulerInfrastructureFailure {
-            get {
-                return ResourceManager.GetString("Exception_IoBoundTaskSchedulerInfrastructureFailure", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to IO Processor has not been started..
-        /// </summary>
-        internal static string Exception_IOProcessorHasNotBeenStarted {
-            get {
-                return ResourceManager.GetString("Exception_IOProcessorHasNotBeenStarted", resourceCulture);
             }
         }
         
@@ -1821,15 +1404,6 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Loading external resources does not supported..
-        /// </summary>
-        internal static string Exception_LoadingExternalResourcesDoesNotSupported {
-            get {
-                return ResourceManager.GetString("Exception_LoadingExternalResourcesDoesNotSupported", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Loading external resources synchronously does not supported..
         /// </summary>
         internal static string Exception_LoadingExternalResourcesSynchronouslyDoesNotSupported {
@@ -1844,33 +1418,6 @@ namespace Xtate {
         internal static string Exception_LocationDoesNotSpecify {
             get {
                 return ResourceManager.GetString("Exception_LocationDoesNotSpecify", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Missed default activation for service [{0}]..
-        /// </summary>
-        internal static string Exception_MissedDefaultActivationForService {
-            get {
-                return ResourceManager.GetString("Exception_MissedDefaultActivationForService", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Missed parameterized activation [{0}] for service [{1}]..
-        /// </summary>
-        internal static string Exception_MissedParameterizedActivationForService {
-            get {
-                return ResourceManager.GetString("Exception_MissedParameterizedActivationForService", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Missed ParentSessionId..
-        /// </summary>
-        internal static string Exception_MissedParentSessionId {
-            get {
-                return ResourceManager.GetString("Exception_MissedParentSessionId", resourceCulture);
             }
         }
         
@@ -1947,15 +1494,6 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to NamedPipeIoProcessor with name &apos;{0}&apos; already has been registered..
-        /// </summary>
-        internal static string Exception_NamedPipeIoProcessorWithNameAlreadyHasBeenRegistered {
-            get {
-                return ResourceManager.GetString("Exception_NamedPipeIoProcessorWithNameAlreadyHasBeenRegistered", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Nesting level reached, probably circular inclusion..
         /// </summary>
         internal static string Exception_NestingReachedLevelInclusion {
@@ -1974,29 +1512,11 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Not supported event. Type: [{0}]. Target: [{1}]..
-        /// </summary>
-        internal static string Exception_NotSupportedEvent {
-            get {
-                return ResourceManager.GetString("Exception_NotSupportedEvent", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Object can not be modified..
         /// </summary>
         internal static string Exception_ObjectCanNotBeModified {
             get {
                 return ResourceManager.GetString("Exception_ObjectCanNotBeModified", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Object disposed during initialization..
-        /// </summary>
-        internal static string Exception_ObjectDisposedDuringInitialization {
-            get {
-                return ResourceManager.GetString("Exception_ObjectDisposedDuringInitialization", resourceCulture);
             }
         }
         
@@ -2024,24 +1544,6 @@ namespace Xtate {
         internal static string Exception_ParameterIsRequiredNumber {
             get {
                 return ResourceManager.GetString("Exception_ParameterIsRequiredNumber", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Partially closed type not supported..
-        /// </summary>
-        internal static string Exception_PartiallyClosedTypeNotSupported {
-            get {
-                return ResourceManager.GetString("Exception_PartiallyClosedTypeNotSupported", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Partition argument should be null..
-        /// </summary>
-        internal static string Exception_PartitionArgumentShouldBeNull {
-            get {
-                return ResourceManager.GetString("Exception_PartitionArgumentShouldBeNull", resourceCulture);
             }
         }
         
@@ -2136,47 +1638,11 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Registration should not occur after initialization..
-        /// </summary>
-        internal static string Exception_RegistrationShouldNotOccurAfterInitialization {
-            get {
-                return ResourceManager.GetString("Exception_RegistrationShouldNotOccurAfterInitialization", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Resource &apos;{0}&apos; not found..
         /// </summary>
         internal static string Exception_ResourceNotFound {
             get {
                 return ResourceManager.GetString("Exception_ResourceNotFound", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Result of XPath expression can&apos;t be identified..
-        /// </summary>
-        internal static string Exception_ResultOfXPathExpressionCantBeIdentified {
-            get {
-                return ResourceManager.GetString("Exception_ResultOfXPathExpressionCantBeIdentified", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Result of XPath expression should be boolean value..
-        /// </summary>
-        internal static string Exception_ResultOfXPathExpressionShouldBeBooleanValue {
-            get {
-                return ResourceManager.GetString("Exception_ResultOfXPathExpressionShouldBeBooleanValue", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Result of XPath expression should be element..
-        /// </summary>
-        internal static string Exception_ResultOfXPathExpressionShouldBeElement {
-            get {
-                return ResourceManager.GetString("Exception_ResultOfXPathExpressionShouldBeElement", resourceCulture);
             }
         }
         
@@ -2208,84 +1674,11 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Service [{0} (Argument: {1})] missed in container..
-        /// </summary>
-        internal static string Exception_ServiceArgMissedInContainer {
-            get {
-                return ResourceManager.GetString("Exception_ServiceArgMissedInContainer", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Service can&apos;t be instantiated since at least one parameter required asynchronous call..
-        /// </summary>
-        internal static string Exception_ServiceCantBeInstantiatedSinceAtLeastOneParameterRequiredAsynchronousCall {
-            get {
-                return ResourceManager.GetString("Exception_ServiceCantBeInstantiatedSinceAtLeastOneParameterRequiredAsynchronousCa" +
-                        "ll", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Service [{0}] missed in container..
-        /// </summary>
-        internal static string Exception_ServiceMissedInContainer {
-            get {
-                return ResourceManager.GetString("Exception_ServiceMissedInContainer", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Service not available in synchronous context..
-        /// </summary>
-        internal static string Exception_ServiceNotAvailableInSynchronousContext {
-            get {
-                return ResourceManager.GetString("Exception_ServiceNotAvailableInSynchronousContext", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to ServiceType not initialized..
-        /// </summary>
-        internal static string Exception_ServiceTypeNotInitialized {
-            get {
-                return ResourceManager.GetString("Exception_ServiceTypeNotInitialized", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to SessionId could not be empty..
         /// </summary>
         internal static string Exception_SessionIdCouldNotBeEmpty {
             get {
                 return ResourceManager.GetString("Exception_SessionIdCouldNotBeEmpty", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Shared instance already assigned for type {0}..
-        /// </summary>
-        internal static string Exception_SharedInstanceAlreadyAssigned {
-            get {
-                return ResourceManager.GetString("Exception_SharedInstanceAlreadyAssigned", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Singleton/scoped types does not supported for synchronous instantiation..
-        /// </summary>
-        internal static string Exception_SingletonScopedTypesDoesNotSupportedForSynchronousInstantiation {
-            get {
-                return ResourceManager.GetString("Exception_SingletonScopedTypesDoesNotSupportedForSynchronousInstantiation", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Source not initialized..
-        /// </summary>
-        internal static string Exception_SourceNotInitialized {
-            get {
-                return ResourceManager.GetString("Exception_SourceNotInitialized", resourceCulture);
             }
         }
         
@@ -2344,33 +1737,6 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to State Machine has been terminated..
-        /// </summary>
-        internal static string Exception_StateMachineHasBeenTerminated {
-            get {
-                return ResourceManager.GetString("Exception_StateMachineHasBeenTerminated", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to StateMachineHost stopped..
-        /// </summary>
-        internal static string Exception_StateMachineHostStopped {
-            get {
-                return ResourceManager.GetString("Exception_StateMachineHostStopped", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to StateMachine interpreter has been disposed..
-        /// </summary>
-        internal static string Exception_StateMachineInterpreterHasBeenDisposed {
-            get {
-                return ResourceManager.GetString("Exception_StateMachineInterpreterHasBeenDisposed", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to State Machine is in memory of another host..
         /// </summary>
         internal static string Exception_StateMachineIsInAnotherHost {
@@ -2394,15 +1760,6 @@ namespace Xtate {
         internal static string Exception_StateMachineIsNotKept {
             get {
                 return ResourceManager.GetString("Exception_StateMachineIsNotKept", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to StateMachine origin missed..
-        /// </summary>
-        internal static string Exception_StateMachineOriginMissed {
-            get {
-                return ResourceManager.GetString("Exception_StateMachineOriginMissed", resourceCulture);
             }
         }
         
@@ -2448,15 +1805,6 @@ namespace Xtate {
         internal static string Exception_TargetIsNotDefined {
             get {
                 return ResourceManager.GetString("Exception_TargetIsNotDefined", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Target should be equal to &apos;Parent&apos; or null..
-        /// </summary>
-        internal static string Exception_TargetShouldBeEqualToParentOrNull {
-            get {
-                return ResourceManager.GetString("Exception_TargetShouldBeEqualToParentOrNull", resourceCulture);
             }
         }
         
@@ -2561,42 +1909,6 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to This exception should never happen..
-        /// </summary>
-        internal static string Exception_ThisExceptionShouldNeverHappen {
-            get {
-                return ResourceManager.GetString("Exception_ThisExceptionShouldNeverHappen", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to TransitionNode with DocumentId: {0} not found..
-        /// </summary>
-        internal static string Exception_TransitionNodeWithDocumentIdNotFound {
-            get {
-                return ResourceManager.GetString("Exception_TransitionNodeWithDocumentIdNotFound", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Type {0} can&apos;t be cast to {1}..
-        /// </summary>
-        internal static string Exception_TypeCantBeCastedTo {
-            get {
-                return ResourceManager.GetString("Exception_TypeCantBeCastedTo", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Type {0} can&apos;t be constructed based on service type {1}..
-        /// </summary>
-        internal static string Exception_TypeCantBeConstructedBasedOnServiceType {
-            get {
-                return ResourceManager.GetString("Exception_TypeCantBeConstructedBasedOnServiceType", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Type &apos;{0}&apos; can&apos;t be found in type &apos;{1}&apos; or in its ancestors..
         /// </summary>
         internal static string Exception_TypeCantBeFound {
@@ -2606,56 +1918,11 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Type {0} does not contain method (or ambiguity) with return type: (ValueTask&lt;{1}&gt; or {1}) and empty or single CancellationToken input parameter..
-        /// </summary>
-        internal static string Exception_TypeDoesNotContainMethodWithSignatureMethodCancellationToken {
-            get {
-                return ResourceManager.GetString("Exception_TypeDoesNotContainMethodWithSignatureMethodCancellationToken", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Type, SendId, DelayMs can&apos;t be specified for this event..
-        /// </summary>
-        internal static string Exception_TypeSendIdDelayMsCantBeSpecifiedForThisEvent {
-            get {
-                return ResourceManager.GetString("Exception_TypeSendIdDelayMsCantBeSpecifiedForThisEvent", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Type should be GenericTypeDefinition..
-        /// </summary>
-        internal static string Exception_TypeShouldBeGenericTypeDefinition {
-            get {
-                return ResourceManager.GetString("Exception_TypeShouldBeGenericTypeDefinition", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Type {0} used in synchronous instantiation and can&apos;t implement IAsyncInitialization interface..
-        /// </summary>
-        internal static string Exception_TypeUsedInSynchronousInstantiation {
-            get {
-                return ResourceManager.GetString("Exception_TypeUsedInSynchronousInstantiation", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Undefined value not allowed..
         /// </summary>
         internal static string Exception_UndefinedValueNotAllowed {
             get {
                 return ResourceManager.GetString("Exception_UndefinedValueNotAllowed", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Unexpected type attribute value: {0}..
-        /// </summary>
-        internal static string Exception_UnexpectedTypeAttributeValue {
-            get {
-                return ResourceManager.GetString("Exception_UnexpectedTypeAttributeValue", resourceCulture);
             }
         }
         
@@ -2743,9 +2010,9 @@ namespace Xtate {
         /// <summary>
         ///   Looks up a localized string similar to Unrecognized MediaType: {0}..
         /// </summary>
-        internal static string Exception_Unrecognized_MediaType {
+        internal static string Exception_UnrecognizedMediaType {
             get {
-                return ResourceManager.GetString("Exception_Unrecognized_MediaType", resourceCulture);
+                return ResourceManager.GetString("Exception_UnrecognizedMediaType", resourceCulture);
             }
         }
         
@@ -2804,24 +2071,6 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Use ReadAsync() instead..
-        /// </summary>
-        internal static string Exception_UseReadAsyncInstead {
-            get {
-                return ResourceManager.GetString("Exception_UseReadAsyncInstead", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Use WriteAsync() instead..
-        /// </summary>
-        internal static string Exception_UseWriteAsyncInstead {
-            get {
-                return ResourceManager.GetString("Exception_UseWriteAsyncInstead", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Valid range is [{0}..{1}]..
         /// </summary>
         internal static string Exception_ValidRangeIsMinMax {
@@ -2849,15 +2098,6 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Value cannot be empty list..
-        /// </summary>
-        internal static string Exception_ValueCannotBeEmptyList {
-            get {
-                return ResourceManager.GetString("Exception_ValueCannotBeEmptyList", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Value cannot be null or empty..
         /// </summary>
         internal static string Exception_ValueCannotBeNullOrEmpty {
@@ -2876,51 +2116,6 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Value can&apos;t be empty..
-        /// </summary>
-        internal static string Exception_ValueCantBeEmpty {
-            get {
-                return ResourceManager.GetString("Exception_ValueCantBeEmpty", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Value Expression must be present..
-        /// </summary>
-        internal static string Exception_ValueExpressionMustBePresent {
-            get {
-                return ResourceManager.GetString("Exception_ValueExpressionMustBePresent", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Value is not SCXML..
-        /// </summary>
-        internal static string Exception_ValueIsNotSCXML {
-            get {
-                return ResourceManager.GetString("Exception_ValueIsNotSCXML", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Value is not Source..
-        /// </summary>
-        internal static string Exception_ValueIsNotSource {
-            get {
-                return ResourceManager.GetString("Exception_ValueIsNotSource", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Value is not StateMachine..
-        /// </summary>
-        internal static string Exception_ValueIsNotStateMachine {
-            get {
-                return ResourceManager.GetString("Exception_ValueIsNotStateMachine", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Value must be between 0 and 60 seconds..
         /// </summary>
         internal static string Exception_ValueMustBeBetween0and60Seconds {
@@ -2930,11 +2125,20 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Value must be non negative integer..
+        ///   Looks up a localized string similar to Value must be a non-negative integer..
         /// </summary>
         internal static string Exception_ValueMustBeNonNegativeInteger {
             get {
                 return ResourceManager.GetString("Exception_ValueMustBeNonNegativeInteger", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Variable &apos;{0}&apos; is not defined..
+        /// </summary>
+        internal static string Exception_VariableIsNotDefined {
+            get {
+                return ResourceManager.GetString("Exception_VariableIsNotDefined", resourceCulture);
             }
         }
         
@@ -2975,7 +2179,7 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to An exception has occurred during GetEntity call to XmlResolver..
+        ///   Looks up a localized string similar to An exception has occurred during GetEntity call to XmlResolver for &apos;{0}&apos;: {1}..
         /// </summary>
         internal static string Exception_XmlResolverGetEntity {
             get {
@@ -2984,56 +2188,11 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to XmlResolver returned null..
+        ///   Looks up a localized string similar to XmlResolver returned null for &apos;{0}&apos;..
         /// </summary>
         internal static string Exception_XmlResolverReturnedNull {
             get {
                 return ResourceManager.GetString("Exception_XmlResolverReturnedNull", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to An error occurred while triggering the destroy signal..
-        /// </summary>
-        internal static string Message_AnErrorOccurredWhileTriggeringTheDestroySignal {
-            get {
-                return ResourceManager.GetString("Message_AnErrorOccurredWhileTriggeringTheDestroySignal", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Unknown Data Model..
-        /// </summary>
-        internal static string Message_UnknownDataModel {
-            get {
-                return ResourceManager.GetString("Message_UnknownDataModel", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Error on creation factories..
-        /// </summary>
-        internal static string Warning_ErrorOnCreationFactories {
-            get {
-                return ResourceManager.GetString("Warning_ErrorOnCreationFactories", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Error on loading assembly..
-        /// </summary>
-        internal static string Warning_ErrorOnLoadingAssembly {
-            get {
-                return ResourceManager.GetString("Warning_ErrorOnLoadingAssembly", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to The host data must be an object..
-        /// </summary>
-        internal static string Exception_HostDataMustBeObject {
-            get {
-                return ResourceManager.GetString("Exception_HostDataMustBeObject", resourceCulture);
             }
         }
     }

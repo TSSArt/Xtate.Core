@@ -25,9 +25,9 @@ public sealed class UnknownDataModelHandler : DataModelHandlerBase
 {
 	public required IErrorProcessorService<UnknownDataModelHandler> UnknownErrorProcessorService { private get; [SetByIoC] init; }
 
-	protected override void Visit(ref IScript script) => UnknownErrorProcessorService.AddError(script, Resources.Message_UnknownDataModel);
+	protected override void Visit(ref IScript script) => UnknownErrorProcessorService.AddError(script, Resources.ErrorMessage_UnknownDataModel);
 
-	protected override void Visit(ref IDataModel dataModel) => UnknownErrorProcessorService.AddError(dataModel, Resources.Message_UnknownDataModel);
+	protected override void Visit(ref IDataModel dataModel) => UnknownErrorProcessorService.AddError(dataModel, Resources.ErrorMessage_UnknownDataModel);
 
-	protected override void Visit(ref IExecutableEntity executableEntity) => UnknownErrorProcessorService.AddError(executableEntity, Resources.Message_UnknownDataModel);
+	protected override void Visit(ref IExecutableEntity executableEntity) => UnknownErrorProcessorService.AddError(executableEntity, Resources.ErrorMessage_UnknownDataModel);
 }

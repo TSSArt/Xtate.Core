@@ -97,7 +97,7 @@ public class StateMachineDestroyOnIdle
 			}
 			catch (Exception ex)
 			{
-				owner.Logger.Write(Level.Error, DestroySignalFailedEventId, Resources.Message_AnErrorOccurredWhileTriggeringTheDestroySignal, ex).Forget(owner.TaskMonitor);
+				owner.Logger.Write(Level.Error, DestroySignalFailedEventId, message: @"An error occurred while triggering the destroy signal", ex).Forget(owner.TaskMonitor);
 
 				return;
 			}

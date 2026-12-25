@@ -52,7 +52,7 @@ public class XPathDataModelHandlerCoverageTest
 		}
 		else
 		{
-			var expected = type == "unknown" ? Resources.Exception_UnexpectedTypeAttributeValue : Resources.ErrorMessage_AttrAttributeShouldNotBeEmpty;
+			var expected = type == "unknown" ? "Unexpected type attribute value: unknown." : Resources.ErrorMessage_AttrAttributeShouldNotBeEmpty;
 			errors.Verify(value => value.AddError(It.IsAny<object>(), expected, null), Times.Once);
 		}
 	}
@@ -120,7 +120,7 @@ public class XPathDataModelHandlerCoverageTest
 		var exception = new ArgumentException("invalid namespace configuration");
 		var handler = CreateHandler(errors.Object, null!, null!, (_, _) => throw exception);
 		Process(handler, kind, expression: "valid");
-		errors.Verify(value => value.AddError(It.IsAny<object>(), Resources.Exception_ErrorOnParsingXPathExpression, exception), Times.Once);
+		errors.Verify(value => value.AddError(It.IsAny<object>(), Resources.ErrorMessage_ErrorOnParsingXPathExpression, exception), Times.Once);
 	}
 
 	[TestMethod]

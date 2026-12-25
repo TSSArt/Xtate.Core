@@ -271,8 +271,8 @@ public class SystemActionCoverageTest
 		var scopeManager = new Mock<IStateMachineScopeManager>();
 		SessionId? destroyed = null;
 		scopeManager.Setup(static value => value.Destroy(It.IsAny<SessionId>(), null))
-				  .Callback<SessionId, Exception?>((sessionId, _) => destroyed = sessionId)
-				  .Returns(ValueTask.CompletedTask);
+					.Callback<SessionId, Exception?>((sessionId, _) => destroyed = sessionId)
+					.Returns(ValueTask.CompletedTask);
 		var action = CreateDestroy(
 			xml: "<destroy sessionId='child-session' />", new ErrorCollector<DestroyAction>(), scopeManager.Object,
 			new MonitoredTask { Logger = null! });

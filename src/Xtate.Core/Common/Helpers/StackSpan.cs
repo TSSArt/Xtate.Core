@@ -66,7 +66,7 @@ public ref struct StackSpan<T> : IDisposable where T : struct
 
 #endregion
 
-	private static T[] UsagePatternException() => throw new InvalidOperationException(@"Incorrect usage pattern");
+	private static T[] UsagePatternException() => throw new InvalidOperationException(Resources.Exception_IncorrectUsagePattern);
 
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public static implicit operator int(StackSpan<T> stackSpan) => stackSpan._length;

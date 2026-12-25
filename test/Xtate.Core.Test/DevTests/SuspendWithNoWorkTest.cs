@@ -25,7 +25,6 @@ using Xtate.IoC;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
 using Xtate.Persistence.Services;
-using Xtate.Scxml;
 using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
@@ -458,8 +457,7 @@ public class SuspendWithNoWorkTest
 		await send;
 		await labels.WaitFor(label: @"ping", count: 1);
 
-		CollectionAssert.AreEqual(
-			new[] { "claimed:suspend-event-while-asleep", "suspended:suspend-event-while-asleep", "claimed:suspend-event-while-asleep" }, directory.Log.ToArray());
+		CollectionAssert.AreEqual(new[] { "claimed:suspend-event-while-asleep", "suspended:suspend-event-while-asleep", "claimed:suspend-event-while-asleep" }, directory.Log.ToArray());
 		Assert.AreEqual(expected: 1, labels.Count(@"ping"));
 
 		await host.Stop();
@@ -697,16 +695,16 @@ public class SuspendWithNoWorkTest
 		await SuspendedAfterIdleTime(clock, started);
 
 		var destroyer = await scopeManager.Start(
-							new ScxmlStringStateMachine(
-								"""
-								<scxml version="1.0" xmlns="http://www.w3.org/2005/07/scxml" xmlns:sys="http://xtate.net/scxml/system" datamodel="null" initial="s">
-								  <state id="s">
-								    <onentry><sys:destroy sessionId="suspend-destroy-by-machine"/></onentry>
-								    <transition target="f"/>
-								  </state>
-								  <final id="f"/>
-								</scxml>
-								"""), SecurityContext.FullAccess);
+			new ScxmlStringStateMachine(
+				"""
+				<scxml version="1.0" xmlns="http://www.w3.org/2005/07/scxml" xmlns:sys="http://xtate.net/scxml/system" datamodel="null" initial="s">
+				  <state id="s">
+				    <onentry><sys:destroy sessionId="suspend-destroy-by-machine"/></onentry>
+				    <transition target="f"/>
+				  </state>
+				  <final id="f"/>
+				</scxml>
+				"""), SecurityContext.FullAccess);
 		await destroyer.GetResult();
 
 		Assert.IsFalse(storageProvider.ContainsPartition("sm-" + sessionId), message: "The storage of the destroyed machine was kept.");

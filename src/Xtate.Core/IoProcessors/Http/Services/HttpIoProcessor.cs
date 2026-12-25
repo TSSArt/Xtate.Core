@@ -37,8 +37,6 @@ public class HttpIoProcessor() : IoProcessorBase(ioProcessorId: @"http://www.w3.
 
 	protected override ValueTask Dispatch(IRouterEvent routerEvent, CancellationToken token)
 	{
-		Infra.Assert(routerEvent.DelayMs == 0);
-
 		if (routerEvent.Target is not { } target)
 		{
 			throw new ProcessorException(Resources.Exception_TargetIsNotDefined);

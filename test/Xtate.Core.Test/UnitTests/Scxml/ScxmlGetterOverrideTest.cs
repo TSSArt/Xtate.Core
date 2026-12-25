@@ -29,7 +29,10 @@ using Xtate.StateMachine.Validator;
 
 namespace Xtate.Core.Test.UnitTests.Scxml;
 
-/// <summary>A derived getter changes how the document is read: its reader, the settings of the reader and the context of the parser.</summary>
+/// <summary>
+///     A derived getter changes how the document is read: its reader, the settings of the reader and the context of
+///     the parser.
+/// </summary>
 [TestClass]
 public class ScxmlGetterOverrideTest
 {

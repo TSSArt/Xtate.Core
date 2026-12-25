@@ -16,7 +16,6 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 #if !NET8_0_OR_GREATER
-
 namespace System.Threading;
 
 internal static class CancellationTokenSourcePolyfills

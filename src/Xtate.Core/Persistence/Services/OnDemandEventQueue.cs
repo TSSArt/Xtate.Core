@@ -18,7 +18,6 @@
 using Xtate.DataModel;
 using Xtate.Interpreter;
 using Xtate.IoC;
-using Xtate.Scxml;
 using Xtate.StateMachineHost;
 
 namespace Xtate.Persistence.Services;

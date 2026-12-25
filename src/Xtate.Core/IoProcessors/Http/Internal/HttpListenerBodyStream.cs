@@ -26,9 +26,9 @@ namespace Xtate.IoProcessors.Http.Internal;
 /// </summary>
 internal sealed class HttpListenerBodyStream(HttpListenerContext context, CancellationToken stopToken) : DelegatedStream(context.Request.InputStream)
 {
-	private volatile bool _isAborted;
+	private readonly CancellationToken _stopToken = stopToken;
 
-	private CancellationToken _stopToken = stopToken;
+	private volatile bool _isAborted;
 
 	/// <summary>Whether the request was aborted: there is nobody to answer.</summary>
 	public bool IsAborted => _isAborted;

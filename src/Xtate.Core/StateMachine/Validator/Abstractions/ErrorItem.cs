@@ -15,7 +15,6 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using System.Globalization;
 using System.Text;
 
 namespace Xtate.StateMachine.Validator;
@@ -43,11 +42,11 @@ public sealed class ErrorItem(
 	public override string ToString()
 	{
 		var sb = new StringBuilder();
-		sb.AppendFormat(CultureInfo.InvariantCulture, format: @"{0}: [{1}] ", Severity, Source.Name);
+		sb.AppendFormat(Resources.Culture, format: @"{0}: [{1}] ", Severity, Source.Name);
 
 		if (LineNumber > 0)
 		{
-			sb.AppendFormat(CultureInfo.InvariantCulture, format: @"(Ln: {0}, Col: {1}) ", LineNumber, LinePosition);
+			sb.AppendFormat(Resources.Culture, Resources.ErrorMessage_Location, LineNumber, LinePosition).Append(' ');
 		}
 
 		sb.Append(Message);

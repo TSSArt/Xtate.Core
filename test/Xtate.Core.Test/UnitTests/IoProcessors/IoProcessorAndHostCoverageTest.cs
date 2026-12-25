@@ -376,16 +376,12 @@ public class IoProcessorAndHostCoverageTest
 	}
 
 	[TestMethod]
-	public async Task HttpIoProcessorRejectsDelayedAndMissingTargetEvents()
+	public async Task HttpIoProcessorRejectsEventsWithoutTarget()
 	{
 		var processor = CreateHttpIoProcessor(
 			CreateHttpController(new CapturingHttpMessageHandler()), Mock.Of<IInternalEventDispatcher<HttpIoProcessor>>(), invokeId: null, SessionId.FromString("session"));
 		IEventRouter router = processor;
 
-		await Assert.ThrowsExactlyAsync<InvalidOperationException>([ExcludeFromCodeCoverage] async () =>
-																	   await router.Dispatch(
-																		   CreateRouterEvent(new FullUri("https://remote.test/"), SessionId.FromString("session"), delayMs: 1),
-																		   CancellationToken.None));
 		await Assert.ThrowsExactlyAsync<ProcessorException>([ExcludeFromCodeCoverage] async () =>
 																await router.Dispatch(CreateRouterEvent(target: null, SessionId.FromString("session")), CancellationToken.None));
 	}
@@ -583,8 +579,6 @@ public class IoProcessorAndHostCoverageTest
 		await router.Dispatch(localEvent, CancellationToken.None);
 		internalDispatcher.Verify(d => d.Dispatch(It.Is<InvokeId>(id => id.Value == "target"), localEvent, CancellationToken.None), Times.Once);
 
-		await Assert.ThrowsExactlyAsync<InvalidOperationException>([ExcludeFromCodeCoverage] async () =>
-																	   await router.Dispatch(CreateRouterEvent(controller.ToSessionTarget(sessionId), sessionId, delayMs: 1), CancellationToken.None));
 		await Assert.ThrowsExactlyAsync<ProcessorException>([ExcludeFromCodeCoverage] async () =>
 																await router.Dispatch(CreateRouterEvent(target: null, sessionId), CancellationToken.None));
 		await Assert.ThrowsExactlyAsync<ProcessorException>([ExcludeFromCodeCoverage] async () =>
@@ -712,7 +706,6 @@ public class IoProcessorAndHostCoverageTest
 
 	private static IRouterEvent CreateRouterEvent(FullUri? target,
 												  ServiceId sender,
-												  int delayMs = 0,
 												  string? name = null,
 												  DataModelValue data = default,
 												  SendId? sendId = null,
@@ -720,7 +713,6 @@ public class IoProcessorAndHostCoverageTest
 	{
 		var routerEvent = new Mock<IRouterEvent>();
 		routerEvent.SetupGet(static e => e.Target).Returns(target);
-		routerEvent.SetupGet(static e => e.DelayMs).Returns(delayMs);
 		routerEvent.SetupGet(static e => e.SenderServiceId).Returns(sender);
 		routerEvent.SetupGet(static e => e.Name).Returns(name is null ? default : (EventName)name);
 		routerEvent.SetupGet(static e => e.Data).Returns(data);

@@ -241,7 +241,7 @@ public class XIncludeReader : DelegatedXmlReader
 			return await ProcessInterDocTextInclusion(ResolveHref(_hrefValue), useAsync).ConfigureAwait(false);
 		}
 
-		throw new XIncludeException(Resources.Exception_UnknownParseAttrValue, InnerReader);
+		throw new XIncludeException(Res.Format(Resources.Exception_UnknownParseAttrValue, _parseValue), InnerReader);
 	}
 
 	private async ValueTask SkipIncludeContent(bool useAsync)

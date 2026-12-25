@@ -34,7 +34,10 @@ using Xtate.StateMachineHost.DependencyInjection;
 
 namespace Xtate.Core.Test.UnitTests.Scxml;
 
-/// <summary>An embedded document is loaded once for the state machines that have the same permissions, any other one every time.</summary>
+/// <summary>
+///     An embedded document is loaded once for the state machines that have the same permissions, any other one every
+///     time.
+/// </summary>
 [TestClass]
 public class LocationStateMachineCacheTest
 {
@@ -60,7 +63,10 @@ public class LocationStateMachineCacheTest
 		Assert.AreEqual(Level.Debug, _log.Single(CachedDocumentUsedEventId).Level);
 	}
 
-	/// <summary>The errors are only collected while the document is read: the model of an invalid one must not get to the next state machine.</summary>
+	/// <summary>
+	///     The errors are only collected while the document is read: the model of an invalid one must not get to the next
+	///     state machine.
+	/// </summary>
 	[TestMethod]
 	public async Task InvalidDocument_IsRefusedEveryTime()
 	{
@@ -84,7 +90,10 @@ public class LocationStateMachineCacheTest
 		Assert.AreEqual(expected: "two", second.Name);
 	}
 
-	/// <summary>The loader of the test needs a permission: a document that is in the cache already must not come around its check.</summary>
+	/// <summary>
+	///     The loader of the test needs a permission: a document that is in the cache already must not come around its
+	///     check.
+	/// </summary>
 	[TestMethod]
 	public async Task CachedDocument_IsRefusedToAStateMachineThatMayNotLoadIt()
 	{
@@ -160,7 +169,10 @@ public class LocationStateMachineCacheTest
 		await scope.ServiceProvider.GetRequiredService<IInterpreterModel>();
 	}
 
-	/// <summary>Answers with a document that has the host of the address as its name; the one of the host <c>invalid</c> has a wrong version. It counts as a loader that reaches outside the process.</summary>
+	/// <summary>
+	///     Answers with a document that has the host of the address as its name; the one of the host <c>invalid</c> has a
+	///     wrong version. It counts as a loader that reaches outside the process.
+	/// </summary>
 	private sealed class CountingLoader : IResourceLoaderProvider, IResourceLoader
 	{
 		private int _requests;

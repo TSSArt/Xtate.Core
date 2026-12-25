@@ -36,16 +36,10 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 	public HttpIoProcessorHost(IOptions<HttpIoProcessorOptions> options)
 	{
 		_options = options.Value;
-		Listener = new HttpListener();
-
-		if (options.Value.Binding is { } binding)
-		{
-			// A prefix of HttpListener always ends with a slash.
-			Listener.Prefixes.Add(binding.EndsWith(value: @"/", StringComparison.Ordinal) ? binding : binding + @"/");
-		}
+		Listener = CreateListener();
 	}
 
-	protected HttpListener Listener { get; }
+	protected HttpListener Listener { get; private set; }
 
 	public required HttpController HttpController { private get; [SetByIoC] init; }
 
@@ -165,7 +159,29 @@ public class HttpIoProcessorHost : ResilientIoProcessorHostBase, IDisposable
 		}
 	}
 
-	protected virtual void StartListener() => Listener.Start();
+	/// <summary>
+	///     Starts a new listener: one whose start failed has closed itself (HttpListener does that) and cannot start
+	///     again, so the next attempt after a taken address would fail for ever.
+	/// </summary>
+	protected virtual void StartListener()
+	{
+		Listener.Close();
+		Listener = CreateListener();
+		Listener.Start();
+	}
+
+	private HttpListener CreateListener()
+	{
+		var listener = new HttpListener();
+
+		if (_options.Binding is { } binding)
+		{
+			// A prefix of HttpListener always ends with a slash.
+			listener.Prefixes.Add(binding.EndsWith(value: @"/", StringComparison.Ordinal) ? binding : binding + @"/");
+		}
+
+		return listener;
+	}
 
 	// A listener whose start failed has closed itself (HttpListener does that), and Stop on a closed listener throws.
 	protected virtual void StopListener()

@@ -40,8 +40,6 @@ public class NamedPipeIoProcessor() : IoProcessorBase(ioProcessorId: @"http://ww
 
 	protected override ValueTask Dispatch(IRouterEvent routerEvent, CancellationToken token)
 	{
-		Infra.Assert(routerEvent.DelayMs == 0);
-
 		if (routerEvent.Target is not { } target)
 		{
 			throw new ProcessorException(Resources.Exception_TargetIsNotDefined);

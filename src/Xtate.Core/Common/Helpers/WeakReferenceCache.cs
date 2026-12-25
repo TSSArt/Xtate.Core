@@ -135,9 +135,7 @@ internal sealed class WeakReferenceCache<TKey, TValue> where TKey : notnull wher
 
 		~Cleaner()
 		{
-			// .NET Framework finalizes every object when it unloads a domain, until none is left: one that registers itself again would
-			// never let it end.
-			if (Environment.HasShutdownStarted || AppDomain.CurrentDomain.IsFinalizingForUnload())
+			if (Environment.HasShutdownStarted)
 			{
 				return;
 			}

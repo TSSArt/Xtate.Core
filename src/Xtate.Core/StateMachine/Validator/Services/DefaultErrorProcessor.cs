@@ -25,11 +25,11 @@ public sealed class DefaultErrorProcessor : IErrorProcessor
 {
 #region Interface IErrorProcessor
 
-	public bool HasErrors => false;
-
 	public void ThrowIfErrors(Exception? cause = null) { }
 
 	void IErrorProcessor.AddError(ErrorItem errorItem) => throw new StateMachineValidationException([errorItem]);
+
+	public bool HasErrors => false;
 
 #endregion
 }

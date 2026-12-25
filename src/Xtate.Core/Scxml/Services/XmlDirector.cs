@@ -17,7 +17,6 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Globalization;
 using System.Xml;
 
 namespace Xtate.Scxml.Services;
@@ -484,13 +483,13 @@ public abstract class XmlDirector<TDirector> where TDirector : XmlDirector<TDire
 				}
 			}
 
-			private static string CreateMessage(string format, string ns, string name) => string.Format(CultureInfo.InvariantCulture, format, string.IsNullOrEmpty(ns) ? name : ns + @":" + name);
+			private static string CreateMessage(string format, string ns, string name) => Res.Format(format, string.IsNullOrEmpty(ns) ? name : ns + @":" + name);
 
 			private static string CreateMessage(string format, string delimiter, IEnumerable<QualifiedName> names)
 			{
 				var query = names.Select(qualifiedName => string.IsNullOrEmpty(qualifiedName.Namespace) ? qualifiedName.Name : qualifiedName.Namespace + @":" + qualifiedName.Name);
 
-				return string.Format(CultureInfo.InvariantCulture, format, string.Join(delimiter, query));
+				return Res.Format(format, string.Join(delimiter, query));
 			}
 
 			private void OnError(string message) => _xmlDirector.OnError(message, exception: null);

@@ -74,8 +74,11 @@ public class DelayedTries
 
 			await Task.Delay(delay, token).ConfigureAwait(false);
 		}
-
-		_currentTimeout = MinDelay;
+		else
+		{
+			// The last try lasted longer than the delay: it is a new failure, not the next one of a series.
+			_currentTimeout = MinDelay;
+		}
 
 		_stopwatch.Restart();
 	}

@@ -54,13 +54,13 @@ public class ErrorProcessorServiceCoverageTest
 
 	#region Interface IErrorProcessor
 
-		[ExcludeFromCodeCoverage]
-		public bool HasErrors => Items.Count > 0;
-
 		public void AddError(ErrorItem errorItem) => Items.Add(errorItem);
 
 		[ExcludeFromCodeCoverage]
 		public void ThrowIfErrors(Exception? cause = null) { }
+
+		[ExcludeFromCodeCoverage]
+		public bool HasErrors => Items.Count > 0;
 
 	#endregion
 	}

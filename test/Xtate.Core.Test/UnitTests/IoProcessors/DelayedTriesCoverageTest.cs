@@ -66,4 +66,14 @@ public class DelayedTriesCoverageTest
 																		MaxDelay = TimeSpan.Zero
 																	});
 	}
+
+	[TestMethod]
+	public async Task DelayGrowsWithEveryTry()
+	{
+		var tries = new DelayedTries { MinDelay = TimeSpan.FromMilliseconds(500), MaxDelay = TimeSpan.FromMinutes(1) };
+
+		await tries.Delay(CancellationToken.None);
+
+		Assert.IsGreaterThan(TimeSpan.FromMilliseconds(500), tries.NextDelay);
+	}
 }

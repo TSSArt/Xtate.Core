@@ -32,7 +32,7 @@ public class NamedPipeIoProcessorOptions
 
 			field = value;
 		}
-	} = @".";
+	} = @"localhost"; // Not ".", the local machine of the pipe API: the host is a part of the addresses, and "." is no host of a URI.
 
 	public string? Name
 	{

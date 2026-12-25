@@ -80,7 +80,7 @@ public class IoProcessorOptionsCoverageTest
 	{
 		var options = new NamedPipeIoProcessorOptions();
 
-		Assert.AreEqual(expected: ".", options.Host);
+		Assert.AreEqual(expected: "localhost", options.Host);
 		Assert.IsNull(options.Name);
 		Assert.AreEqual(expected: 0, options.MaxMessageSize);
 		Assert.AreEqual(Timeout.InfiniteTimeSpan, options.Timeout);
@@ -92,5 +92,16 @@ public class IoProcessorOptionsCoverageTest
 		Assert.ThrowsExactly<ArgumentException>(() => options.Name = "contains space");
 		Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => options.MaxMessageSize = -1);
 		Assert.ThrowsExactly<ArgumentException>(() => options.Timeout = Timeout.InfiniteTimeSpan - TimeSpan.FromMilliseconds(1));
+	}
+
+	[TestMethod]
+	public void NamedPipeOptionsHostAcceptsItsDefault()
+	{
+		var options = new NamedPipeIoProcessorOptions();
+
+		// The default is a valid value of its own.
+		options.Host = options.Host;
+
+		Assert.AreEqual(expected: "localhost", options.Host);
 	}
 }

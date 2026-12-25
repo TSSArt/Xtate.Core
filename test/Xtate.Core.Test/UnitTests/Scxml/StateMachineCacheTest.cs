@@ -52,7 +52,10 @@ public class StateMachineCacheTest
 		Assert.AreSame(first, second);
 	}
 
-	/// <summary>The errors are only collected while the document is read: the model of an invalid one must not get to the next state machine.</summary>
+	/// <summary>
+	///     The errors are only collected while the document is read: the model of an invalid one must not get to the next
+	///     state machine.
+	/// </summary>
 	[TestMethod]
 	public async Task InvalidDocument_IsRefusedEveryTime()
 	{
@@ -99,7 +102,10 @@ public class StateMachineCacheTest
 														  services.AddConstant<IResourceLoaderProvider>(new HostNameLoader());
 													  });
 
-	private static async Task<IStateMachine> Load(Container container, string scxml, string host, SecurityContext securityContext)
+	private static async Task<IStateMachine> Load(Container container,
+												  string scxml,
+												  string host,
+												  SecurityContext securityContext)
 	{
 		var stateMachineClass = new ScxmlStringStateMachine(scxml) { Location = new Uri($"test://{host}/machine.scxml") };
 		var scopeFactory = await container.GetRequiredService<IServiceScopeFactory>();
@@ -128,7 +134,10 @@ public class StateMachineCacheTest
 		await scope.ServiceProvider.GetRequiredService<IInterpreterModel>();
 	}
 
-	/// <summary>Answers with a final state whose id is the host of the address. It counts as a loader that reaches outside the process.</summary>
+	/// <summary>
+	///     Answers with a final state whose id is the host of the address. It counts as a loader that reaches outside the
+	///     process.
+	/// </summary>
 	private sealed class HostNameLoader : IResourceLoaderProvider, IResourceLoader
 	{
 	#region Interface IResourceLoader

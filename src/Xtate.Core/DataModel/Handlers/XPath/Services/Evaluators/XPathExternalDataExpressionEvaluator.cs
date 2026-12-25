@@ -44,6 +44,6 @@ public class XPathExternalDataExpressionEvaluator(IExternalDataExpression extern
 			return await XmlConverter.FromXmlStreamAsync(stream, context).ConfigureAwait(false);
 		}
 
-		throw new XPathDataModelException(string.Format(Resources.Exception_Unrecognized_MediaType, mediaType));
+		throw new XPathDataModelException(Res.Format(Resources.Exception_UnrecognizedMediaType, mediaType));
 	}
 }

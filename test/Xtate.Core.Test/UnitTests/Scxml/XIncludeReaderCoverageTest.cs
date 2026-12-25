@@ -142,6 +142,19 @@ public class XIncludeReaderCoverageTest
 		Assert.AreEqual(expected: "plain text", string.Concat(values));
 	}
 
+	[TestMethod]
+	public void UnknownParseValueIsNamedInTheMessage()
+	{
+		using var reader = CreateReader(new MemoryResolver(), useAsync: false, includeOverride: "<xi:include href='text.txt' parse='binary'/>");
+
+		var exception = Assert.ThrowsExactly<XIncludeException>(() =>
+																{
+																	while (reader.Read()) { }
+																});
+
+		StringAssert.Contains(exception.Message, substring: "Unknown 'parse' attribute value: 'binary'.");
+	}
+
 	private static XIncludeReader CreateReader(XmlResolver resolver,
 											   bool useAsync,
 											   bool includeText = false,

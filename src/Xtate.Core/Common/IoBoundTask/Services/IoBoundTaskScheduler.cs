@@ -135,7 +135,7 @@ public class IoBoundTaskScheduler : TaskScheduler
 
 	private void PublishSchedulerException(Exception ex)
 	{
-		Trace.TraceError(Resources.Exception_IoBoundTaskSchedulerInfrastructureFailure, ex);
+		Trace.TraceError(format: @"IoBoundTaskScheduler infrastructure failure: {0}", ex);
 
 		// The failure is rethrown on a thread of nobody, which ends the process: this is the last place to write it.
 		if (_logger is { } logger)

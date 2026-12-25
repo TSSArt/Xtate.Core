@@ -434,6 +434,12 @@ public static class XmlConverter
 		{
 			for (var ok = xmlReader.MoveToFirstAttribute(); ok; ok = xmlReader.MoveToNextAttribute())
 			{
+				if (xmlReader is { LocalName: TypeAttributeName, NamespaceURI: XPathElementNamespace })
+				{
+					// The type is the type of the value, and the value writes it again: a copy here would be a second attribute.
+					continue;
+				}
+
 				if (xmlReader.NamespaceURI != XPathMetadata.XmlnsNamespace)
 				{
 					metadata.Add(xmlReader.LocalName);

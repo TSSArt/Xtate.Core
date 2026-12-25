@@ -15,8 +15,6 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using System.Runtime.CompilerServices;
-
 namespace Xtate.Core.Test.UnitTests.Common;
 
 [TestClass]
@@ -197,7 +195,10 @@ public class WeakReferenceCacheTest
 		return new WeakReference<object>(cache);
 	}
 
-	/// <summary>One collection runs the cleaner, which releases the values, the next one takes them, and one more removes their entries.</summary>
+	/// <summary>
+	///     One collection runs the cleaner, which releases the values, the next one takes them, and one more removes
+	///     their entries.
+	/// </summary>
 	private static void Collect()
 	{
 		for (var i = 0; i < 4; i++)

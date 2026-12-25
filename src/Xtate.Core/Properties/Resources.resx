@@ -159,12 +159,6 @@
   <data name="ErrorMessage_RuntimeActionOnlyAllowed" xml:space="preserve">
     <value>RuntimeAction object only allowed as action in 'runtime' data model.</value>
   </data>
-  <data name="Exception_CustomActionDoesNotSupported" xml:space="preserve">
-    <value>Custom action does not supported.</value>
-  </data>
-  <data name="Exception_ValueCannotBeEmptyList" xml:space="preserve">
-    <value>Value cannot be empty list.</value>
-  </data>
   <data name="ErrorMessage_ExpressionAndBodyMissedInContent" xml:space="preserve">
     <value>Expression or Body should be specified in Content element.</value>
   </data>
@@ -180,9 +174,6 @@
   <data name="Exception_ListOfEventsCannotBeEmpty" xml:space="preserve">
     <value>List of events cannot be empty.</value>
   </data>
-  <data name="ErrorMessage_InitialAttributeAndInitialStateCantBeUsedAtTheSameTimeInStateElement" xml:space="preserve">
-    <value>Initial attribute and Initial state can't be used at the same time in State element.</value>
-  </data>
   <data name="Exception_ValueCannotBeAnEmptyCollection" xml:space="preserve">
     <value>Value cannot be an empty collection.</value>
   </data>
@@ -191,9 +182,6 @@
   </data>
   <data name="ErrorMessage_XmlCannotBeNull" xml:space="preserve">
     <value>Xml cannot be null.</value>
-  </data>
-  <data name="Exception_ValueCantBeEmpty" xml:space="preserve">
-    <value>Value can't be empty.</value>
   </data>
   <data name="Exception_StreamShouldSupportReadWriteSeekOperations" xml:space="preserve">
     <value>Stream should support Read, Write, Seek operations.</value>
@@ -402,20 +390,8 @@
   <data name="Exception_PersistedStateCantBeReadStoredAndProvidedSessionIdsDoesNotMatch" xml:space="preserve">
     <value>Persisted state can't be read. Stored and provided SessionIds does not match.</value>
   </data>
-  <data name="Exception_PartitionArgumentShouldBeNull" xml:space="preserve">
-    <value>Partition argument should be null.</value>
-  </data>
   <data name="Assertion_ObjectsStructureMismatch" xml:space="preserve">
     <value>Objects structure mismatch.</value>
-  </data>
-  <data name="ErrorMessage_ValueExpressionDoesNotImplementIValueEvaluator" xml:space="preserve">
-    <value>'Value expression' does not implement IValueEvaluator.</value>
-  </data>
-  <data name="ErrorMessage_LocationExpressionDoesNotImplementILocationEvaluator" xml:space="preserve">
-    <value>'Location expression' does not implement ILocationEvaluator.</value>
-  </data>
-  <data name="Assertion_CustomActionDoesNotConfigured" xml:space="preserve">
-    <value>Custom action does not configured.</value>
   </data>
   <data name="ErrorMessage_ForEachNotSupportedForNull" xml:space="preserve">
     <value>ForEach not supported in NULL data model.</value>
@@ -447,9 +423,6 @@
   <data name="ErrorMessage_TargetIdDoesNotExist" xml:space="preserve">
     <value>Target Id '{0}' does not exist.</value>
   </data>
-  <data name="Exception_SourceNotInitialized" xml:space="preserve">
-    <value>Source not initialized.</value>
-  </data>
   <data name="Exception_CantRestoreElement" xml:space="preserve">
     <value>Can't restore element.</value>
   </data>
@@ -467,12 +440,6 @@
   </data>
   <data name="Exception_ForwardEntityHasIncorrectType" xml:space="preserve">
     <value>Forward entity has incorrect type.</value>
-  </data>
-  <data name="Exception_MissedParentSessionId" xml:space="preserve">
-    <value>Missed ParentSessionId.</value>
-  </data>
-  <data name="Exception_InvokedServiceMetaMissedInvokeId" xml:space="preserve">
-    <value>Missed InvokeId.</value>
   </data>
   <data name="Exception_MissedSessionId" xml:space="preserve">
     <value>Missed SessionId.</value>
@@ -495,80 +462,17 @@
   <data name="Exception_IncorrectEncoding" xml:space="preserve">
     <value>Incorrect encoding.</value>
   </data>
-  <data name="Exception_CannotFindTarget" xml:space="preserve">
-    <value>Cannot find target.</value>
-  </data>
-  <data name="Exception_ChannelCantConsumePreviouslyPersistedObject" xml:space="preserve">
-    <value>Channel can't consume previously persisted object.</value>
-  </data>
-  <data name="Exception_UseReadAsyncInstead" xml:space="preserve">
-    <value>Use ReadAsync() instead.</value>
-  </data>
-  <data name="Exception_UseWriteAsyncInstead" xml:space="preserve">
-    <value>Use WriteAsync() instead.</value>
-  </data>
   <data name="Exception_ItemCantBeNull" xml:space="preserve">
     <value>Item can't be null.</value>
   </data>
   <data name="Exception_KeyNotFound" xml:space="preserve">
     <value>'{0}' key not found.</value>
   </data>
-  <data name="Exception_TargetShouldBeEqualToParentOrNull" xml:space="preserve">
-    <value>Target should be equal to 'Parent' or null.</value>
-  </data>
-  <data name="Exception_TypeSendIdDelayMsCantBeSpecifiedForThisEvent" xml:space="preserve">
-    <value>Type, SendId, DelayMs can't be specified for this event.</value>
-  </data>
   <data name="Exception_InvalidType" xml:space="preserve">
     <value>Invalid type [{0}].</value>
   </data>
-  <data name="Exception_AnotherAsynchronousOperationInProgress" xml:space="preserve">
-    <value>Another asynchronous operation in progress.</value>
-  </data>
-  <data name="Exception_IOProcessorHasNotBeenStarted" xml:space="preserve">
-    <value>IO Processor has not been started.</value>
-  </data>
-  <data name="Exception_EventTargetDidNotSpecify" xml:space="preserve">
-    <value>Event Target did not specify.</value>
-  </data>
   <data name="Exception_InternalEventsCantBeDelayed" xml:space="preserve">
     <value>Internal events can't be delayed.</value>
-  </data>
-  <data name="Exception_StateMachineHostStopped" xml:space="preserve">
-    <value>StateMachineHost stopped.</value>
-  </data>
-  <data name="Exception_InvalidInvokeId" xml:space="preserve">
-    <value>Invalid InvokeId.</value>
-  </data>
-  <data name="DefaultLogger_LogEntry" xml:space="preserve">
-    <value>Message: "{0}". Arguments: {1} Exception: {2} LoggerContextType: {3} Properties: {4}</value>
-  </data>
-  <data name="DefaultLogger_InterpreterLogEntry" xml:space="preserve">
-    <value>Name: [{0}]. SessionId: [{1}]. Message: "{2}". Arguments: {3} Exception: {4}</value>
-  </data>
-  <data name="DefaultLogger_LogError" xml:space="preserve">
-    <value>Type: [{0}]. Name: [{1}]. SessionId: [{2}]. SourceEntityId: [{3}]. Exception: {4}</value>
-  </data>
-  <data name="DefaultLogger_TraceEnteringState" xml:space="preserve">
-    <value>Entering to state: [{0}]. SessionId: [{1}].</value>
-  </data>
-  <data name="DefaultLogger_TraceEnteredState" xml:space="preserve">
-    <value>Entered to state: [{0}]. SessionId: [{1}].</value>
-  </data>
-  <data name="DefaultLogger_TraceExitingState" xml:space="preserve">
-    <value>Exiting from state: [{0}]. SessionId: [{1}].</value>
-  </data>
-  <data name="DefaultLogger_TraceExitedState" xml:space="preserve">
-    <value>Exited from state: [{0}]. SessionId: [{1}].</value>
-  </data>
-  <data name="DefaultLogger_TracePerformingTransition" xml:space="preserve">
-    <value>Performing {0} transition to: [{1}]. Event: [{2}]. SessionId: [{3}].</value>
-  </data>
-  <data name="DefaultLogger_TracePerformedTransition" xml:space="preserve">
-    <value>Performed {0} transition to: [{1}]. Event: [{2}]. SessionId: [{3}].</value>
-  </data>
-  <data name="DefaultLogger_TraceProcessingEvent" xml:space="preserve">
-    <value>Processing {0} event [{1}]. SendId: [{2}]. InvokeId: [{3}]. Data: [{4}]. OriginType: [{5}]. Origin: [{6}]. SessionId: [{7}].</value>
   </data>
   <data name="Exception_StateMachineValidationExceptionMessage" xml:space="preserve">
     <value>Message #{0} of {1}: {2}</value>
@@ -581,9 +485,6 @@
   </data>
   <data name="Exception_StateMachineExternalQueueHasBeenClosed" xml:space="preserve">
     <value>State Machine external queue has been closed.</value>
-  </data>
-  <data name="Exception_StateMachineHasBeenTerminated" xml:space="preserve">
-    <value>State Machine has been terminated.</value>
   </data>
   <data name="Exception_StateMachineHasBeenDestroyed" xml:space="preserve">
     <value>State Machine has been destroyed.</value>
@@ -616,20 +517,8 @@
     <value>Error on event consumer side. Exception message: {0}.
 {1}</value>
   </data>
-  <data name="Exception_NamedPipeIoProcessorWithNameAlreadyHasBeenRegistered" xml:space="preserve">
-    <value>NamedPipeIoProcessor with name '{0}' already has been registered.</value>
-  </data>
   <data name="Exception_AccessCantBeChanged" xml:space="preserve">
     <value>Access can't be changed.</value>
-  </data>
-  <data name="Exception_RegistrationShouldNotOccurAfterInitialization" xml:space="preserve">
-    <value>Registration should not occur after initialization.</value>
-  </data>
-  <data name="Exception_CantGetAccessToIHostInterface" xml:space="preserve">
-    <value>Can't get access to IHost interface.</value>
-  </data>
-  <data name="ErrorMessage_ErrorOnCreationCustomActionExecutor" xml:space="preserve">
-    <value>Error on creation CustomAction executor.</value>
   </data>
   <data name="ErrorMessage_UrlAndUrlExprAttributesShouldNotBeAssignedInStartElement" xml:space="preserve">
     <value>[url] and [urlExpr] attributes should not be assigned in Start element.</value>
@@ -646,29 +535,11 @@
   <data name="Exception_StartActionExecuteSourceNotSpecified" xml:space="preserve">
     <value>Source not specified.</value>
   </data>
-  <data name="ErrorMessage_CustomActionExecutorCantBeFound" xml:space="preserve">
-    <value>Custom action executor can't be found.</value>
-  </data>
-  <data name="Exception_StateMachineOriginMissed" xml:space="preserve">
-    <value>StateMachine origin missed.</value>
-  </data>
-  <data name="Exception_ValueIsNotSCXML" xml:space="preserve">
-    <value>Value is not SCXML.</value>
-  </data>
-  <data name="Exception_ValueIsNotSource" xml:space="preserve">
-    <value>Value is not Source.</value>
-  </data>
-  <data name="Exception_ValueIsNotStateMachine" xml:space="preserve">
-    <value>Value is not StateMachine.</value>
-  </data>
   <data name="Exception_ResourceNotFound" xml:space="preserve">
     <value>Resource '{0}' not found.</value>
   </data>
   <data name="Exception_UnhandledException" xml:space="preserve">
     <value>Unhandled exception.</value>
-  </data>
-  <data name="DefaultLogger_TraceInterpreterState" xml:space="preserve">
-    <value>Interpreter state has changed to [{0}]. SessionId: [{1}].</value>
   </data>
   <data name="Exception_ArgumentMustBeDataModelDateTimeType" xml:space="preserve">
     <value>Argument must be DataModelDateTime type.</value>
@@ -679,19 +550,19 @@
   <data name="ErrorMessage_ScriptingNotSupportedInXPATHDataModel" xml:space="preserve">
     <value>Scripting not supported in XPATH data model.</value>
   </data>
-  <data name="Exception_ErrorOnParsingXPathExpression" xml:space="preserve">
+  <data name="ErrorMessage_ErrorOnParsingXPathExpression" xml:space="preserve">
     <value>Error on parsing XPath expression.</value>
   </data>
-  <data name="Exception_ResultOfXPathExpressionCantBeIdentified" xml:space="preserve">
+  <data name="ErrorMessage_ResultOfXPathExpressionCantBeIdentified" xml:space="preserve">
     <value>Result of XPath expression can't be identified.</value>
   </data>
-  <data name="Exception_ValueExpressionMustBePresent" xml:space="preserve">
+  <data name="ErrorMessage_ValueExpressionMustBePresent" xml:space="preserve">
     <value>Value Expression must be present.</value>
   </data>
-  <data name="Exception_ResultOfXPathExpressionShouldBeBooleanValue" xml:space="preserve">
+  <data name="ErrorMessage_ResultOfXPathExpressionShouldBeBooleanValue" xml:space="preserve">
     <value>Result of XPath expression should be boolean value.</value>
   </data>
-  <data name="Exception_ResultOfXPathExpressionShouldBeElement" xml:space="preserve">
+  <data name="ErrorMessage_ResultOfXPathExpressionShouldBeElement" xml:space="preserve">
     <value>Result of XPath expression should be element.</value>
   </data>
   <data name="Exception_DestinationArrayIsNotLongEnough" xml:space="preserve">
@@ -718,7 +589,7 @@
   <data name="Exception_DataModelValueIsNotDataModelList" xml:space="preserve">
     <value>DataModelValue is not DataModelList. Actual type: {0}.</value>
   </data>
-  <data name="Exception_UnexpectedTypeAttributeValue" xml:space="preserve">
+  <data name="ErrorMessage_UnexpectedTypeAttributeValue" xml:space="preserve">
     <value>Unexpected type attribute value: {0}.</value>
   </data>
   <data name="ErrorMessage_AttrAttributeShouldNotBeEmpty" xml:space="preserve">
@@ -736,26 +607,11 @@
   <data name="Exception_SessionIdCouldNotBeEmpty" xml:space="preserve">
     <value>SessionId could not be empty.</value>
   </data>
-  <data name="DefaultLogger_TraceSendEvent" xml:space="preserve">
-    <value>Send event: [{0}]. SendId: [{1}].</value>
-  </data>
-  <data name="DefaultLogger_TraceCancelEvent" xml:space="preserve">
-    <value>Cancel event. SendId: [{0}].</value>
-  </data>
-  <data name="DefaultLogger_TraceStartInvoke" xml:space="preserve">
-    <value>Start invoke. InvokeId: [{0}].</value>
-  </data>
-  <data name="DefaultLogger_TraceCancelInvoke" xml:space="preserve">
-    <value>Cancel invoke. InvokeId: [{0}].</value>
-  </data>
   <data name="Exception_NamedPipeIoProcessorMessageSizeHasWrongValueOrMissed" xml:space="preserve">
     <value>Message size has wrong value or missed. Size: {0} bytes.</value>
   </data>
   <data name="Exception_NamedPipeIoProcessorMessageReadPartially" xml:space="preserve">
     <value>Message read partially. {0} of {1} bytes.</value>
-  </data>
-  <data name="Exception_EventDispatcherNotFound" xml:space="preserve">
-    <value>Event dispatcher not found.</value>
   </data>
   <data name="Exception_UnsupportedClass" xml:space="preserve">
     <value>RedirectXmlResolver not supported class: {0}.</value>
@@ -790,9 +646,6 @@
   <data name="Exception_XIncludeExceptionLinePosition" xml:space="preserve">
     <value>{0} Line {1}, Position {2}.</value>
   </data>
-  <data name="Exception_LoadingExternalResourcesDoesNotSupported" xml:space="preserve">
-    <value>Loading external resources does not supported.</value>
-  </data>
   <data name="Exception_LoadingExternalResourcesSynchronouslyDoesNotSupported" xml:space="preserve">
     <value>Loading external resources synchronously does not supported.</value>
   </data>
@@ -814,17 +667,8 @@
   <data name="Exception_CycleReferenceDetected" xml:space="preserve">
     <value>Cycle reference detected.</value>
   </data>
-  <data name="Exception_DataFormatNotSupported" xml:space="preserve">
-    <value>Data format not supported.</value>
-  </data>
   <data name="Exception_TargetIsNotDefined" xml:space="preserve">
     <value>Target is not defined.</value>
-  </data>
-  <data name="Exception_FoundMoreThanOneInterfaceToListen" xml:space="preserve">
-    <value>Found more than one interface to listen.</value>
-  </data>
-  <data name="Exception_CantMatchNetworkInterfaceToListen" xml:space="preserve">
-    <value>Can't match network interface to listen.</value>
   </data>
   <data name="Exception_KeyShouldNotBeEmpty" xml:space="preserve">
     <value>Key should not be empty.</value>
@@ -832,74 +676,8 @@
   <data name="Exception_OriginTypeMustBeProvidedInRouterEvent" xml:space="preserve">
     <value>OriginType must be provided in RouterEvent.</value>
   </data>
-  <data name="Exception_ThisExceptionShouldNeverHappen" xml:space="preserve">
-    <value>This exception should never happen.</value>
-  </data>
-  <data name="Exception_ErrorOnDispatchingEvent" xml:space="preserve">
-    <value>Error on dispatching event. SendId: {0}.</value>
-  </data>
-  <data name="Warning_ErrorOnLoadingAssembly" xml:space="preserve">
-    <value>Error on loading assembly.</value>
-  </data>
-  <data name="Warning_ErrorOnCreationFactories" xml:space="preserve">
-    <value>Error on creation factories.</value>
-  </data>
-  <data name="Exception_CatalogClosedForModifications" xml:space="preserve">
-    <value>Catalog closed for modifications.</value>
-  </data>
-  <data name="Exception_ServiceMissedInContainer" xml:space="preserve">
-    <value>Service [{0}] missed in container.</value>
-  </data>
-  <data name="Exception_ServiceArgMissedInContainer" xml:space="preserve">
-    <value>Service [{0} (Argument: {1})] missed in container.</value>
-  </data>
-  <data name="Exception_MissedDefaultActivationForService" xml:space="preserve">
-    <value>Missed default activation for service [{0}].</value>
-  </data>
-  <data name="Exception_MissedParameterizedActivationForService" xml:space="preserve">
-    <value>Missed parameterized activation [{0}] for service [{1}].</value>
-  </data>
-  <data name="Exception_FactoryShouldNotReturnNullValue" xml:space="preserve">
-    <value>Factory should not return {null} value.</value>
-  </data>
-  <data name="Exception_DecoratedObjectMissed" xml:space="preserve">
-    <value>Decorated object missed.</value>
-  </data>
-  <data name="Exception_CantFindStateMachineProvider" xml:space="preserve">
-    <value>Can't find State Machine provider.</value>
-  </data>
-  <data name="Exception_ObjectDisposedDuringInitialization" xml:space="preserve">
-    <value>Object disposed during initialization.</value>
-  </data>
-  <data name="ErrorMessage_Not_initialized" xml:space="preserve">
-    <value>Not initialized.</value>
-  </data>
-  <data name="Exception_FactoryOfRaisedException" xml:space="preserve">
-    <value>Factory of [{0}] raised exception.</value>
-  </data>
-  <data name="Exception_CantFindFactoryForType" xml:space="preserve">
-    <value>Can't find factory for type [{0}].</value>
-  </data>
-  <data name="Exception_StateMachineInterpreterHasBeenDisposed" xml:space="preserve">
-    <value>StateMachine interpreter has been disposed.</value>
-  </data>
   <data name="Exception_LivelockDetected" xml:space="preserve">
     <value>Live lock detected.</value>
-  </data>
-  <data name="Exception_TransitionNodeWithDocumentIdNotFound" xml:space="preserve">
-    <value>TransitionNode with DocumentId: {0} not found.</value>
-  </data>
-  <data name="Exception_TypeCantBeCastedTo" xml:space="preserve">
-    <value>Type {0} can't be cast to {1}.</value>
-  </data>
-  <data name="Exception_TypeShouldBeGenericTypeDefinition" xml:space="preserve">
-    <value>Type should be GenericTypeDefinition.</value>
-  </data>
-  <data name="Exception_GenericTypeCantBeConstructedFromInterface" xml:space="preserve">
-    <value>Generic type {0} can't be constructed from interface {1}.</value>
-  </data>
-  <data name="Exception_TypeCantBeConstructedBasedOnServiceType" xml:space="preserve">
-    <value>Type {0} can't be constructed based on service type {1}.</value>
   </data>
   <data name="Exception_AssertUnmatched" xml:space="preserve">
     <value>Unmatched value ({0}:{1}).</value>
@@ -907,40 +685,11 @@
   <data name="Exception_AssertUnmatchedMessage" xml:space="preserve">
     <value>{0} ({1}:{2}).</value>
   </data>
-  <data name="Exception_TypeDoesNotContainMethodWithSignatureMethodCancellationToken" xml:space="preserve">
-    <value>Type {0} does not contain method (or ambiguity) with return type: (ValueTask&lt;{1}&gt; or {1}) and empty or single CancellationToken input parameter.</value>
-  </data>
-  <data name="Exception_TypeUsedInSynchronousInstantiation" xml:space="preserve">
-    <value>Type {0} used in synchronous instantiation and can't implement IAsyncInitialization interface.</value>
-  </data>
-  <data name="Exception_SingletonScopedTypesDoesNotSupportedForSynchronousInstantiation" xml:space="preserve">
-    <value>Singleton/scoped types does not supported for synchronous instantiation.</value>
-  </data>
-  <data name="Exception_CantCastForwardDelegate" xml:space="preserve">
-    <value>Can't cast/forward delegate {0} to {1}.</value>
-  </data>
-  <data name="Exception_ServiceTypeNotInitialized" xml:space="preserve">
-    <value>ServiceType not initialized.</value>
-  </data>
-  <data name="Exception_PartiallyClosedTypeNotSupported" xml:space="preserve">
-    <value>Partially closed type not supported.</value>
-  </data>
-  <data name="Exception_ServiceNotAvailableInSynchronousContext" xml:space="preserve">
-    <value>Service not available in synchronous context.</value>
-  </data>
-  <data name="Exception_ServiceCantBeInstantiatedSinceAtLeastOneParameterRequiredAsynchronousCall" xml:space="preserve">
-    <value>Service can't be instantiated since at least one parameter required asynchronous call.</value>
-  </data>
-  <data name="Message_UnknownDataModel" xml:space="preserve">
+  <data name="ErrorMessage_UnknownDataModel" xml:space="preserve">
     <value>Unknown Data Model.</value>
   </data>
   <data name="Exception_ValidRangeIsMinMax" xml:space="preserve">
     <value>Valid range is [{0}..{1}].</value>
-  </data>
-  <data name="DefaultLogEvent_Message" xml:space="preserve">
-    <value>{0}: {1}
-Arguments: {2}
-Exception: {3}</value>
   </data>
   <data name="Exception_ContextIsNotAvailableAtThisPlace" xml:space="preserve">
     <value>Context is not available at this place.</value>
@@ -951,23 +700,11 @@ Exception: {3}</value>
   <data name="Exception_ThereIsNoAnyCustomActionProviderRegisteredForProcessingCustomActionNode" xml:space="preserve">
     <value>There is no any CustomActionProvider registered for processing custom action node: &lt;{0}:{1}&gt;.</value>
   </data>
-  <data name="Exception_Unrecognized_MediaType" xml:space="preserve">
+  <data name="Exception_UnrecognizedMediaType" xml:space="preserve">
     <value>Unrecognized MediaType: {0}.</value>
-  </data>
-  <data name="Exception_CantFindEntityParser" xml:space="preserve">
-    <value>Can't find entity parser for type {0}.</value>
   </data>
   <data name="Exception_PropertyAvailableInEvaluateMethod" xml:space="preserve">
     <value>Property available in Evaluate() method.</value>
-  </data>
-  <data name="Exception_InstanceIsNotShared" xml:space="preserve">
-    <value>Instance of {0} is not shared.</value>
-  </data>
-  <data name="Exception_InstanceIsNotCreated" xml:space="preserve">
-    <value>Shared instance of {0} is not created.</value>
-  </data>
-  <data name="Exception_SharedInstanceAlreadyAssigned" xml:space="preserve">
-    <value>Shared instance already assigned for type {0}.</value>
   </data>
   <data name="Exception_MoreThanOneServiceFactoryRegisteredForPprocessingInvokeType" xml:space="preserve">
     <value>More than one Service Factory registered for processing invoke type: &lt;{0}&gt;.</value>
@@ -989,21 +726,6 @@ Exception: {3}</value>
   </data>
   <data name="Exception_MoreThanOneStateMachineWithSameSessionId" xml:space="preserve">
     <value>More than one state machine with same SessionId.</value>
-  </data>
-  <data name="Exception_ExternalServiceWithSameInvokeIdAlreadyRegistered" xml:space="preserve">
-    <value>External Service with same InvokeId already registered.</value>
-  </data>
-  <data name="Exception_ExternalServiceWithProvidedInvokeIdDoesNotExist" xml:space="preserve">
-    <value>External Service with provided InvokeId does not exist.</value>
-  </data>
-  <data name="Exception_NotSupportedEvent" xml:space="preserve">
-    <value>Not supported event. Type: [{0}]. Target: [{1}].</value>
-  </data>
-  <data name="Exception_EventsForExternalServicesCantBeDelayed" xml:space="preserve">
-    <value>Events for external services can't be delayed.</value>
-  </data>
-  <data name="Exception_EventsFromExternalServicesCantBeDelayed" xml:space="preserve">
-    <value>Events from external services can't be delayed.</value>
   </data>
   <data name="Exception_SendIdDoesNotSpecify" xml:space="preserve">
     <value>SendId does not specify.</value>
@@ -1080,9 +802,6 @@ Exception: {3}</value>
   <data name="Exception_PersistenceLevelShouldNotBeNone" xml:space="preserve">
     <value>PersistenceLevel should not be None.</value>
   </data>
-  <data name="Message_AnErrorOccurredWhileTriggeringTheDestroySignal" xml:space="preserve">
-    <value>An error occurred while triggering the destroy signal.</value>
-  </data>
   <data name="Exception_StateMachineDefinitionIsMissing" xml:space="preserve">
 	  <value>State machine definition is missing</value>
   </data>
@@ -1098,16 +817,16 @@ Exception: {3}</value>
   <data name="Exception_ExternalServiceHasBeenSuspended" xml:space="preserve">
 	  <value>External service has been suspended.</value>
   </data>
-  <data name="Exception_IoBoundTaskSchedulerInfrastructureFailure" xml:space="preserve">
-	  <value>IoBoundTaskScheduler infrastructure failure: {0}</value>
-  </data>
   <data name="Exception_TheUnderlyingTaskIsAlreadyInFinalState" xml:space="preserve">
 	  <value>The underlying task is already in a final state.</value>
   </data>
-  <data name="Exception_EventSchedulingIsNotSupported" xml:space="preserve">
-	  <value>Event scheduling is not supported.</value>
-  </data>
   <data name="Exception_HostDataMustBeObject" xml:space="preserve">
     <value>The host data must be an object.</value>
+  </data>
+  <data name="Exception_IncorrectUsagePattern" xml:space="preserve">
+    <value>Incorrect usage pattern.</value>
+  </data>
+  <data name="ErrorMessage_Location" xml:space="preserve">
+    <value>(Ln: {0}, Col: {1})</value>
   </data>
 </root>
