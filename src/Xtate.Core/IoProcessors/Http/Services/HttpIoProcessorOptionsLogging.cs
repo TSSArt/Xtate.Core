@@ -43,11 +43,11 @@ public static class HttpIoProcessorOptionsLogging
 		var acceptAnyHost = options.AcceptAnyHost;
 		var refusesEveryRequest = listens && options.RefusesEveryRequest;
 		var level = acceptAnyHost || refusesEveryRequest ? Level.Warning : Level.Info;
-		var publicBaseUrl = Uri.TryCreate(options.PublicBaseUrl, UriKind.Absolute, out var uri) ? uri.ToLogString() : null;
+		var publicBaseUrl = Uri.TryCreate(options.PublicBaseUrl, UriKind.Absolute, out var uri) ? uri : null;
 
 		return logger.Write(
 			level,
 			eventId,
-			$@"HTTP I/O processor options. Binding: [{options.Binding:@binding}], PublicBaseUrl: [{publicBaseUrl:@publicBaseUrl}], AcceptAnyHost: [{acceptAnyHost:@acceptAnyHost}] (the host of a request is not checked), MaxMessageSize: [{options.MaxMessageSize:@maxMessageSize}] (0 is no limit), Timeout: [{options.Timeout:@timeout}] (-1 is infinite), RefusesEveryRequest: [{refusesEveryRequest:@refusesEveryRequest}] (PublicBaseUrl is not set)");
+			$@"HTTP I/O processor options. Binding: [{options.Binding:@binding}], PublicBaseUrl: [{publicBaseUrl?.ToLogString():@publicBaseUrl}], AcceptAnyHost: [{acceptAnyHost:@acceptAnyHost}] (the host of a request is not checked), MaxMessageSize: [{options.MaxMessageSize:@maxMessageSize}] (0 is no limit), Timeout: [{options.Timeout:@timeout}] (-1 is infinite), RefusesEveryRequest: [{refusesEveryRequest:@refusesEveryRequest}] (PublicBaseUrl is not set)");
 	}
 }
