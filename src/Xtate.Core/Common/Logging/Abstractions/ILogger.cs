@@ -31,11 +31,10 @@ public interface ILogger
 /// </summary>
 /// <remarks>
 ///     <para>
-///         No member throws and no write returns a faulted task: a log that fails loses its record and changes nothing for
-///         the
-///         caller. Every implementation keeps this promise, and the callers build on it: a denial stays a denial and a
-///         booking
-///         is kept, whatever the log does. What the caller passes is computed by the caller and may still throw.
+///         No member throws and no write returns a faulted task: a log that fails loses its record and changes nothing
+///         for the caller. Every implementation keeps this promise, and the callers build on it: a denial stays a denial
+///         and a booking is kept, whatever the log does. What the caller passes is computed by the caller and may still
+///         throw.
 ///     </para>
 ///     <para>
 ///         The <c>formattedMessage</c> overloads take an interpolated string. If the level is disabled, the
@@ -62,8 +61,7 @@ public interface ILogger
 ///             <description>
 ///                 A clause that starts with <c>@</c> sets the name explicitly (<c>name</c>) and the format is
 ///                 <see langword="null" />. Use it when the expression is not a good parameter name, such as a member
-///                 access,
-///                 a method call or a cast.
+///                 access, a method call or a cast.
 ///             </description>
 ///         </item>
 ///         <item>
@@ -85,9 +83,9 @@ public interface ILogger
 ///     </list>
 ///     <para>
 ///         Values are formatted with <see cref="ILogger.FormatProvider" /> (invariant culture by default). Alignment
-///         works as in ordinary interpolation, e.g. <c>{index,5:@position|D3}</c>. A format clause cannot contain <c>}</c>
-///         ,
-///         and a name cannot contain <c>|</c>. Pick stable names: structured log sinks use them as property keys.
+///         works as in ordinary interpolation, e.g. <c>{index,5:@position|D3}</c>. A format clause cannot contain
+///         <c>}</c>, and a name cannot contain <c>|</c>. Pick stable names: structured log sinks use them as property
+///         keys.
 ///     </para>
 ///     <example>
 ///         <code>

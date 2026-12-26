@@ -21,11 +21,10 @@ using Xtate.DataTypes;
 namespace Xtate.StateMachineHost;
 
 /// <summary>
-///     What an external service keeps for itself while its invoke runs: key-values only the service reads and sets. The
-///     runtime keeps them as long as the invoke runs, a persisted machine across a restart too, and drops them when the
-///     invoke ends (done, failed or cancelled). A service that runs again after a restart reads what it set before it, so
-///     it
-///     knows what it did already. A machine does not see them.
+///     What an external service keeps for itself while its invoke runs: key-values only the service reads and sets.
+///     The runtime keeps them as long as the invoke runs, a persisted machine across a restart too, and drops them
+///     when the invoke ends (done, failed or cancelled). A service that runs again after a restart reads what it set
+///     before it, so it knows what it did already. A machine does not see them.
 /// </summary>
 public interface IExternalServiceState
 {

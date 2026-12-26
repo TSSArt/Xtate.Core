@@ -205,10 +205,9 @@ public class IoProcessorAndHostCoverageTest
 	}
 
 	/// <summary>
-	///     A listener that failed to start (its address taken) is closed by <see cref="HttpListener" /> itself; disposing the
-	///     host must not call <c>Stop</c> on it (that threw <see cref="ObjectDisposedException" />; seen in the Xtx suite,
-	///     where
-	///     an application whose free port was taken by a parallel test failed its disposal with it).
+	///     A listener that failed to start (its address taken) is closed by <see cref="HttpListener" /> itself; disposing
+	///     the host must not call <c>Stop</c> on it (that threw <see cref="ObjectDisposedException" />; seen in the Xtx
+	///     suite, where an application whose free port was taken by a parallel test failed its disposal with it).
 	/// </summary>
 	[TestMethod]
 	public void HttpIoProcessorHost_ListenerThatFailedToStart_IsDisposedWithoutError()
@@ -336,7 +335,7 @@ public class IoProcessorAndHostCoverageTest
 		await router.Dispatch(localEvent, CancellationToken.None);
 		internalDispatcher.Verify(d => d.Dispatch(It.Is<SessionId>(id => id.Value == "target"), localEvent, CancellationToken.None), Times.Once);
 
-		var remoteEvent = CreateRouterEvent(new FullUri("https://remote.test/events"), sessionId, name: "remote.event", data: new DataModelValue("payload"));
+		var remoteEvent = CreateRouterEvent(new FullUri("https://remote.test/events"), sessionId, name: "remote.event", new DataModelValue("payload"));
 		await router.Dispatch(remoteEvent, CancellationToken.None);
 		Assert.AreEqual(new Uri("https://remote.test/events?_scxmleventname=remote.event"), handler.RequestUri);
 		Assert.AreEqual(expected: "payload", handler.Content);
@@ -410,9 +409,9 @@ public class IoProcessorAndHostCoverageTest
 			new FullUri("https://remote.test/form"),
 			sessionId,
 			name: "form.event",
-			data: data,
-			sendId: SendId.FromString("send-00000001"),
-			invokeId: InvokeId.FromString("source"));
+			data,
+			SendId.FromString("send-00000001"),
+			InvokeId.FromString("source"));
 		await controller.SendEvent(formEvent.Target!, formEvent, CancellationToken.None);
 
 		Assert.AreEqual(expected: "_scxmleventname=form.event&key=value", handler.Content);

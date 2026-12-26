@@ -20,9 +20,8 @@ using Xtate.DataTypes;
 namespace Xtate.Interpreter.Services;
 
 /// <summary>
-///     The invoke data of one state machine, kept in memory. A new value replaces the old one whole (a constant copy), so
-///     a
-///     reader always sees a complete object.
+///     The invoke data of one state machine, kept in memory. A new value replaces the old one whole (a constant
+///     copy), so a reader always sees a complete object.
 /// </summary>
 [InstantiatedByIoC]
 public class StateMachineInvokeData : StoredProperties, IStateMachineInvokeData

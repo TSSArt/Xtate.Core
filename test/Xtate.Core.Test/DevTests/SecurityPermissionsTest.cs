@@ -38,12 +38,10 @@ namespace Xtate.Core.Test.DevTests;
 
 /// <summary>
 ///     The permissions <see cref="SecurityPermissions.LoadExternalResources" /> and
-///     <see cref="SecurityPermissions.SendExternalEvents" />:
-///     a machine started with <see cref="SecurityContext.Standard" /> or <see cref="SecurityContext.FullAccess" /> has
-///     them; one
-///     started with <see cref="SecurityContext.Restricted" /> has neither, and what it invokes has neither, also after a
-///     resume.
-///     A refusal reaches the machine as an error event.
+///     <see cref="SecurityPermissions.SendExternalEvents" />: a machine started with
+///     <see cref="SecurityContext.Standard" /> or <see cref="SecurityContext.FullAccess" /> has them; one started
+///     with <see cref="SecurityContext.Restricted" /> has neither, and what it invokes has neither, also after a
+///     resume. A refusal reaches the machine as an error event.
 /// </summary>
 [TestClass]
 public class SecurityPermissionsTest
@@ -179,9 +177,8 @@ public class SecurityPermissionsTest
 	}
 
 	/// <summary>
-	///     A machine invokes a document it trusts less than itself with the type <c>scxml.restricted</c>: the invoked machine
-	///     is
-	///     restricted although the invoking one is not. With <c>scxml</c> it has what the invoking one has.
+	///     A machine invokes a document it trusts less than itself with the type <c>scxml.restricted</c>: the invoked
+	///     machine is restricted although the invoking one is not. With <c>scxml</c> it has what the invoking one has.
 	/// </summary>
 	[TestMethod]
 	[DataRow("scxml.restricted")]

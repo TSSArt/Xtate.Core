@@ -21,11 +21,11 @@ namespace Xtate.IoBoundTask.Services;
 public static class IoBoundTaskFactory
 {
 	/// <summary>
-	///     <see cref="TaskCreationOptions.RunContinuationsAsynchronously" />: the code that awaits the task does not continue
-	///     on
-	///     the I/O-bound thread and does not hold its worker slot. <see cref="TaskCreationOptions.HideScheduler" />: a task
-	///     started inside the work goes to the default scheduler, not to the I/O-bound one.
-	///     <see cref="TaskCreationOptions.DenyChildAttach" />: no task attaches itself to the work as a child.
+	///     <see cref="TaskCreationOptions.RunContinuationsAsynchronously" />: the code that awaits the task does not
+	///     continue on the I/O-bound thread and does not hold its worker slot.
+	///     <see cref="TaskCreationOptions.HideScheduler" />: a task started inside the work goes to the default
+	///     scheduler, not to the I/O-bound one. <see cref="TaskCreationOptions.DenyChildAttach" />: no task attaches
+	///     itself to the work as a child.
 	/// </summary>
 	private const TaskCreationOptions CreationOptions = TaskCreationOptions.DenyChildAttach | TaskCreationOptions.HideScheduler | TaskCreationOptions.RunContinuationsAsynchronously;
 

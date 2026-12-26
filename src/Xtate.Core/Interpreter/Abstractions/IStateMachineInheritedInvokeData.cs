@@ -20,9 +20,8 @@ using Xtate.DataTypes;
 namespace Xtate.Interpreter;
 
 /// <summary>
-///     The invoke data a machine starts with (<see cref="IStateMachineInvokeData" />): the copy that the engine took from
-///     the
-///     machine that invokes it. Undefined for a root.
+///     The invoke data a machine starts with (<see cref="IStateMachineInvokeData" />): the copy that the engine took
+///     from the machine that invokes it. Undefined for a root.
 /// </summary>
 public interface IStateMachineInheritedInvokeData
 {

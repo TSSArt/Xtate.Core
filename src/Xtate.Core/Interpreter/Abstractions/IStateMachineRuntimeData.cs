@@ -42,11 +42,11 @@ public interface IStateMachineRuntimeData
 	ValueTask SetProperty([Localizable(false)] string property, DataModelValue value);
 
 	/// <summary>
-	///     Replaces one property with the value <paramref name="update" /> makes of its current value (
-	///     <see cref="DataModelValue.Undefined" /> when it was not set), keeping the others. Changes are applied one after the
-	///     other, so no other change runs between the read and the write, and <paramref name="update" /> is called once. The
-	///     new value is seen once it is stored: for a persisted machine, after it was written. When <paramref name="update" />
-	///     throws, nothing changes.
+	///     Replaces one property with the value <paramref name="update" /> makes of its current value
+	///     (<see cref="DataModelValue.Undefined" /> when it was not set), keeping the others. Changes are applied one
+	///     after the other, so no other change runs between the read and the write, and <paramref name="update" /> is
+	///     called once. The new value is seen once it is stored: for a persisted machine, after it was written. When
+	///     <paramref name="update" /> throws, nothing changes.
 	/// </summary>
 	ValueTask UpdateProperty([Localizable(false)] string property, Func<DataModelValue, DataModelValue> update);
 }

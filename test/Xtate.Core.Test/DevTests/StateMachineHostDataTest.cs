@@ -32,9 +32,8 @@ using Xtate.StateMachineHost.DependencyInjection;
 namespace Xtate.Core.Test.DevTests;
 
 /// <summary>
-///     The host data a host gives a state machine reaches every machine it invokes and every service those invoke (read
-///     from
-///     the scope of the machine), and survives a suspend and resume of the whole tree.
+///     The host data a host gives a state machine reaches every machine it invokes and every service those invoke
+///     (read from the scope of the machine), and survives a suspend and resume of the whole tree.
 /// </summary>
 [TestClass]
 public class StateMachineHostDataTest

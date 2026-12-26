@@ -35,11 +35,11 @@ using Xtate.StateMachineHost.Services;
 namespace Xtate.Core.Test.DevTests;
 
 /// <summary>
-///     A host that keeps all its state machines resumes them when it starts (
-///     <see cref="PersistedStateMachineScopeManager.ResumeAll" />).
-///     One root that cannot be resumed fails the start of the host: the failure is seen at once, it is recorded with the
-///     session, and the root stays kept, so a host started once the storage can be read resumes it. The host that resumes
-///     on demand differs on purpose: it starts and leaves the tree suspended
+///     A host that keeps all its state machines resumes them when it starts
+///     (<see cref="PersistedStateMachineScopeManager.ResumeAll" />). One root that cannot be resumed fails the start
+///     of the host: the failure is seen at once, it is recorded with the session, and the root stays kept, so a host
+///     started once the storage can be read resumes it. The host that resumes on demand differs on purpose: it starts
+///     and leaves the tree suspended
 ///     (<see cref="HostWithoutSharedServicesTest.UnfinishedTreeThatCannotBeResumed_DoesNotHoldUpTheNextOne" />).
 /// </summary>
 [TestClass]

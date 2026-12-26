@@ -25,8 +25,7 @@ namespace Xtate.Core.Test.UnitTests.StateMachineHost;
 
 /// <summary>
 ///     An &lt;invoke type="scxml"&gt; runs the child machine written inside &lt;content&gt;, whether it is written as
-///     child
-///     elements, as escaped text or as a CDATA section.
+///     child elements, as escaped text or as a CDATA section.
 /// </summary>
 [TestClass]
 public class InlineContentInvokeIntegrationTest

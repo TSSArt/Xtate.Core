@@ -27,17 +27,16 @@ using Xtate.StateMachineHost.Services;
 namespace Xtate.Persistence.Services;
 
 /// <summary>
-///     Starts a persisted state machine, new or suspended (<see cref="ResumedStateMachine" />), only when it is asked to:
-///     it keeps no list of the state machines, and at the start of the host it resumes only the trees the directory names
-///     as
-///     unfinished (<see cref="ResumeAll" />). A machine is in its tree
+///     Starts a persisted state machine, new or suspended (<see cref="ResumedStateMachine" />), only when it is asked
+///     to: it keeps no list of the state machines, and at the start of the host it resumes only the trees the
+///     directory names as unfinished (<see cref="ResumeAll" />). A machine is in its tree
 ///     (<see cref="StateMachineTreeCollection" />) from its start until its scope is gone.
-///     <see cref="IStateMachineDirectory" />
-///     is told before a machine starts, when it ended and when its tree left the memory. When a machine is suspended,
-///     its delayed events go to <see cref="ISuspendedEventScheduler" />; when it ended, they are dropped there and its
-///     storage is removed. A root keeps the permissions it was started with (<see cref="KeptPermissions" />): it is
-///     resumed with the same, whoever resumes it. A root whose storage is locked, or that the directory does not let in,
-///     is in memory of another host (<see cref="StateMachineInAnotherHostException" />).
+///     <see cref="IStateMachineDirectory" /> is told before a machine starts, when it ended and when its tree left
+///     the memory. When a machine is suspended, its delayed events go to <see cref="ISuspendedEventScheduler" />;
+///     when it ended, they are dropped there and its storage is removed. A root keeps the permissions it was started
+///     with (<see cref="KeptPermissions" />): it is resumed with the same, whoever resumes it. A root whose storage
+///     is locked, or that the directory does not let in, is in memory of another host
+///     (<see cref="StateMachineInAnotherHostException" />).
 ///     <para>
 ///         Keeping the storage of a suspended machine follows <see cref="PersistedStateMachineScopeManager" />, which this
 ///         class does not derive from: that one keeps the list of the machines and resumes them all.
@@ -130,11 +129,9 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 #region Interface IPersistedStateMachineScopeManager
 
 	/// <summary>
-	///     Resumes the trees that did not finish their work (<see cref="IStateMachineDirectory" />) and does not wait until
-	///     they
-	///     are in memory. Only a directory that does not answer fails the start of the host: a tree that cannot be resumed
-	///     stays
-	///     suspended, and an event for one of its state machines tries again.
+	///     Resumes the trees that did not finish their work (<see cref="IStateMachineDirectory" />) and does not wait
+	///     until they are in memory. Only a directory that does not answer fails the start of the host: a tree that
+	///     cannot be resumed stays suspended, and an event for one of its state machines tries again.
 	/// </summary>
 	public override async ValueTask ResumeAll()
 	{

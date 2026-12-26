@@ -23,9 +23,8 @@ namespace Xtate.Interpreter;
 public static class StateMachineHostData
 {
 	/// <summary>
-	///     The keys of <paramref name="inherited" />, with the values of <paramref name="values" /> over them key by key. A
-	///     key
-	///     that <paramref name="values" /> does not name keeps its inherited value. The result is constant.
+	///     The keys of <paramref name="inherited" />, with the values of <paramref name="values" /> over them key by key.
+	///     A key that <paramref name="values" /> does not name keeps its inherited value. The result is constant.
 	/// </summary>
 	/// <param name="inherited">The host data of the parent: an object, or undefined or null for none.</param>
 	/// <param name="values">The values given to the new machine: an object, or undefined or null to inherit everything.</param>

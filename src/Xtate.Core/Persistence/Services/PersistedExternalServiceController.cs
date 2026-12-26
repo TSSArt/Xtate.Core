@@ -102,8 +102,7 @@ public class PersistedExternalServiceController : ExternalServiceController
 
 	/// <summary>
 	///     The suspend cancelled the service, or it failed when the state machine takes no event any more and would never
-	///     learn
-	///     of it: the invoke is kept and runs again after the resume.
+	///     learn of it: the invoke is kept and runs again after the resume.
 	/// </summary>
 	private async ValueTask Suspend(Exception exception)
 	{

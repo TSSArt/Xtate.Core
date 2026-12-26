@@ -473,10 +473,9 @@ public static class XmlConverter
 	///     elements every piece of text is an item of its own.
 	/// </summary>
 	/// <remarks>
-	///     A struct, because one lives on the stack of every element level. A text read in one piece, the usual case, is kept
-	///     as the string of the reader; a <see cref="StringBuilder" /> is created only when a second piece follows, and is
-	///     reused
-	///     for the next text of the element.
+	///     A struct, because one lives on the stack of every element level. A text read in one piece, the usual case, is
+	///     kept as the string of the reader; a <see cref="StringBuilder" /> is created only when a second piece follows,
+	///     and is reused for the next text of the element.
 	/// </remarks>
 	private struct ElementContent
 	{

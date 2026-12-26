@@ -30,9 +30,8 @@ using Xtate.StateMachineHost.Services;
 namespace Xtate.Core.Test.UnitTests.StateMachineHost;
 
 /// <summary>
-///     The session id that the log adds to a record (<c>ctx.SessionId</c>) is the one of the state machine in whose scope
-///     the
-///     record is written: a record written outside the scope of a state machine has none.
+///     The session id that the log adds to a record (<c>ctx.SessionId</c>) is the one of the state machine in whose
+///     scope the record is written: a record written outside the scope of a state machine has none.
 /// </summary>
 [TestClass]
 public class SessionIdOfRecordsTest

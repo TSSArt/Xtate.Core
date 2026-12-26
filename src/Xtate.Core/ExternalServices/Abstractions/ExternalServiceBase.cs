@@ -26,9 +26,8 @@ using Xtate.TaskMonitor;
 namespace Xtate.ExternalServices;
 
 /// <summary>
-///     A service takes no events of the state machine unless it implements <see cref="IEventDispatcher" />: whoever sends
-///     them
-///     can then tell that an event is dropped.
+///     A service takes no events of the state machine unless it implements <see cref="IEventDispatcher" />: whoever
+///     sends them can then tell that an event is dropped.
 /// </summary>
 public abstract class ExternalServiceBase : IExternalService
 {
@@ -139,8 +138,7 @@ public abstract class ExternalServiceBase : IExternalService
 
 	/// <summary>
 	///     Completes only when the invoke is destroyed, with <see cref="DataModelValue.Null" />: for a long-lived service
-	///     whose
-	///     invoke ends with the state that started it.
+	///     whose invoke ends with the state that started it.
 	/// </summary>
 	protected async ValueTask<DataModelValue> WaitForDestroy()
 	{

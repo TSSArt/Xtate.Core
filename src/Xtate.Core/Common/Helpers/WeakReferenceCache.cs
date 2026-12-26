@@ -20,16 +20,14 @@ using System.Runtime.InteropServices;
 namespace Xtate;
 
 /// <summary>
-///     A thread-safe cache that keeps a value for at least a minimum lifetime after its last use. Then it holds
-///     the value by a weak reference only: the value stays available while somebody else uses it, until the garbage
-///     collector
-///     takes it.
+///     A thread-safe cache that keeps a value for at least a minimum lifetime after its last use. Then it holds the
+///     value by a weak reference only: the value stays available while somebody else uses it, until the garbage
+///     collector takes it.
 /// </summary>
 /// <remarks>
-///     There is no timer: the finalizer of a <see cref="Cleaner" /> releases the values whose time is up and removes the
-///     entries of the collected ones after a full garbage collection. Until then a value stays longer. The number of
-///     entries is
-///     not limited: within the minimum lifetime all of them are in memory.
+///     There is no timer: the finalizer of a <see cref="Cleaner" /> releases the values whose time is up and removes
+///     the entries of the collected ones after a full garbage collection. Until then a value stays longer. The number
+///     of entries is not limited: within the minimum lifetime all of them are in memory.
 /// </remarks>
 /// <typeparam name="TKey">The type of the keys.</typeparam>
 /// <typeparam name="TValue">The type of the values.</typeparam>
@@ -124,9 +122,8 @@ internal sealed class WeakReferenceCache<TKey, TValue> where TKey : notnull wher
 	}
 
 	/// <summary>
-	///     Nobody refers to it, so its finalizer runs after a garbage collection, and it registers itself for the next one
-	///     while the
-	///     cache is in use.
+	///     Nobody refers to it, so its finalizer runs after a garbage collection, and it registers itself for the next
+	///     one while the cache is in use.
 	/// </summary>
 	private sealed class Cleaner(WeakReferenceCache<TKey, TValue> cache)
 	{

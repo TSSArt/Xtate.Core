@@ -29,8 +29,7 @@ internal static class TaskCompletionSourcePolyfills
 		/// <param name="cancellationToken">The cancellation token with which to cancel the <see cref="Task{TResult}" />.</param>
 		/// <exception cref="InvalidOperationException">
 		///     The underlying <see cref="Task{TResult}" /> is already in one of the three final states:
-		///     <see cref="TaskStatus.RanToCompletion" />,
-		///     <see cref="TaskStatus.Faulted" />, or
+		///     <see cref="TaskStatus.RanToCompletion" />, <see cref="TaskStatus.Faulted" />, or
 		///     <see cref="TaskStatus.Canceled" />.
 		/// </exception>
 		public void SetCanceled(CancellationToken cancellationToken)

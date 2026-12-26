@@ -24,9 +24,8 @@ using Xtate.StateMachineHost.DependencyInjection;
 namespace Xtate.Core.Test.Interpreter;
 
 /// <summary>
-///     A <c>&lt;send&gt;</c> may name its event (<c>event</c> or <c>eventexpr</c>) and carry <c>&lt;content&gt;</c> (SCXML
-///     1.0,
-///     6.2): the content is the data of the named event, whatever the target.
+///     A <c>&lt;send&gt;</c> may name its event (<c>event</c> or <c>eventexpr</c>) and carry <c>&lt;content&gt;</c>
+///     (SCXML 1.0, 6.2): the content is the data of the named event, whatever the target.
 /// </summary>
 [TestClass]
 public class SendContentTest

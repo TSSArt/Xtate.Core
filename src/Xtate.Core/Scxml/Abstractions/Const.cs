@@ -42,8 +42,8 @@ public static class Const
 
 	/// <summary>
 	///     http://xtate.net/scxml/service/#RestrictedStateMachine: invokes a state machine as
-	///     <see cref="ScxmlServiceTypeId" />
-	///     does, but the invoked machine is restricted, whatever the invoking one may do.
+	///     <see cref="ScxmlServiceTypeId" /> does, but the invoked machine is restricted, whatever the invoking one may
+	///     do.
 	/// </summary>
 	public static readonly FullUri ScxmlRestrictedServiceTypeId = new(@"http://xtate.net/scxml/service/#RestrictedStateMachine");
 

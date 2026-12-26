@@ -32,10 +32,9 @@ using Xtate.StateMachineHost.DependencyInjection;
 namespace Xtate.Core.Test.DevTests;
 
 /// <summary>
-///     An external service keeps a state while its invoke runs: a run of the invoke after a restart reads what the run
-///     before it set, and an invoke that ended leaves nothing for the next invoke of the same state. The invoke has no
-///     fixed
-///     id: an invoke started again with the id of one that was not cleaned up yet fails
+///     An external service keeps a state while its invoke runs: a run of the invoke after a restart reads what the
+///     run before it set, and an invoke that ended leaves nothing for the next invoke of the same state. The invoke
+///     has no fixed id: an invoke started again with the id of one that was not cleaned up yet fails
 ///     (InvokeRestartedWithSameIdDefectTest).
 /// </summary>
 [TestClass]

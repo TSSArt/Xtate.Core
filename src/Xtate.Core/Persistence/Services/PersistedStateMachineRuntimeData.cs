@@ -25,8 +25,7 @@ namespace Xtate.Persistence.Services;
 
 /// <summary>
 ///     The runtime data of a persisted tree of state machines, stored with the machine that owns it: every change is
-///     written
-///     before it can be read, and the resumed owner reads them back before the machines it invoked resume.
+///     written before it can be read, and the resumed owner reads them back before the machines it invoked resume.
 /// </summary>
 [InstantiatedByIoC]
 public class PersistedStateMachineRuntimeData : StateMachineRuntimeData, IAsyncInitialization

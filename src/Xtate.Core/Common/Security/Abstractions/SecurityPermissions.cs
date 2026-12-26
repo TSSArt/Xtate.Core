@@ -39,9 +39,8 @@ public enum SecurityPermissions
 	SendExternalEvents = 0x0000_0004,
 
 	/// <summary>
-	///     Send an event to a session of this process that is neither the sender itself nor its parent. (The sender itself,
-	///     its
-	///     parent and what it invokes need no permission.)
+	///     Send an event to a session of this process that is neither the sender itself nor its parent. (The sender
+	///     itself, its parent and what it invokes need no permission.)
 	/// </summary>
 	SendEventsToSessions = 0x0000_0008,
 
@@ -58,9 +57,8 @@ public enum SecurityPermissions
 	DestroyStateMachines = 0x0000_0040,
 
 	/// <summary>
-	///     Give a state machine that it starts other host data than its own (<c>&lt;start hostDataExpr="…"&gt;</c>). Without
-	///     it a
-	///     started machine gets the host data of the starter unchanged.
+	///     Give a state machine that it starts other host data than its own (<c>&lt;start hostDataExpr="…"&gt;</c>).
+	///     Without it a started machine gets the host data of the starter unchanged.
 	/// </summary>
 	SetHostData = 0x0000_0080,
 

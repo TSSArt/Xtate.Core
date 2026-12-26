@@ -23,9 +23,9 @@ using Xtate.Logging.Provider;
 namespace Xtate.Logging.Services;
 
 /// <summary>
-///     Writes a record to every log provider. A provider, an enricher or a parser that fails costs its own part of the
-///     record:
-///     the other providers still get theirs, and the caller never sees the failure (<see cref="ILogger{TSource}" />).
+///     Writes a record to every log provider. A provider, an enricher or a parser that fails costs its own part of
+///     the record: the other providers still get theirs, and the caller never sees the failure
+///     (<see cref="ILogger{TSource}" />).
 /// </summary>
 [InstantiatedByIoC]
 public class Logger<TSource> : ILogger<TSource>

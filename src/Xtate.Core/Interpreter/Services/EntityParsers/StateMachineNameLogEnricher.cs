@@ -23,9 +23,8 @@ using Xtate.StateMachine;
 namespace Xtate.Interpreter.Services;
 
 /// <summary>
-///     The name of the state machine, for a record of any source in its scope. The name does not change once the state
-///     machine
-///     is loaded, so a record written on any thread may read it.
+///     The name of the state machine, for a record of any source in its scope. The name does not change once the
+///     state machine is loaded, so a record written on any thread may read it.
 /// </summary>
 public class StateMachineNameLogEnricher<TSource> : ILogEnricher<TSource>
 {

@@ -52,11 +52,9 @@ using Xtate.Persistence.Services;
 namespace Xtate.Core.Test.UnitTests.Persistence;
 
 /// <summary>
-///     An item leaves the storage of the channel only when its owner says it has dealt with it durably (
-///     <c>PersistedChannel.Consumed</c>).
-///     Consuming writes nothing by itself: the cells of consumed items are removed with the next item stored, and the
-///     owner
-///     passes its number again to a channel opened over the storage.
+///     An item leaves the storage of the channel only when its owner says it has dealt with it durably
+///     (<c>PersistedChannel.Consumed</c>). Consuming writes nothing by itself: the cells of consumed items are
+///     removed with the next item stored, and the owner passes its number again to a channel opened over the storage.
 /// </summary>
 [TestClass]
 public class PersistedChannelConsumedTest

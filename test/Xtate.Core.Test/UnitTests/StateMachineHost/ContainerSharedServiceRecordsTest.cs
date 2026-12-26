@@ -27,9 +27,9 @@ using IServiceProvider = Xtate.IoC.IServiceProvider;
 namespace Xtate.Core.Test.UnitTests.StateMachineHost;
 
 /// <summary>
-///     A service shared within the container serves every state machine, so its records carry the name and the session id
-///     of
-///     none of them, also when a state machine asks for it first. A service of the scope of a state machine carries both.
+///     A service shared within the container serves every state machine, so its records carry the name and the
+///     session id of none of them, also when a state machine asks for it first. A service of the scope of a state
+///     machine carries both.
 /// </summary>
 [TestClass]
 public class ContainerSharedServiceRecordsTest

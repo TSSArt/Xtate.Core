@@ -21,14 +21,13 @@ using Xtate.DataTypes;
 namespace Xtate.Interpreter;
 
 /// <summary>
-///     The data the runtime gives a state machine and the machines it invokes: key-values that the services working for
-///     the
-///     machine set and the machine itself cannot change (<c>_x.invoke</c> shows them read-only). A machine created by
-///     <c>&lt;invoke&gt;</c> starts with a copy of the invoke data of the machine that invokes it, as it is at that
-///     moment; a
-///     change made later is not seen by the machines already running below. A machine started by the host or by
-///     <c>&lt;start&gt;</c> starts with none. Unlike <see cref="IStateMachineHostData" />, which the host fixes when it
-///     starts a machine, the invoke data change while the machine runs; a persisted machine keeps them across a restart.
+///     The data the runtime gives a state machine and the machines it invokes: key-values that the services working
+///     for the machine set and the machine itself cannot change (<c>_x.invoke</c> shows them read-only). A machine
+///     created by <c>&lt;invoke&gt;</c> starts with a copy of the invoke data of the machine that invokes it, as it
+///     is at that moment; a change made later is not seen by the machines already running below. A machine started by
+///     the host or by <c>&lt;start&gt;</c> starts with none. Unlike <see cref="IStateMachineHostData" />, which the
+///     host fixes when it starts a machine, the invoke data change while the machine runs; a persisted machine keeps
+///     them across a restart.
 /// </summary>
 public interface IStateMachineInvokeData
 {

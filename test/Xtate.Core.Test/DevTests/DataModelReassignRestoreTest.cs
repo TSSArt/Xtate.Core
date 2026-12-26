@@ -108,11 +108,10 @@ public class DataModelReassignRestoreTest
 	}
 
 	/// <summary>
-	///     An empty list that is marked as a JSON array (or object) keeps the mark after a restore: <c>[]</c> stays <c>[]</c>.
-	///     It
-	///     did not: a list got its persisted record only when it had entries, so the mark of an empty list was lost and it
-	///     came
-	///     back as <c>{}</c> (a resumed harness sent <c>{}</c> where an array of messages was expected).
+	///     An empty list that is marked as a JSON array (or object) keeps the mark after a restore: <c>[]</c> stays
+	///     <c>[]</c>. It did not: a list got its persisted record only when it had entries, so the mark of an empty list
+	///     was lost and it came back as <c>{}</c> (a resumed harness sent <c>{}</c> where an array of messages was
+	///     expected).
 	/// </summary>
 	[TestMethod]
 	public void EmptyArray_KeepsItsMetaType()

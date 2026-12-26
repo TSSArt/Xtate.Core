@@ -21,9 +21,9 @@ using Xtate.Interpreter;
 namespace Xtate.Persistence.Services;
 
 /// <summary>
-///     The host data and the inherited invoke data of a resumed state machine. <see cref="ResumedStateMachineGetter" />
-///     sets
-///     them when it reads the storage of the machine, before the machine runs.
+///     The host data and the inherited invoke data of a resumed state machine.
+///     <see cref="ResumedStateMachineGetter" /> sets them when it reads the storage of the machine, before the
+///     machine runs.
 /// </summary>
 public class ResumedStateMachineData : IStateMachineHostData, IStateMachineInheritedInvokeData
 {

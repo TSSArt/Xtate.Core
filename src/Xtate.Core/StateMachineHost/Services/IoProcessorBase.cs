@@ -73,8 +73,8 @@ public abstract class IoProcessorBase(FullUri ioProcessorId, FullUri? ioProcesso
 
 	/// <summary>
 	///     What the sender needs to send to <paramref name="targetServiceId" /> of this process: nothing for itself, its
-	///     parent
-	///     and a service it invoked; <see cref="SecurityPermissions.SendEventsToSessions" /> for any other session.
+	///     parent and a service it invoked; <see cref="SecurityPermissions.SendEventsToSessions" /> for any other
+	///     session.
 	/// </summary>
 	protected SecurityPermissions GetInProcessPermissions(ServiceId? targetServiceId) =>
 		targetServiceId is SessionId sessionId && !sessionId.Equals(SessionIdBase.SessionId) && !IsParentSessionId(sessionId) ? SecurityPermissions.SendEventsToSessions : SecurityPermissions.None;

@@ -22,9 +22,9 @@ internal static class StringExtensions
 	extension(string str)
 	{
 		/// <summary>
-		///     Returns string where leading and trailing whitespace characters are removed and sequence of whitespace characters
-		///     replaced to single space character.
-		///     If source string does not expect any normalization then instance of original string will be returned.
+		///     Returns string where leading and trailing whitespace characters are removed and sequence of whitespace
+		///     characters replaced to single space character. If source string does not expect any normalization then
+		///     instance of original string will be returned.
 		/// </summary>
 		/// <returns>Normalized string</returns>
 		/// <exception cref="ArgumentNullException"></exception>

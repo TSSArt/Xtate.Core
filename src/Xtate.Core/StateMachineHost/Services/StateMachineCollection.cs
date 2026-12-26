@@ -23,9 +23,9 @@ namespace Xtate.StateMachineHost.Services;
 
 /// <summary>
 ///     The state machines in memory of this host, by session. The scope manager keeps it up to date, and
-///     <see cref="IStateMachineDispatcher" /> reaches a state machine through it. The controllers stay here: they belong
-///     to
-///     the scopes of their state machines, and nobody gets one from this class. It starts nothing and asks nobody.
+///     <see cref="IStateMachineDispatcher" /> reaches a state machine through it. The controllers stay here: they
+///     belong to the scopes of their state machines, and nobody gets one from this class. It starts nothing and asks
+///     nobody.
 /// </summary>
 [InstantiatedByIoC]
 public class StateMachineCollection
@@ -34,8 +34,7 @@ public class StateMachineCollection
 
 	/// <summary>
 	///     The state machine of the session is about to start: an event or a command for it waits until
-	///     <see cref="SetController" />
-	///     or <see cref="Unregister" />.
+	///     <see cref="SetController" /> or <see cref="Unregister" />.
 	/// </summary>
 	public virtual void Register(SessionId sessionId)
 	{

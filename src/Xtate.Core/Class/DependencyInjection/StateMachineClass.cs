@@ -45,9 +45,9 @@ public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineA
 	}
 
 	/// <summary>
-	///     The host data of the machine (<see cref="IStateMachineHostData" />): an object or undefined. Stored as a constant
-	///     copy.
-	///     Whoever creates the class sets it; the engine gives an invoked or started machine the host data of its parent.
+	///     The host data of the machine (<see cref="IStateMachineHostData" />): an object or undefined. Stored as a
+	///     constant copy. Whoever creates the class sets it; the engine gives an invoked or started machine the host data
+	///     of its parent.
 	/// </summary>
 	public DataModelValue HostData
 	{

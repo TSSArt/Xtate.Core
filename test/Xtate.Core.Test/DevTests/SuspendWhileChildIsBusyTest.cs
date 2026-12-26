@@ -30,10 +30,10 @@ using Xtate.StateMachineHost.DependencyInjection;
 namespace Xtate.Core.Test.DevTests;
 
 /// <summary>
-///     A host is suspended while an invoked child machine is in the middle of a macrostep. The parent suspends first and
-///     disposes its invoke; that destroyed the child (and removed its persisted state) instead of letting it suspend
-///     itself,
-///     so the suspend of the host failed with "State Machine has been destroyed" and the child could not be resumed.
+///     A host is suspended while an invoked child machine is in the middle of a macrostep. The parent suspends first
+///     and disposes its invoke; that destroyed the child (and removed its persisted state) instead of letting it
+///     suspend itself, so the suspend of the host failed with "State Machine has been destroyed" and the child could
+///     not be resumed.
 /// </summary>
 [TestClass]
 public class SuspendWhileChildIsBusyTest

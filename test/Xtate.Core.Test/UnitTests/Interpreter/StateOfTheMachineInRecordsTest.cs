@@ -25,10 +25,9 @@ using Xtate.StateMachineHost.DependencyInjection;
 namespace Xtate.Core.Test.UnitTests.Interpreter;
 
 /// <summary>
-///     The active states and the data model are in the records of the state machine itself and of <c>&lt;log&gt;</c>. The
-///     other
-///     records of a step stand between those and do not repeat them; every record in the scope of the state machine has
-///     its name.
+///     The active states and the data model are in the records of the state machine itself and of <c>&lt;log&gt;</c>.
+///     The other records of a step stand between those and do not repeat them; every record in the scope of the state
+///     machine has its name.
 /// </summary>
 [TestClass]
 public class StateOfTheMachineInRecordsTest

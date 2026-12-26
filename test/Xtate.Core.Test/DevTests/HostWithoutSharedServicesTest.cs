@@ -822,8 +822,7 @@ public class HostWithoutSharedServicesTest
 
 	/// <summary>
 	///     The delivery of events is made first and makes the scope manager it stands on, with every log record written:
-	///     nothing
-	///     the manager is made of asks for the delivery again.
+	///     nothing the manager is made of asks for the delivery again.
 	/// </summary>
 	[TestMethod]
 	[DoNotParallelize]

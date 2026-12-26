@@ -23,10 +23,9 @@ using Xtate.Security.Services;
 namespace Xtate.Security.DependencyInjection;
 
 /// <summary>
-///     The security context of the host (<see cref="SecurityContext.FullAccess" />) for everything that runs outside a
-///     state
-///     machine; the scope of a state machine registers its own. The I/O-bound threads are given out according to the
-///     context of the scope.
+///     The security context of the host (<see cref="SecurityContext.FullAccess" />) for everything that runs outside
+///     a state machine; the scope of a state machine registers its own. The I/O-bound threads are given out according
+///     to the context of the scope.
 /// </summary>
 [InstantiatedByIoC]
 public class SecurityModule : Module<IoBoundTaskModule>

@@ -32,10 +32,10 @@ namespace Xtate.Core.Test.DevTests;
 /// <summary>
 ///     A state whose invoke ran and ended before a suspend starts that invoke again after the resume.
 ///     <c>StateMachineInterpreter.StartInvoke</c> asserts <c>invoke.CurrentInvokeId is null</c>; the restored
-///     <c>InvokeNode</c> carried the id of the earlier run. Two causes: the cancel of an invoke removed it from the active
-///     invokes without the persisting controller seeing it (<c>List.Remove</c> instead of <c>OrderedSet.Delete</c>), and
-///     the
-///     restore of the active invokes set the invoke id of every added invoke, also of one that was deleted later.
+///     <c>InvokeNode</c> carried the id of the earlier run. Two causes: the cancel of an invoke removed it from the
+///     active invokes without the persisting controller seeing it (<c>List.Remove</c> instead of
+///     <c>OrderedSet.Delete</c>), and the restore of the active invokes set the invoke id of every added invoke, also
+///     of one that was deleted later.
 /// </summary>
 [TestClass]
 public class InvokeAfterResumeDefectTest

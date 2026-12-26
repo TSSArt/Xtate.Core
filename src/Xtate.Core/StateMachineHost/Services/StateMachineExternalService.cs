@@ -141,9 +141,9 @@ public class StateMachineExternalService : ExternalServiceBase, IEventDispatcher
 
 	/// <summary>
 	///     The security context of the invoked state machine: the one of the invoking machine, narrowed to
-	///     <see cref="SecurityContext.Restricted" /> when the invoke asks for it by its type (
-	///     <see cref="RestrictedProvider" />).
-	///     It depends on the type alone, so it is the same when the invoke is resumed.
+	///     <see cref="SecurityContext.Restricted" /> when the invoke asks for it by its type
+	///     (<see cref="RestrictedProvider" />). It depends on the type alone, so it is the same when the invoke is
+	///     resumed.
 	/// </summary>
 	protected virtual SecurityContext GetInvokedSecurityContext() =>
 		Type == Const.ScxmlRestrictedServiceTypeId || Type == Const.ScxmlRestrictedServiceAliasTypeId ? SecurityContext.Restrict(SecurityContext.Restricted) : SecurityContext;

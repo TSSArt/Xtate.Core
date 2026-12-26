@@ -40,9 +40,9 @@ public interface IOnDemandStateMachineScopeManager : IPersistedStateMachineScope
 	ValueTask<bool> ResumeTree(SessionId sessionId);
 
 	/// <summary>
-	///     Gives a delayed event back to the state machine that handed it over (
-	///     <see cref="ISuspendedEventScheduler.TakeOver" />):
-	///     its time has come, and the machine sends it. The tree of the machine is resumed first.
+	///     Gives a delayed event back to the state machine that handed it over
+	///     (<see cref="ISuspendedEventScheduler.TakeOver" />): its time has come, and the machine sends it. The tree of
+	///     the machine is resumed first.
 	/// </summary>
 	/// <returns><see langword="false" /> when the directory does not know the session: nobody takes the event.</returns>
 	/// <exception cref="StateMachineInAnotherHostException">The tree is in memory of another host.</exception>

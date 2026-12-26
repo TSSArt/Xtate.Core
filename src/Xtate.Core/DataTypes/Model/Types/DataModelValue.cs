@@ -120,16 +120,15 @@ public readonly struct DataModelValue : IObject, IEquatable<DataModelValue>, ISp
 	public static DataModelValue Undefined => default;
 
 	/// <summary>
-	///     Compares values by content: lists are equal when they have the same keys and structurally equal values in the same
-	///     order.
-	///     Metadata (XML namespaces and attributes, JSON object/array hints), access mode and case sensitivity are ignored.
+	///     Compares values by content: lists are equal when they have the same keys and structurally equal values in the
+	///     same order. Metadata (XML namespaces and attributes, JSON object/array hints), access mode and case
+	///     sensitivity are ignored.
 	/// </summary>
 	public static IEqualityComparer<DataModelValue> StructuralComparer { get; } = new DataModelValueStructuralComparer(compareMetadata: false);
 
 	/// <summary>
 	///     Same as <see cref="StructuralComparer" />, but list and entry metadata (XML namespaces and attributes, JSON
-	///     object/array hints)
-	///     must be structurally equal as well.
+	///     object/array hints) must be structurally equal as well.
 	/// </summary>
 	public static IEqualityComparer<DataModelValue> StructuralWithMetadataComparer { get; } = new DataModelValueStructuralComparer(compareMetadata: true);
 

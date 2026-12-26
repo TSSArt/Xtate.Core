@@ -19,9 +19,8 @@ namespace Xtate;
 
 /// <summary>
 ///     This class is designed to allow access to the <see cref="Token" /> property without raising an
-///     <see cref="ObjectDisposedException" />.
-///     It allows safe access to the <see cref="Token" /> even when it is in a disposed state. On Dispose, it will cancel
-///     the token if it has not already been canceled.
+///     <see cref="ObjectDisposedException" />. It allows safe access to the <see cref="Token" /> even when it is in a
+///     disposed state. On Dispose, it will cancel the token if it has not already been canceled.
 /// </summary>
 public class DisposingToken : CancellationTokenSource, IAsyncDisposable
 {

@@ -36,9 +36,9 @@ namespace Xtate.Core.Test.DevTests;
 
 /// <summary>
 ///     What a host that suspends its trees on demand does with a kept delayed event whose time has come, seen from
-///     outside:
-///     the labels its state machines reach, what the scheduler is told, what the next host finds kept, and the records of
-///     <see cref="OnDemandStateMachineHost" />. Nothing here stands in for the scope manager or the directory of the host.
+///     outside: the labels its state machines reach, what the scheduler is told, what the next host finds kept, and
+///     the records of <see cref="OnDemandStateMachineHost" />. Nothing here stands in for the scope manager or the
+///     directory of the host.
 /// </summary>
 [TestClass]
 public class OnDemandHostDueEventTest

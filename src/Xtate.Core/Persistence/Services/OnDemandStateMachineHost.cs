@@ -23,14 +23,13 @@ namespace Xtate.Persistence.Services;
 
 /// <summary>
 ///     The host whose state machines are in memory only while they have work. Once it has started, its scope manager
-///     resumes the trees that did not finish their work (<see cref="IStateMachineDirectory" />), and it gives the delayed
-///     events that are due
-///     (<see cref="ISuspendedEventScheduler" />) back to their state machines. The directory and the scheduler only keep
-///     and answer: they know neither the host nor the scope manager, which stands between them and the host.
+///     resumes the trees that did not finish their work (<see cref="IStateMachineDirectory" />), and it gives the
+///     delayed events that are due (<see cref="ISuspendedEventScheduler" />) back to their state machines. The
+///     directory and the scheduler only keep and answer: they know neither the host nor the scope manager, which
+///     stands between them and the host.
 ///     <para>
 ///         A due event resumes the tree of the state machine that sent it, and that machine sends it, as it would have
-///         been
-///         without the hand-over. While the machine is not in memory yet, the host tries again after a second. The
+///         been without the hand-over. While the machine is not in memory yet, the host tries again after a second. The
 ///         scheduler is told only when the machine has the event: after a failure of the process in between it is sent
 ///         twice, never lost. An event that could not be given to its machine for another reason stays kept, and the host
 ///         that starts next sends it.

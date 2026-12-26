@@ -23,14 +23,11 @@ using Xtate.Logging.Provider;
 namespace Xtate.Interpreter.Services;
 
 /// <summary>
-///     The active states of the state machine. Registered only for the few sources whose records need them (the list is in
-///     <see cref="DependencyInjection.StateMachineInterpreterModule" />); each of them writes only inside a step, so the
-///     states are
-///     read where the state machine changes them. Another record of a step stands between the records of the state
-///     machine, which
-///     already say where it is; a record written outside a step, such as one of a timer, would read the states while the
-///     state
-///     machine changes them, at a moment unrelated to the record.
+///     The active states of the state machine. Registered only for the few sources whose records need them (the list
+///     is in <see cref="DependencyInjection.StateMachineInterpreterModule" />); each of them writes only inside a
+///     step, so the states are read where the state machine changes them. Another record of a step stands between the
+///     records of the state machine, which already say where it is; a record written outside a step, such as one of a
+///     timer, would read the states while the state machine changes them, at a moment unrelated to the record.
 /// </summary>
 public class InterpreterDebugLogEnricher<TSource> : ILogEnricher<TSource>
 {
