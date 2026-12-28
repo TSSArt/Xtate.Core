@@ -47,7 +47,11 @@ public class StorageManagerPartitionTest
 		var provider = new Mock<IStorageProvider>(MockBehavior.Strict);
 		provider.Setup(item => item.GetTransactionalStorage(partition, key)).Returns(new ValueTask<ITransactionalStorage>(storage));
 		var sessionId = SessionId.FromString("machine-1");
-		var manager = new StorageManager { StorageProvider = provider.Object, StateMachineSessionId = Mock.Of<IStateMachineSessionId>(item => item.SessionId == sessionId) };
+		var manager = new StorageManager
+					  {
+						  StorageProvider = provider.Object, StateMachineSessionId = Mock.Of<IStateMachineSessionId>(item => item.SessionId == sessionId), PersistenceOptions = null,
+						  StreamStorageFactory = _ => throw new NotSupportedException()
+					  };
 
 		Assert.AreSame(storage, await manager.Factory(storageType));
 
@@ -63,7 +67,7 @@ public class StorageManagerPartitionTest
 		var storage = Mock.Of<ITransactionalStorage>();
 		var provider = new Mock<IStorageProvider>(MockBehavior.Strict);
 		provider.Setup(item => item.GetTransactionalStorage("host", key)).Returns(new ValueTask<ITransactionalStorage>(storage));
-		var manager = new StorageManager { StorageProvider = provider.Object, StateMachineSessionId = null };
+		var manager = new StorageManager { StorageProvider = provider.Object, StateMachineSessionId = null, PersistenceOptions = null, StreamStorageFactory = _ => throw new NotSupportedException() };
 
 		Assert.AreSame(storage, await manager.Factory(storageType));
 	}
@@ -79,7 +83,11 @@ public class StorageManagerPartitionTest
 	public void Factory_OutsideTheScopeOfAStateMachine_RefusesTheStorageOfAStateMachine(StorageType storageType)
 	{
 		// The strict provider fails the test when any storage is opened.
-		var manager = new StorageManager { StorageProvider = new Mock<IStorageProvider>(MockBehavior.Strict).Object, StateMachineSessionId = null };
+		var manager = new StorageManager
+					  {
+						  StorageProvider = new Mock<IStorageProvider>(MockBehavior.Strict).Object, StateMachineSessionId = null, PersistenceOptions = null,
+						  StreamStorageFactory = _ => throw new NotSupportedException()
+					  };
 
 		Assert.ThrowsExactly<InvalidOperationException>(() => manager.Factory(storageType));
 	}
@@ -93,7 +101,11 @@ public class StorageManagerPartitionTest
 		foreach (var id in new[] { "machine-1", "machine-2" })
 		{
 			var sessionId = SessionId.FromString(id);
-			var manager = new StorageManager { StorageProvider = provider.Object, StateMachineSessionId = Mock.Of<IStateMachineSessionId>(item => item.SessionId == sessionId) };
+			var manager = new StorageManager
+						  {
+							  StorageProvider = provider.Object, StateMachineSessionId = Mock.Of<IStateMachineSessionId>(item => item.SessionId == sessionId),
+							  PersistenceOptions = null, StreamStorageFactory = _ => throw new NotSupportedException()
+						  };
 
 			await manager.Factory(StorageType.StateMachineContext);
 			await manager.Factory(StorageType.HostContext);
@@ -110,9 +122,9 @@ public class StorageManagerPartitionTest
 		var provider = new Mock<IStorageProvider>(MockBehavior.Strict);
 		provider.Setup(static item => item.RemoveAllTransactionalStorage("sm-machine-1")).Returns(default(ValueTask));
 		provider.Setup(static item => item.GetTransactionalStorage("sm-machine-1", "sec")).Returns(new ValueTask<ITransactionalStorage>(Mock.Of<ITransactionalStorage>()));
-		var manager = new StorageManager { StorageProvider = provider.Object, StateMachineSessionId = null };
+		var manager = new StorageManager { StorageProvider = provider.Object, StateMachineSessionId = null, PersistenceOptions = null, StreamStorageFactory = _ => throw new NotSupportedException() };
 
-		await manager.GetPermissionsStorage(SessionId.FromString("machine-1"));
+		await manager.GetRootStorage(SessionId.FromString("machine-1"));
 		await manager.RemoveStorage(SessionId.FromString("machine-1"));
 
 		provider.Verify(static item => item.GetTransactionalStorage("sm-machine-1", "sec"), Times.Once);

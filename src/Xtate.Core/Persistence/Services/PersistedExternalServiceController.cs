@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.DataTypes;
+using Xtate.Interpreter;
 using Xtate.Logging;
 using Xtate.StateMachineHost.Services;
 
@@ -106,8 +107,9 @@ public class PersistedExternalServiceController : ExternalServiceController
 	/// </summary>
 	private async ValueTask Suspend(Exception exception)
 	{
-		// The state machine does not learn of a service that failed at the suspend: the failure is told only here.
-		var level = exception is OperationCanceledException ? Level.Debug : Level.Warning;
+		// The state machine does not learn of a service that failed at the suspend: the failure is told only here. An invoked
+		// state machine that is not kept is destroyed by the suspend: that is no failure.
+		var level = exception is OperationCanceledException or StateMachineDestroyedException { IsRequested: true } ? Level.Debug : Level.Warning;
 
 		if (Logger.IsEnabled(level))
 		{

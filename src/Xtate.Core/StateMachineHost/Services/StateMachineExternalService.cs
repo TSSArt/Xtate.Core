@@ -221,11 +221,22 @@ public class StateMachineExternalService : ExternalServiceBase, IEventDispatcher
 		return text;
 	}
 
+	/// <summary>
+	///     Runs the invoked state machine to its end. Once the invoke is given up, nobody waits for the result: a requested
+	///     destroy that comes then is the cancellation of the invoke, not a failure to report.
+	/// </summary>
 	protected override async ValueTask<DataModelValue> Execute()
 	{
 		var stateMachineScopeManager = await StateMachineScopeManager().ConfigureAwait(false);
 
-		return await stateMachineScopeManager.Execute(GetInvokedStateMachineClass(), GetInvokedSecurityContext()).ConfigureAwait(false);
+		try
+		{
+			return await stateMachineScopeManager.Execute(GetInvokedStateMachineClass(), GetInvokedSecurityContext()).ConfigureAwait(false);
+		}
+		catch (StateMachineDestroyedException ex) when (ex.IsRequested && DestroyToken.IsCancellationRequested)
+		{
+			throw new OperationCanceledException(ex.Message, ex, DestroyToken);
+		}
 	}
 
 	/// <summary>

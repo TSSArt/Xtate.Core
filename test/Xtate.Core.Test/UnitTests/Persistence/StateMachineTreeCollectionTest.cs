@@ -43,7 +43,7 @@ public class StateMachineTreeCollectionTest
 				 {
 					 StateMachineTreeFactory = root => new ValueTask<StateMachineTree>(
 												   new StateMachineTree(root)
-												   { SuspendOnIdleTimeout = null, TimeProvider = TimeProvider.System, Logger = Mock.Of<ILogger<StateMachineTree>>(), HostSuspendSignal = _host })
+												   { TimeProvider = TimeProvider.System, Logger = Mock.Of<ILogger<StateMachineTree>>(), HostSuspendSignal = _host })
 				 };
 
 	[TestMethod]

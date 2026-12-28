@@ -96,8 +96,7 @@ public class StateMachineTreeStagesTest
 	{
 		var trees = new StateMachineTreeCollection
 					{
-						StateMachineTreeFactory = root => new ValueTask<StateMachineTree>(
-													  new StateMachineTree(root) { SuspendOnIdleTimeout = null, TimeProvider = _clock, Logger = _recorder, HostSuspendSignal = _host })
+						StateMachineTreeFactory = root => new ValueTask<StateMachineTree>(new StateMachineTree(root) { TimeProvider = _clock, Logger = _recorder, HostSuspendSignal = _host })
 					};
 
 		var tree = await trees.Enter(Root);
@@ -558,14 +557,12 @@ public class StateMachineTreeStagesTest
 													   SuspendSignal hostSignal,
 													   ILogger<StateMachineTree> logger)
 	{
-		var suspendOnIdleTimeout = Mock.Of<ISuspendOnIdleTimeout>(options => options.IdleTimeout == idleTimeout);
-
 		return new StateMachineTreeCollection
 			   {
 				   StateMachineTreeFactory = root => new ValueTask<StateMachineTree>(
 												 new StateMachineTree(root)
 												 {
-													 SuspendOnIdleTimeout = suspendOnIdleTimeout, TimeProvider = timeProvider, Logger = logger, HostSuspendSignal = hostSignal
+													 IdleTimeout = idleTimeout, TimeProvider = timeProvider, Logger = logger, HostSuspendSignal = hostSignal
 												 })
 			   };
 	}

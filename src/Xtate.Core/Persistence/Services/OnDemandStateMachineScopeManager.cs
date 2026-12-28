@@ -33,9 +33,9 @@ namespace Xtate.Persistence.Services;
 ///     (<see cref="StateMachineTreeCollection" />) from its start until its scope is gone.
 ///     <see cref="IStateMachineDirectory" /> is told before a machine starts, when it ended and when its tree left
 ///     the memory. When a machine is suspended, its delayed events go to <see cref="ISuspendedEventScheduler" />;
-///     when it ended, they are dropped there and its storage is removed. A root keeps the permissions it was started
-///     with (<see cref="KeptPermissions" />): it is resumed with the same, whoever resumes it. A root whose storage
-///     is locked, or that the directory does not let in, is in memory of another host
+///     when it ended, they are dropped there and its storage is removed. A root keeps the permissions and
+///     options it was started with (<see cref="KeptRoot" />): it is resumed with the same, whoever resumes it. A root
+///     whose storage is locked, or that the directory does not let in, is in memory of another host
 ///     (<see cref="StateMachineInAnotherHostException" />).
 ///     <para>
 ///         Keeping the storage of a suspended machine follows <see cref="PersistedStateMachineScopeManager" />, which this
@@ -341,6 +341,20 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	/// <exception cref="PersistenceException">The root keeps nothing: it ended, or never was.</exception>
 	protected override async ValueTask<StateMachineResult> Run(StateMachineClass stateMachineClass, SecurityContext securityContext)
 	{
+		// The host may be just finding out that nothing is kept of a root of this session, and then tells the directory that it
+		// ended: that must not come after the claim of the new root. How the resume ended is recorded where it ran.
+		if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass) && _resumes.TryGetValue(stateMachineClass.SessionId, out var resume))
+		{
+			try
+			{
+				await resume.Value.ConfigureAwait(false);
+			}
+			catch
+			{
+				// The new root starts, or is refused, by what is kept now.
+			}
+		}
+
 		// The previous stay of the session is waited for here, before the session is registered: an event
 		// that comes meanwhile is refused and does not wait for this start, which waits for a tree that may wait for
 		// the sender of the event. A machine of the session that is still here is not waited for: the start fails.
@@ -349,9 +363,9 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 			await previousStay.Ended.ConfigureAwait(false);
 		}
 
-		if (IsRoot(stateMachineClass) && IsResumed(stateMachineClass))
+		if (IsRoot(stateMachineClass) && stateMachineClass is ResumedStateMachine resumedRoot)
 		{
-			securityContext = await InThisHost(RestorePermissions(stateMachineClass.SessionId)).ConfigureAwait(false) ?? throw new PersistenceException(Resources.Exception_StateMachineIsNotKept);
+			securityContext = await InThisHost(Restore(resumedRoot)).ConfigureAwait(false) ?? throw new PersistenceException(Resources.Exception_StateMachineIsNotKept);
 
 			if (Logger.IsEnabled(Level.Debug))
 			{
@@ -376,7 +390,7 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 		{
 			// Asked now that the previous stay of the session is over. A new state machine does not take the place, and the
 			// permissions, of one that is kept with this session.
-			if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass) && await InThisHost(KeptPermissions.AreKept(sessionId)).ConfigureAwait(false))
+			if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass) && await InThisHost(KeptRoot.IsKept(sessionId)).ConfigureAwait(false))
 			{
 				throw new InvalidOperationException(Resources.Exception_MoreThanOneStateMachineWithSameSessionId);
 			}
@@ -393,11 +407,12 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 			throw;
 		}
 
-		if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass))
+		// A root that is not kept is never suspended for being idle: it would not come back.
+		if (IsRoot(stateMachineClass) && (IsResumed(stateMachineClass) || await TryKeep(serviceProvider, sessionId).ConfigureAwait(false)))
 		{
-			var securityContext = await serviceProvider.GetRequiredService<SecurityContext>().ConfigureAwait(false);
+			var suspendOnIdleTimeout = await serviceProvider.GetService<ISuspendOnIdleTimeout>().ConfigureAwait(false);
 
-			await KeptPermissions.Keep(sessionId, securityContext).ConfigureAwait(false);
+			tree.IdleTimeout = suspendOnIdleTimeout?.IdleTimeout ?? Timeout.InfiniteTimeSpan;
 		}
 
 		return await base.Start(serviceProvider, stateMachineClass).ConfigureAwait(false);
@@ -405,10 +420,14 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 	/// <summary>
 	///     The directory may not know that the root ended: the host may have stopped between the removal of its storage and
-	///     telling the directory.
+	///     telling the directory. A root that is not kept may be in memory of another host, where no storage tells it: the
+	///     directory does.
 	/// </summary>
+	/// <exception cref="StateMachineInAnotherHostException">The root is in memory of another host.</exception>
 	protected override async ValueTask Forget(SessionId sessionId)
 	{
+		await StateMachineDirectory.FindRoot(sessionId).ConfigureAwait(false);
+
 		await StateMachineDirectory.MachineEnded(sessionId).ConfigureAwait(false);
 
 		if (Logger.IsEnabled(Level.Warning))

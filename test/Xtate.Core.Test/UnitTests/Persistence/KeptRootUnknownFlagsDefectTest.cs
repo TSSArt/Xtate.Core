@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.Core.Test.DevTests;
+using Xtate.IoC.Options;
 using Xtate.Persistence.Services;
 using Xtate.Security;
 using Xtate.StateMachine;
@@ -23,12 +24,12 @@ using Xtate.StateMachine;
 namespace Xtate.Core.Test.UnitTests.Persistence;
 
 /// <summary>
-///     The permissions a root keeps are read back as they were written. <see cref="KeptPermissions.Restore" /> takes any
+///     The permissions a root keeps are read back as they were written. <see cref="KeptRoot.Restore" /> takes any
 ///     stored number as permissions: bits that are no permission are granted with it. Fail closed: such a value gives
 ///     nothing kept, or only the permissions that exist.
 /// </summary>
 [TestClass]
-public class KeptPermissionsUnknownFlagsDefectTest
+public class KeptRootUnknownFlagsDefectTest
 {
 	/// <summary>Every permission that exists today: the bits 0x01 to 0x80.</summary>
 	private const int KnownPermissions = 0x0000_00FF;
@@ -71,12 +72,17 @@ public class KeptPermissionsUnknownFlagsDefectTest
 
 	private static async Task<SecurityContext?> KeepAndRestore(string sessionId, int stored)
 	{
-		var storageManager = new StorageManager { StorageProvider = new StateMachinePersistenceTest.TestStorage(), StateMachineSessionId = null };
-		var keptPermissions = new KeptPermissions { StorageManager = storageManager };
+		var storageManager = new StorageManager
+							 {
+								 StorageProvider = new StateMachinePersistenceTest.TestStorage(), StateMachineSessionId = null, PersistenceOptions = null,
+								 StreamStorageFactory = _ => throw new NotSupportedException()
+							 };
+		var options = new StateMachineOptions.StateMachineOptions();
+		var keptRoot = new KeptRoot { StorageManager = storageManager, HostOptions = Mock.Of<IOptions<StateMachineOptions.StateMachineOptions>>(host => host.Value == options) };
 		var session = SessionId.FromString(sessionId);
 
-		await keptPermissions.Keep(session, SecurityContext.Create((SecurityPermissions)stored));
+		await keptRoot.Keep(session, SecurityContext.Create((SecurityPermissions)stored), options);
 
-		return await keptPermissions.Restore(session);
+		return await keptRoot.Restore(new ResumedStateMachine(session));
 	}
 }

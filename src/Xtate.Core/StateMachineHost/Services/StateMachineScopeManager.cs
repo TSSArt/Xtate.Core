@@ -25,6 +25,7 @@ using Xtate.Logging;
 using Xtate.Logging.Extensions;
 using Xtate.Persistence;
 using Xtate.Persistence.Services;
+using Xtate.Scxml;
 using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.TaskMonitor;
@@ -48,6 +49,12 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 	private const int HostDisposedEventId = 14907;
 
+	private const int PersistenceUnusedEventId = 14908;
+
+	private const int XIncludeAllowedEventId = 14909;
+
+	private const int IgnoreUnhandledErrorsEventId = 14910;
+
 	private ConcurrentDictionary<SessionId, (IServiceScope Scope, Task<IStateMachineController?> Controller, Task<DataModelValue> Result)>? _scopes = new();
 
 	public required ILogger<StateMachineScopeManager> LoggerBase { private get; [SetByIoC] init; }
@@ -57,6 +64,12 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 	public required StateMachineCollection StateMachineCollection { private get; [SetByIoC] init; }
 
 	public required ITaskMonitor TaskMonitor { protected get; [SetByIoC] init; }
+
+	/// <summary>The option of the host; a state machine may have its own.</summary>
+	public required IXIncludeOptions? HostXIncludeOptions { private get; [SetByIoC] init; }
+
+	/// <summary>The option of the host; a state machine may have its own.</summary>
+	public required IUnhandledErrorBehaviour? HostUnhandledErrorBehaviour { private get; [SetByIoC] init; }
 
 	/// <summary>
 	///     The host that is disposed tells it here: the container disposes this manager only after the scope of the last state
@@ -238,11 +251,11 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 			$@"State machine is starting. SessionId: [{stateMachineClass.SessionId:@sessionId}], ParentSessionId: [{parentSessionId:@parentSessionId}], Location: [{location?.ToLogString():@location}], Resumed: [{stateMachineClass is ResumedStateMachine:@resumed}], Permissions: [{securityContext.Permissions:@permissions}]");
 	}
 
-	private static string GetOutcome(Exception? exception) =>
+	/// <summary>How the state machine ended, in a word for the log.</summary>
+	protected virtual string GetOutcome(Exception? exception) =>
 		exception switch
 		{
 			null                                                 => @"completed",
-			StateMachineSuspendedException                       => @"suspended",
 			StateMachineDestroyedException { IsRequested: true } => @"destroyed",
 			OperationCanceledException                           => @"cancelled",
 			_                                                    => @"failed"
@@ -331,11 +344,50 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 	protected virtual async ValueTask<IStateMachineController> Start(IServiceProvider serviceProvider, StateMachineClass stateMachineClass)
 	{
+		await WarnOfUnusedPersistence(serviceProvider, stateMachineClass.SessionId).ConfigureAwait(false);
+		await WarnOfRelaxedOptions(serviceProvider, stateMachineClass.SessionId).ConfigureAwait(false);
+
 		var stateMachineController = await serviceProvider.GetRequiredService<IStateMachineController>().ConfigureAwait(false);
 
 		StateMachineCollection.SetController(stateMachineClass.SessionId, stateMachineController);
 
 		return stateMachineController;
+	}
+
+	/// <summary>
+	///     Records that the options of the state machine ask for a persistence this host does not give: the state machine
+	///     runs without it. This host gives none.
+	/// </summary>
+	protected virtual async ValueTask WarnOfUnusedPersistence(IServiceProvider serviceProvider, SessionId sessionId)
+	{
+		if (await serviceProvider.GetService<IPersistenceOptions>().ConfigureAwait(false) is { PersistenceLevel: not PersistenceLevel.None } options)
+		{
+			await LoggerBase.Write(
+								Level.Warning, PersistenceUnusedEventId,
+								$@"PersistenceLevel has no effect: persistence is off for the host. SessionId: [{sessionId:@sessionId}], PersistenceLevel: [{options.PersistenceLevel:@persistenceLevel}].")
+							.ConfigureAwait(false);
+		}
+	}
+
+	/// <summary>Records what the state machine allows itself and the host does not allow to all.</summary>
+	private async ValueTask WarnOfRelaxedOptions(IServiceProvider serviceProvider, SessionId sessionId)
+	{
+		if (HostXIncludeOptions is not { XIncludeAllowed: true } && await serviceProvider.GetService<IXIncludeOptions>().ConfigureAwait(false) is { XIncludeAllowed: true } xIncludeOptions)
+		{
+			await LoggerBase.Write(
+								Level.Warning, XIncludeAllowedEventId,
+								$@"XInclude is allowed for the state machine: its document may include other documents. SessionId: [{sessionId:@sessionId}], MaxNestingLevel: [{xIncludeOptions.MaxNestingLevel:@maxNestingLevel}].")
+							.ConfigureAwait(false);
+		}
+
+		if (HostUnhandledErrorBehaviour is not { Behaviour: UnhandledErrorBehaviour.IgnoreError }
+			&& await serviceProvider.GetService<IUnhandledErrorBehaviour>().ConfigureAwait(false) is { Behaviour: UnhandledErrorBehaviour.IgnoreError })
+		{
+			await LoggerBase.Write(
+								Level.Warning, IgnoreUnhandledErrorsEventId,
+								$@"Unhandled errors are ignored for the state machine: it goes on after an error that no transition handles. SessionId: [{sessionId:@sessionId}].")
+							.ConfigureAwait(false);
+		}
 	}
 
 	private IServiceScope CreateServiceScope(StateMachineClass stateMachineClass,

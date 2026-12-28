@@ -799,9 +799,6 @@
   <data name="Exception_ProcessingMessagesLargerThan2GBIsNotSupported" xml:space="preserve">
     <value>Processing messages larger than 2GB is not supported.</value>
   </data>
-  <data name="Exception_PersistenceLevelShouldNotBeNone" xml:space="preserve">
-    <value>PersistenceLevel should not be None.</value>
-  </data>
   <data name="Exception_StateMachineDefinitionIsMissing" xml:space="preserve">
 	  <value>State machine definition is missing</value>
   </data>

@@ -308,9 +308,8 @@ public class PersistingInterpreterReplayCoverageTest
 		await (ValueTask)typeof(StateMachinePersistingInterpreter).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(interpreter, arguments)!;
 
 	[TestMethod]
-	[DataRow(PersistenceLevel.None)]
 	[DataRow((PersistenceLevel)999)]
-	public void DisabledOrInvalidPersistenceLevelIsRejected(PersistenceLevel level)
+	public void InvalidPersistenceLevelIsRejected(PersistenceLevel level)
 	{
 		using var storage = new InMemoryStorage(false);
 		var context = new Mock<IStateMachinePersistenceContext>();

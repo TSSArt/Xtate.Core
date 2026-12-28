@@ -19,7 +19,6 @@ using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
-using Xtate.Persistence;
 using Xtate.TaskMonitor;
 
 namespace Xtate.StateMachineHost.Services;
@@ -78,7 +77,11 @@ public class StateMachineRuntimeController : IStateMachineController, IAsyncInit
 	/// <summary>Runs the state machine to its end. Its scope is disposed only after this returned.</summary>
 	protected virtual ValueTask<DataModelValue> Run() => StateMachineInterpreter.Run();
 
-	private async ValueTask<DataModelValue> ExecuteAsync()
+	/// <summary>
+	///     Runs the state machine and gives its end to whoever waits for the result. What this throws goes to the task
+	///     monitor, which logs it as a failure.
+	/// </summary>
+	protected virtual async ValueTask<DataModelValue> ExecuteAsync()
 	{
 		try
 		{
@@ -104,9 +107,9 @@ public class StateMachineRuntimeController : IStateMachineController, IAsyncInit
 
 			_completedTcs.TrySetException(ex);
 
-			// A requested destroy and a suspend are ordinary ends, not failures: whoever waits gets them through the result, and
-			// StateMachineScopeManager records how the state machine ended. Anything else goes to the task monitor, which logs it.
-			if (IsOrdinaryEnd(ex))
+			// A requested destroy is not a failure, whatever its reason is; one that the state machine caused itself (an unhandled
+			// error, a livelock, a closed queue) is. StateMachineScopeManager records how the state machine ended.
+			if (ex is StateMachineDestroyedException { IsRequested: true })
 			{
 				return DataModelValue.Undefined;
 			}
@@ -114,10 +117,4 @@ public class StateMachineRuntimeController : IStateMachineController, IAsyncInit
 			throw;
 		}
 	}
-
-	/// <summary>
-	///     The end that was asked for: a destroy by request, whatever its reason is, or a suspend. A destroy that the
-	///     state machine caused itself (an unhandled error, a livelock, a closed queue) is a failure.
-	/// </summary>
-	private static bool IsOrdinaryEnd(Exception exception) => exception is StateMachineSuspendedException or StateMachineDestroyedException { IsRequested: true };
 }

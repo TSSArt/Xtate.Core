@@ -316,6 +316,7 @@ public class SuspendWithNoWorkTest
 		await labels.WaitFor(label: @"ping", count: 1);
 
 		suspendedEvents.Release();
+		await suspendedEvents.TakenOver;
 
 		// It works on; the delayed event stays handed over.
 		await Send(dispatcher, sessionId, name: @"ping");

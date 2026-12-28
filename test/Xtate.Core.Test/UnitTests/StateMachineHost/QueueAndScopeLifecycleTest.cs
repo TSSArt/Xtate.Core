@@ -102,6 +102,8 @@ public class QueueAndScopeLifecycleTest
 		await using var container = Container.Create(services => services.AddShared<IStateMachineController>(SharedWithin.Scope, _ => controller.Object));
 		await using var manager = new StateMachineScopeManager
 								  {
+									  HostXIncludeOptions = null,
+									  HostUnhandledErrorBehaviour = null,
 									  LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
 									  DisposeToken = new DisposeToken(),
 									  ServiceScopeFactory = await container.GetRequiredService<IServiceScopeFactory>(),

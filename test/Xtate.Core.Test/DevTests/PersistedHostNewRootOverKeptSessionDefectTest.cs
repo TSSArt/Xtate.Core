@@ -123,9 +123,9 @@ public class PersistedHostNewRootOverKeptSessionDefectTest
 
 	private static async Task<SecurityPermissions?> KeptPermissionsOf(Container container, SessionId sessionId)
 	{
-		var keptPermissions = await container.GetRequiredService<KeptPermissions>();
+		var keptRoot = await container.GetRequiredService<KeptRoot>();
 
-		return (await keptPermissions.Restore(sessionId))?.Permissions;
+		return (await keptRoot.Restore(new ResumedStateMachine(sessionId)))?.Permissions;
 	}
 
 	/// <summary>A host starts the root with the standard permissions and is suspended: the root is kept.</summary>

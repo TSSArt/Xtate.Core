@@ -316,6 +316,8 @@ public class StateMachineScopeManagerCoverageTest
 	private static async ValueTask<StateMachineScopeManager> CreateManager(Container container) =>
 		new()
 		{
+			HostXIncludeOptions = null,
+			HostUnhandledErrorBehaviour = null,
 			LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
 			DisposeToken = new DisposeToken(),
 			ServiceScopeFactory = await container.GetRequiredService<IServiceScopeFactory>(),
@@ -333,6 +335,8 @@ public class StateMachineScopeManagerCoverageTest
 
 		return new TestStateMachineScopeManager
 			   {
+				   HostXIncludeOptions = null,
+				   HostUnhandledErrorBehaviour = null,
 				   LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
 				   DisposeToken = new DisposeToken(),
 				   ServiceScopeFactory = await provider.GetRequiredService<IServiceScopeFactory>(),

@@ -54,6 +54,8 @@ internal sealed class SharedServicesRecorder : IStateMachineDirectory, ISuspende
 
 	private readonly List<(SessionId RootSessionId, IReadOnlyList<SessionId> SessionIds, bool Idle)> _suspendedTrees = [];
 
+	private readonly TaskCompletionSource _takenOver = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
 	private TaskCompletionSource? _endedHeld;
 
 	private TaskCompletionSource? _held;
@@ -101,6 +103,9 @@ internal sealed class SharedServicesRecorder : IStateMachineDirectory, ISuspende
 
 	/// <summary>Completes when events were given to it, taken over or not.</summary>
 	public Task Asked => _asked.Task;
+
+	/// <summary>Completes when events were taken over: <see cref="ScheduledBy" /> gives them.</summary>
+	public Task TakenOver => _takenOver.Task;
 
 	/// <summary>Completes when events were refused.</summary>
 	public Task Refused => _refused.Task;
@@ -258,6 +263,8 @@ internal sealed class SharedServicesRecorder : IStateMachineDirectory, ISuspende
 				_scheduled.Add((sessionId, scheduledEvent));
 			}
 		}
+
+		_takenOver.TrySetResult();
 	}
 
 	public ValueTask CancelEvent(SessionId sessionId, SendId sendId)

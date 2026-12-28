@@ -30,7 +30,7 @@ namespace Xtate.Persistence.Services;
 
 /// <summary>
 ///     Keeps every root state machine the host started until it ended, and resumes them all when the host starts. A root
-///     keeps the permissions it was started with (<see cref="KeptPermissions" />) and is resumed with the same.
+///     keeps the permissions and options it was started with (<see cref="KeptRoot" />) and is resumed with the same.
 /// </summary>
 [InstantiatedByIoC]
 public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManagerBase, IAsyncInitialization
@@ -54,6 +54,8 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 	private const int UnregisteredRemovedEventId = 15408;
 
 	private const int KeptAfterCheckPointFailureEventId = 15409;
+
+	private const int IdleTimeoutUnusedEventId = 15410;
 
 	private readonly AsyncInit<PersistedStateMachineScopeManager> _asyncInit = new(m => m.Init());
 
@@ -111,7 +113,9 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 	{
 		try
 		{
-			if (await RestorePermissions(sessionId).ConfigureAwait(false) is not { } securityContext)
+			var resumedRoot = new ResumedStateMachine(sessionId);
+
+			if (await Restore(resumedRoot).ConfigureAwait(false) is not { } securityContext)
 			{
 				return false;
 			}
@@ -122,8 +126,8 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 							.ConfigureAwait(false);
 			}
 
-			// The permissions are read above: base.Run takes them as they are.
-			var stateMachineResult = await base.Run(new ResumedStateMachine(sessionId), securityContext).ConfigureAwait(false);
+			// What the root keeps is read above: base.Run takes it as it is.
+			var stateMachineResult = await base.Run(resumedRoot, securityContext).ConfigureAwait(false);
 			_notResumed.TryRemove(sessionId, out _);
 
 			Observe(stateMachineResult.GetResult()).Forget(TaskMonitor);
@@ -168,7 +172,7 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 	/// <exception cref="InvalidOperationException">A new root has the session of a root that is kept.</exception>
 	protected override async ValueTask<StateMachineResult> Run(StateMachineClass stateMachineClass, SecurityContext securityContext)
 	{
-		if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass) && await KeptPermissions.AreKept(stateMachineClass.SessionId).ConfigureAwait(false))
+		if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass) && await KeptRoot.IsKept(stateMachineClass.SessionId).ConfigureAwait(false))
 		{
 			if (Logger.IsEnabled(Level.Warning))
 			{
@@ -181,9 +185,9 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 			throw new InvalidOperationException(Resources.Exception_MoreThanOneStateMachineWithSameSessionId);
 		}
 
-		if (IsRoot(stateMachineClass) && IsResumed(stateMachineClass))
+		if (IsRoot(stateMachineClass) && stateMachineClass is ResumedStateMachine resumedRoot)
 		{
-			securityContext = await RestorePermissions(stateMachineClass.SessionId).ConfigureAwait(false) ?? throw new PersistenceException(Resources.Exception_StateMachineIsNotKept);
+			securityContext = await Restore(resumedRoot).ConfigureAwait(false) ?? throw new PersistenceException(Resources.Exception_StateMachineIsNotKept);
 		}
 
 		return await base.Run(stateMachineClass, securityContext).ConfigureAwait(false);
@@ -205,16 +209,24 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 	protected override async ValueTask<IStateMachineController> Start(IServiceProvider serviceProvider, StateMachineClass stateMachineClass)
 	{
-		if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass))
+		if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass) && await TryKeep(serviceProvider, stateMachineClass.SessionId).ConfigureAwait(false))
 		{
-			var securityContext = await serviceProvider.GetRequiredService<SecurityContext>().ConfigureAwait(false);
-
-			await KeptPermissions.Keep(stateMachineClass.SessionId, securityContext).ConfigureAwait(false);
-
 			await Register(stateMachineClass.SessionId).ConfigureAwait(false);
 		}
 
 		return await base.Start(serviceProvider, stateMachineClass).ConfigureAwait(false);
+	}
+
+	/// <summary>The machines of this host stay in memory: only a host on demand suspends one that is idle.</summary>
+	protected override async ValueTask WarnOfUnusedPersistence(IServiceProvider serviceProvider, SessionId sessionId)
+	{
+		if (await serviceProvider.GetService<ISuspendOnIdleTimeout>().ConfigureAwait(false) is { IdleTimeout: var idleTimeout } && idleTimeout != Timeout.InfiniteTimeSpan)
+		{
+			await Logger.Write(
+							Level.Warning, IdleTimeoutUnusedEventId,
+							$@"SuspendOnIdleTimeout has no effect: the host does not suspend idle state machines. SessionId: [{sessionId:@sessionId}], IdleTimeout: [{idleTimeout:@idleTimeout}].")
+						.ConfigureAwait(false);
+		}
 	}
 
 	/// <summary>
@@ -248,7 +260,8 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 			try
 			{
-				if (IsRoot(stateMachineClass))
+				// One that is not kept was never registered.
+				if (IsRoot(stateMachineClass) && await KeptRoot.IsKept(stateMachineClass.SessionId).ConfigureAwait(false))
 				{
 					await Unregister(stateMachineClass.SessionId).ConfigureAwait(false);
 				}

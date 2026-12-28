@@ -135,6 +135,8 @@ public class ScopeManagerCompletionTest
 			collection.Setup(value => value.Unregister(sessionId)).Callback(Unregister);
 			var manager = new StateMachineScopeManager
 						  {
+							  HostXIncludeOptions = null,
+							  HostUnhandledErrorBehaviour = null,
 							  LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
 							  DisposeToken = new DisposeToken(),
 							  ServiceScopeFactory = scopeFactory.Object,
@@ -306,6 +308,8 @@ public class ScopeManagerCompletionTest
 		var provider = services.BuildProvider();
 		using var manager = new StateMachineScopeManager
 							{
+								HostXIncludeOptions = null,
+								HostUnhandledErrorBehaviour = null,
 								LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
 								DisposeToken = new DisposeToken(),
 								ServiceScopeFactory = await provider.GetRequiredService<IServiceScopeFactory>(),

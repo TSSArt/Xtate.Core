@@ -45,6 +45,8 @@ public class ScopeManagerCleanupFailureTest
 		var startFailure = new InvalidOperationException("start failed");
 		await using var manager = new FailingStateMachineScopeManager(startFailure, new InvalidOperationException("cleanup failed"))
 								  {
+									  HostXIncludeOptions = null,
+									  HostUnhandledErrorBehaviour = null,
 									  LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
 									  DisposeToken = new DisposeToken(),
 									  ServiceScopeFactory = await new ServiceCollection().BuildProvider().GetRequiredService<IServiceScopeFactory>(),
@@ -110,6 +112,8 @@ public class ScopeManagerCleanupFailureTest
 				  };
 		await using var manager = new StateMachineScopeManager
 								  {
+									  HostXIncludeOptions = null,
+									  HostUnhandledErrorBehaviour = null,
 									  LoggerBase = log.CreateLogger<StateMachineScopeManager>(),
 									  DisposeToken = new DisposeToken(),
 									  ServiceScopeFactory = await services.BuildProvider().GetRequiredService<IServiceScopeFactory>(),

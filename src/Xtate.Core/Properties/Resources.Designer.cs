@@ -1566,15 +1566,6 @@ namespace Xtate {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to PersistenceLevel should not be None..
-        /// </summary>
-        internal static string Exception_PersistenceLevelShouldNotBeNone {
-            get {
-                return ResourceManager.GetString("Exception_PersistenceLevelShouldNotBeNone", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Prefix {0} can&apos;t be resolved..
         /// </summary>
         internal static string Exception_PrefixCantBeResolved {

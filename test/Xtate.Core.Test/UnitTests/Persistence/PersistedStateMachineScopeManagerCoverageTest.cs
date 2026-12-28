@@ -23,6 +23,7 @@ using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.IoC.Options;
 using Xtate.IoC.Tools;
 using Xtate.Logging;
 using Xtate.Persistence;
@@ -345,19 +346,24 @@ public class PersistedStateMachineScopeManagerCoverageTest
 																					ILogger<PersistedStateMachineScopeManager>? logger = null)
 	{
 		var serviceProvider = services.BuildProvider();
+		var hostOptions = new StateMachineOptions.StateMachineOptions();
 		var storageManager = new StorageManager
 							 {
+								 PersistenceOptions = null,
+								 StreamStorageFactory = _ => throw new NotSupportedException(),
 								 StorageProvider = StorageProviders.GetValue(storage, static _ => new StateMachinePersistenceTest.TestStorage()),
 								 StateMachineSessionId = null
 							 };
 
 		return new TestPersistedStateMachineScopeManager
 			   {
+				   HostXIncludeOptions = null,
+				   HostUnhandledErrorBehaviour = null,
 				   LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
 				   DisposeToken = new DisposeToken(),
 				   Storage = storage,
 				   StorageManager = storageManager,
-				   KeptPermissions = new KeptPermissions { StorageManager = storageManager },
+				   KeptRoot = new KeptRoot { StorageManager = storageManager, HostOptions = Mock.Of<IOptions<StateMachineOptions.StateMachineOptions>>(options => options.Value == hostOptions) },
 				   Logger = logger ?? Mock.Of<ILogger<PersistedStateMachineScopeManager>>(),
 				   LoggerPersistence = Mock.Of<ILogger<PersistedStateMachineScopeManagerBase>>(),
 				   HostSuspendControl = new SuspendSignal(),

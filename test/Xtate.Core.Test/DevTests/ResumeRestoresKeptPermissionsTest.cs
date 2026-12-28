@@ -109,9 +109,9 @@ public class ResumeRestoresKeptPermissionsTest
 		Assert.AreEqual(SecurityPermissions.RunIoBoundTasks | SecurityPermissions.SendEventsToSessions, probes.Seen("root"));
 		Assert.AreEqual(SecurityPermissions.RunIoBoundTasks | SecurityPermissions.SendEventsToSessions, probes.Seen("child"));
 
-		var keptPermissions = await container.GetRequiredService<KeptPermissions>();
+		var keptRoot = await container.GetRequiredService<KeptRoot>();
 
-		Assert.AreEqual(SecurityPermissions.RunIoBoundTasks | SecurityPermissions.SendEventsToSessions, (await keptPermissions.Restore(sessionId))?.Permissions);
+		Assert.AreEqual(SecurityPermissions.RunIoBoundTasks | SecurityPermissions.SendEventsToSessions, (await keptRoot.Restore(new ResumedStateMachine(sessionId)))?.Permissions);
 		Assert.AreEqual(expected: 0, labels.Count("failed"));
 
 		await Suspend(container);

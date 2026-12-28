@@ -36,6 +36,12 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 
 	private const int ShrinkFailedEventId = 15252;
 
+	/// <summary>
+	///     Whether the machine outlives its stay in memory. One that does not (<see cref="PersistenceLevel.None" />) is
+	///     destroyed by a suspend.
+	/// </summary>
+	private readonly bool _isKept;
+
 	private readonly object _owner = new();
 
 	private readonly PersistenceLevel _persistenceLevel;
@@ -74,14 +80,14 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 	{
 		init
 		{
-			_persistenceLevel = value.PersistenceLevel;
+			var persistenceLevel = value.PersistenceLevel;
 
-			Infra.RequiresValidEnum(_persistenceLevel);
+			Infra.RequiresValidEnum(persistenceLevel);
 
-			if (_persistenceLevel == PersistenceLevel.None)
-			{
-				throw new ArgumentException(Resources.Exception_PersistenceLevelShouldNotBeNone, nameof(value));
-			}
+			_isKept = persistenceLevel != PersistenceLevel.None;
+
+			// The storage in memory of a machine that is not kept grows with every change until a check point shrinks it.
+			_persistenceLevel = _isKept ? persistenceLevel : PersistenceLevel.StableState;
 		}
 	}
 
@@ -319,11 +325,12 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 
 	/// <summary>
 	///     The machine listens to the suspend signal while it runs: a signal given before is acted on at once, and the
-	///     signal does not keep the machine once it has run.
+	///     signal does not keep the machine once it has run. A machine that is not kept is destroyed by it, so its exit
+	///     handlers run.
 	/// </summary>
 	public override async ValueTask<DataModelValue> Run()
 	{
-		using (SuspendSignal.Register(StopWaitingExternalEvents))
+		using (SuspendSignal.Register(_isKept ? StopWaitingExternalEvents : () => TriggerDestroySignal()))
 		{
 			return await base.Run().ConfigureAwait(false);
 		}
@@ -354,7 +361,7 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 			Exit(StateBagKey.MainEventLoop);
 		}
 
-		if (ParentStateMachineSessionId is not null && SuspendSignal.IsSuspendRequested)
+		if (_isKept && ParentStateMachineSessionId is not null && SuspendSignal.IsSuspendRequested)
 		{
 			await CheckPoint(PersistenceLevel.StableState).ConfigureAwait(false);
 

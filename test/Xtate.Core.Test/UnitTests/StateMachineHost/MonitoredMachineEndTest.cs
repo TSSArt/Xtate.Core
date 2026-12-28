@@ -18,6 +18,7 @@
 using System.Threading;
 using Xtate.Class;
 using Xtate.Core.Test.DevTests;
+using Xtate.Core.Test.UnitTests.Persistence;
 using Xtate.DataModel;
 using Xtate.Interpreter;
 using Xtate.IoC;
@@ -29,6 +30,7 @@ using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
+using Xtate.StateMachineHost.Services;
 using Xtate.TaskMonitor;
 
 namespace Xtate.Core.Test.UnitTests.StateMachineHost;
@@ -46,6 +48,20 @@ public class MonitoredMachineEndTest
 								   </scxml>
 								   """;
 
+	private const string WithBusyChild = """
+										 <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null">
+										   <state id="parent">
+										     <invoke type="scxml">
+										       <content>
+										         <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null">
+										           <state id="child"><onentry><log label="busy"/></onentry></state>
+										         </scxml>
+										       </content>
+										     </invoke>
+										   </state>
+										 </scxml>
+										 """;
+
 	[TestMethod]
 	public async Task RequestedDestroyIsNotLoggedAsAnError()
 	{
@@ -61,6 +77,7 @@ public class MonitoredMachineEndTest
 		await Assert.ThrowsAsync<StateMachineDestroyedException>(async () => await result.GetResult());
 
 		await fixture.AssertNoErrorIsLogged();
+		fixture.AssertOutcome("destroyed");
 	}
 
 	[TestMethod]
@@ -78,10 +95,72 @@ public class MonitoredMachineEndTest
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
 
 		await fixture.AssertNoErrorIsLogged();
+		fixture.AssertOutcome("suspended");
+	}
+
+	/// <summary>
+	///     The child suspends itself after its parent did and gave up the invoke. Nobody waits for the result of the invoke
+	///     then, but its end is no failure.
+	/// </summary>
+	[TestMethod]
+	[Timeout(30000)]
+	public async Task SuspendOfAChildAfterItsParentIsNotLoggedAsAnError()
+	{
+		var fixture = new Fixture();
+		await using var container = fixture.CreateContainer();
+		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
+		var persistedHost = await container.GetRequiredService<IPersistedStateMachineHost>();
+
+		// The child stays in the middle of its macrostep while the host is suspended.
+		fixture.Labels.Hold("busy");
+		var parent = await scopeManager.Start(new ScxmlStringStateMachine(WithBusyChild) { SessionId = SessionId.FromString("suspended-before-its-child") }, SecurityContext.Standard);
+		await fixture.Labels.WaitFor(label: "busy", count: 1);
+
+		var suspend = persistedHost.Suspend().AsTask();
+
+		try
+		{
+			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await parent.GetResult());
+		}
+		finally
+		{
+			fixture.Labels.Release();
+		}
+
+		await suspend;
+
+		await fixture.AssertNoErrorIsLogged();
+	}
+
+	/// <summary>The same for a destroy: the child ends after its parent gave up the invoke.</summary>
+	[TestMethod]
+	[Timeout(30000)]
+	public async Task RequestedDestroyOfAMachineWithABusyChildIsNotLoggedAsAnError()
+	{
+		var fixture = new Fixture();
+		await using var container = fixture.CreateContainer();
+		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
+		var sessionId = SessionId.FromString("destroyed-with-its-child");
+
+		fixture.Labels.Hold("busy");
+		var parent = await scopeManager.Start(new ScxmlStringStateMachine(WithBusyChild) { SessionId = sessionId }, SecurityContext.Standard);
+		await fixture.Labels.WaitFor(label: "busy", count: 1);
+
+		var destroy = scopeManager.Destroy(sessionId).AsTask();
+		fixture.Labels.Release();
+		await destroy;
+
+		await Assert.ThrowsAsync<StateMachineDestroyedException>(async () => await parent.GetResult());
+
+		await fixture.AssertNoErrorIsLogged();
 	}
 
 	private sealed class Fixture
 	{
+		private const int EndedEventId = 14902;
+
+		private readonly LogRecorder<StateMachineScopeManager> _log = new();
+
 		private readonly ConcurrentQueue<Task> _observed = new();
 
 		public Labels Labels { get; } = new();
@@ -93,8 +172,12 @@ public class MonitoredMachineEndTest
 																				 services.AddConstant(
 																					 Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
 																				 services.AddConstant<ILogController>(Labels);
+																				 services.AddConstant<ILogger<StateMachineScopeManager>>(_log);
 																				 services.AddConstant<ITaskMonitor>(new ObservingTaskMonitor(_observed));
 																			 });
+
+		/// <summary>The record of the end is written before the result is given.</summary>
+		public void AssertOutcome(string outcome) => Assert.Contains($"Outcome: [{outcome}]", _log.Records.Single(static record => record.EventId == EndedEventId).Message!);
 
 		/// <summary>Gives every task the host handed over to the real task monitor and checks what that writes.</summary>
 		public async Task AssertNoErrorIsLogged()

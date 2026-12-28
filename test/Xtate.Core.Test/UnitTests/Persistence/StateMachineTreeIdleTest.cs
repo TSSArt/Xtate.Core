@@ -482,7 +482,6 @@ public class StateMachineTreeIdleTest
 
 	private static StateMachineTreeCollection NewTrees(TimeSpan idleTimeout, TimeProvider timeProvider, ILogger<StateMachineTree>? logger = null)
 	{
-		var suspendOnIdleTimeout = Mock.Of<ISuspendOnIdleTimeout>(options => options.IdleTimeout == idleTimeout);
 		var hostSignal = new SuspendSignal();
 
 		return new StateMachineTreeCollection
@@ -490,7 +489,7 @@ public class StateMachineTreeIdleTest
 				   StateMachineTreeFactory = root => new ValueTask<StateMachineTree>(
 												 new StateMachineTree(root)
 												 {
-													 SuspendOnIdleTimeout = suspendOnIdleTimeout, TimeProvider = timeProvider, Logger = logger ?? Mock.Of<ILogger<StateMachineTree>>(),
+													 IdleTimeout = idleTimeout, TimeProvider = timeProvider, Logger = logger ?? Mock.Of<ILogger<StateMachineTree>>(),
 													 HostSuspendSignal = hostSignal
 												 })
 			   };

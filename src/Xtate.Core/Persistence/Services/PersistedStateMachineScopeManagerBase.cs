@@ -17,6 +17,9 @@
 
 using System.Diagnostics;
 using Xtate.Class;
+using Xtate.Interpreter;
+using Xtate.IoC;
+using Xtate.IoC.Options;
 using Xtate.Logging;
 using Xtate.Security;
 using Xtate.StateMachine;
@@ -37,9 +40,11 @@ public abstract class PersistedStateMachineScopeManagerBase : StateMachineScopeM
 
 	private const int SuspendedEventId = 15503;
 
+	private const int RootNotKeptEventId = 15504;
+
 	public required IHostSuspendControl HostSuspendControl { private get; [SetByIoC] init; }
 
-	public required KeptPermissions KeptPermissions { protected get; [SetByIoC] init; }
+	public required KeptRoot KeptRoot { protected get; [SetByIoC] init; }
 
 	public required ILogger<PersistedStateMachineScopeManagerBase> LoggerPersistence { private get; [SetByIoC] init; }
 
@@ -71,7 +76,7 @@ public abstract class PersistedStateMachineScopeManagerBase : StateMachineScopeM
 			// Each machine that failed is reported by its own record; this one tells that the suspend of the host was not clean.
 			if (LoggerPersistence.IsEnabled(Level.Error))
 			{
-				var failed = ex.Flatten().InnerExceptions.Count(static e => e is not StateMachineSuspendedException);
+				var failed = ex.Flatten().InnerExceptions.Count(static e => !IsEndBySuspend(e));
 
 				if (failed > 0)
 				{
@@ -79,7 +84,7 @@ public abstract class PersistedStateMachineScopeManagerBase : StateMachineScopeM
 				}
 			}
 
-			ex.Handle(e => e is StateMachineSuspendedException);
+			ex.Handle(IsEndBySuspend);
 		}
 
 		if (LoggerPersistence.IsEnabled(Level.Info))
@@ -93,27 +98,65 @@ public abstract class PersistedStateMachineScopeManagerBase : StateMachineScopeM
 #endregion
 
 	/// <summary>
+	///     How a state machine ends when the host is suspended: it is suspended, or destroyed when it is not kept.
+	/// </summary>
+	private static bool IsEndBySuspend(Exception exception) => exception is StateMachineSuspendedException or StateMachineDestroyedException { IsRequested: true };
+
+	/// <summary>
 	///     The state machines are suspended, not ended, so nothing of them is deleted. Nobody waits for them here: the
 	///     owner of the host calls <see cref="SuspendAll" /> before it disposes the host, to have their storages closed.
 	/// </summary>
 	protected override void EndAll() => HostSuspendControl.Suspend();
 
 	/// <summary>
-	///     The permissions a resumed root keeps: it runs with them, not with those of whoever resumes it. Nothing is
-	///     kept for a root that ended, never was, or lost its storage: it is forgotten and not resumed again.
+	///     The new root keeps what it starts with, unless its own options turn persistence off
+	///     (<see cref="PersistenceLevel.None" />): nothing resumes it then.
+	/// </summary>
+	/// <returns>Whether the root is kept.</returns>
+	protected async ValueTask<bool> TryKeep(IServiceProvider serviceProvider, SessionId sessionId)
+	{
+		if (await serviceProvider.GetService<IPersistenceOptions>().ConfigureAwait(false) is { PersistenceLevel: PersistenceLevel.None })
+		{
+			await KeptRoot.Discard(sessionId).ConfigureAwait(false);
+
+			await LoggerPersistence.Write(
+									   Level.Info, RootNotKeptEventId,
+									   $@"State machine is not kept: persistence is off for it. It ends with a suspend of the host. SessionId: [{sessionId:@sessionId}].")
+								   .ConfigureAwait(false);
+
+			return false;
+		}
+
+		var securityContext = await serviceProvider.GetRequiredService<SecurityContext>().ConfigureAwait(false);
+		var options = await serviceProvider.GetRequiredService<IOptions<StateMachineOptions.StateMachineOptions>>().ConfigureAwait(false);
+
+		await KeptRoot.Keep(sessionId, securityContext, options.Value).ConfigureAwait(false);
+
+		return true;
+	}
+
+	/// <summary>
+	///     Gives a resumed root what it keeps: its options, and the permissions it runs with, which are not those of whoever
+	///     resumes it. Nothing is kept for a root that ended, never was, or lost its storage: it is forgotten and not
+	///     resumed again.
 	/// </summary>
 	/// <returns><see langword="null" /> when nothing is kept for the root: it is not to be resumed.</returns>
-	protected async ValueTask<SecurityContext?> RestorePermissions(SessionId sessionId)
+	protected async ValueTask<SecurityContext?> Restore(ResumedStateMachine resumedRoot)
 	{
-		if (await KeptPermissions.Restore(sessionId).ConfigureAwait(false) is { } securityContext)
+		if (await KeptRoot.Restore(resumedRoot).ConfigureAwait(false) is { } securityContext)
 		{
 			return securityContext;
 		}
 
-		await Forget(sessionId).ConfigureAwait(false);
+		await Forget(resumedRoot.SessionId).ConfigureAwait(false);
 
 		return null;
 	}
+
+	protected override string GetOutcome(Exception? exception) => exception is StateMachineSuspendedException ? @"suspended" : base.GetOutcome(exception);
+
+	/// <summary>The level of the machine is applied here.</summary>
+	protected override ValueTask WarnOfUnusedPersistence(IServiceProvider serviceProvider, SessionId sessionId) => default;
 
 	/// <summary>Nothing is kept for the root any more: whoever still lists it as one to resume drops it, and the log tells it.</summary>
 	protected abstract ValueTask Forget(SessionId sessionId);

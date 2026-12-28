@@ -65,6 +65,9 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 																										 services.AddConstant(location);
 																										 services.AddConstant(sessionId);
 																										 services.AddConstant(stateMachine);
+																										 services.AddConstant(
+																											 Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel ==
+																												 PersistenceLevel.StableState));
 																									 });
 
 		var dispatcher = await container.GetRequiredService<IExternalServiceCollection>();
@@ -94,6 +97,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var invokeId = InvokeId.FromString(invokeId: "child", uniqueInvokeId: "unique-child");
 		var service = new PersistedStateMachineExternalService
 					  {
+						  ParentPersistenceOptions = Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState),
 						  LoggerBase = Mock.Of<ILogger<StateMachineExternalService>>(),
 						  StateMachineScopeManager = () => new ValueTask<IStateMachineScopeManager>(scopeManager.Object),
 						  Logger = Mock.Of<ILogger<PersistedStateMachineExternalService>>(),
@@ -143,6 +147,7 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 		var invokeId = InvokeId.FromString(invokeId: "failing-child", uniqueInvokeId: "unique-failing-child");
 		var service = new PersistedStateMachineExternalService
 					  {
+						  ParentPersistenceOptions = Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState),
 						  LoggerBase = Mock.Of<ILogger<StateMachineExternalService>>(),
 						  StateMachineScopeManager = () => new ValueTask<IStateMachineScopeManager>(scopeManager.Object),
 						  Logger = Mock.Of<ILogger<PersistedStateMachineExternalService>>(),
@@ -196,6 +201,27 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 
 		Assert.AreEqual(EventName.GetErrorInvokeName(invokeId), sentEvents.Single().Name);
 		service.VerifyNoOtherCalls();
+	}
+
+	/// <summary>An invoked state machine that is not kept is destroyed by a suspend; one that failed at it is worth a warning.</summary>
+	[TestMethod]
+	[DataRow(DestroyReason.DestroySignal, Level.Debug)]
+	[DataRow(DestroyReason.UnhandledError, Level.Warning)]
+	public async Task InvokedMachineThatIsDestroyedAtASuspend_IsAWarningOnlyWhenItFailed(DestroyReason reason, Level level)
+	{
+		var service = new Mock<IExternalService>();
+		service.Setup(static item => item.GetResult()).Returns(ValueTask.FromException<DataModelValue>(new StateMachineDestroyedException("ended") { Reason = reason, Owner = new object() }));
+		var recorder = new LogRecorder<PersistedExternalServiceController>();
+		var controller = CreateController(
+			service.Object, InvokeId.FromString("invoke"), Mock.Of<IExternalCommunication>(), suspendSignal: Mock.Of<ISuspendSignal>(static signal => signal.IsSuspendRequested), logger: recorder);
+
+		await controller.InitializeAsync();
+		await Assert.ThrowsExactlyAsync<ExternalServiceSuspendedException>(async () => await controller.WaitForCompletion());
+
+		var record = recorder.Records.Single();
+
+		Assert.AreEqual(expected: 15912, record.EventId);
+		Assert.AreEqual(level, record.Level);
 	}
 
 	[TestMethod]
@@ -877,16 +903,18 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 	private static PersistedExternalServiceController CreateController(IExternalService externalService,
 																	   InvokeId invokeId,
 																	   IExternalCommunication externalCommunication,
-																	   bool resume = false) =>
+																	   bool resume = false,
+																	   ISuspendSignal? suspendSignal = null,
+																	   ILogger<PersistedExternalServiceController>? logger = null) =>
 		new()
 		{
 			ExternalService = externalService,
 			DataConverter = new DataConverter(caseSensitivity: null),
 			ExternalCommunication = externalCommunication,
 			LoggerBase = Mock.Of<ILogger<ExternalServiceController>>(),
-			Logger = Mock.Of<ILogger<PersistedExternalServiceController>>(),
+			Logger = logger ?? Mock.Of<ILogger<PersistedExternalServiceController>>(),
 			ExternalServiceInvokeId = Mock.Of<IExternalServiceInvokeId>(value => value.InvokeId == invokeId),
-			SuspendSignal = Mock.Of<ISuspendSignal>(),
+			SuspendSignal = suspendSignal ?? Mock.Of<ISuspendSignal>(),
 			ResumeExternalService = resume ? Mock.Of<IResumeExternalService>() : null
 		};
 

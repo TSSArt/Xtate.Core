@@ -18,6 +18,7 @@
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC;
+using Xtate.IoC.Options.DependencyInjection;
 using Xtate.StateMachine;
 
 namespace Xtate.Class;
@@ -33,6 +34,8 @@ public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineA
 	private readonly Uri? _location;
 
 	private readonly IStateMachineRuntimeData? _runtimeData;
+
+	private Action<IServiceCollection>? _configureOptions;
 
 	public Uri Location
 	{
@@ -107,8 +110,16 @@ public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineA
 
 #endregion
 
+	/// <summary>
+	///     Sets options for this machine alone, on top of what the host has set. Called before the machine is started:
+	///     later it has no effect.
+	/// </summary>
+	public void Configure<TOptions>(Action<TOptions> setOptions) => _configureOptions += services => services.Configure(setOptions);
+
 	public virtual void AddServices(IServiceCollection services)
 	{
+		_configureOptions?.Invoke(services);
+
 		Func<IServiceProvider, StateMachineClass> self = _ => this;
 
 		services.AddForwarding<IStateMachineSessionId>(self);

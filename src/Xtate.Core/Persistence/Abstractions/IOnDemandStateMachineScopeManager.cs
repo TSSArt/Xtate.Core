@@ -53,7 +53,8 @@ public interface IOnDemandStateMachineScopeManager : IPersistedStateMachineScope
 
 	/// <summary>
 	///     Suspends the tree of the state machine of the session, ready or not, and waits until it left the memory. A
-	///     session that is not in memory of this host has nothing to suspend.
+	///     session that is not in memory of this host has nothing to suspend. A tree that is not kept
+	///     (<see cref="PersistenceLevel.None" />) is destroyed.
 	/// </summary>
 	ValueTask SuspendTree(SessionId sessionId);
 }

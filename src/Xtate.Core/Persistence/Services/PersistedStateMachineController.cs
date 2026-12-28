@@ -60,6 +60,19 @@ public class PersistedStateMachineController : StateMachineRuntimeController
 		}
 	}
 
+	/// <summary>A suspend is not a failure: whoever waits for the result has got it.</summary>
+	protected override async ValueTask<DataModelValue> ExecuteAsync()
+	{
+		try
+		{
+			return await base.ExecuteAsync().ConfigureAwait(false);
+		}
+		catch (StateMachineSuspendedException)
+		{
+			return DataModelValue.Undefined;
+		}
+	}
+
 	/// <summary>A failure does not change how the state machine ended: it is suspended and stays kept.</summary>
 	private async ValueTask EndInvokes()
 	{

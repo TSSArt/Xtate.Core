@@ -19,6 +19,9 @@ namespace Xtate.Persistence;
 
 public enum PersistenceLevel
 {
+	/// <summary>
+	///     Nothing of the state machine is kept: its state is in memory only, and a suspend of the host destroys it.
+	/// </summary>
 	None = 0,
 
 	StableState = 1,

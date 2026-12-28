@@ -78,12 +78,6 @@ public class StateMachineTree(SessionId root)
 
 	private Stage _stage;
 
-	/// <summary>How long a tree stays in memory with no work; without it a tree is never suspended for having none.</summary>
-	public required ISuspendOnIdleTimeout? SuspendOnIdleTimeout
-	{
-		[SetByIoC] init => IdleTimeout = value?.IdleTimeout ?? Timeout.InfiniteTimeSpan;
-	}
-
 	public required TimeProvider TimeProvider { private get; [SetByIoC] init; }
 
 	public required ILogger<StateMachineTree> Logger { private get; [SetByIoC] init; }
@@ -99,9 +93,10 @@ public class StateMachineTree(SessionId root)
 
 	/// <summary>
 	///     How long the tree has nothing to do before it is suspended; <see cref="Timeout.InfiniteTimeSpan" /> when it
-	///     never suspends itself.
+	///     never suspends itself. Set by whoever starts the root, from the options of the root, before a machine of the tree
+	///     is built.
 	/// </summary>
-	public TimeSpan IdleTimeout { get; private init; }
+	public TimeSpan IdleTimeout { get; internal set; } = Timeout.InfiniteTimeSpan;
 
 	/// <summary>The suspend signal of the machines of this tree and of the services they invoke.</summary>
 	public ISuspendSignal SuspendSignal => _suspendSignal;

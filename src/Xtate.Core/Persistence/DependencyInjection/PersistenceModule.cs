@@ -71,7 +71,7 @@ public class PersistenceModule : Module<StateMachineInterpreterModule, Persisten
 		Services.AddSharedImplementation<PersistedEventScheduler>(SharedWithin.Scope).For<IEventScheduler>();
 		Services.AddSharedImplementation<PersistedStateMachineInvokeData>(SharedWithin.Scope).For<IStateMachineInvokeData>();
 		Services.AddSharedImplementation<PersistedStateMachineRuntimeData>(SharedWithin.Scope).For<IStateMachineRuntimeData>();
-		Services.AddType<KeptPermissions>();
+		Services.AddType<KeptRoot>();
 		Services.AddSharedImplementation<PersistedExternalServiceScopeManager>(SharedWithin.Scope).For<PersistedExternalServiceScopeManager>().For<IExternalServiceScopeManager>();
 		Services.AddSharedImplementation<PersistedExternalServiceController>(SharedWithin.Scope).For<IExternalServiceController>();
 		Services.AddImplementation<PersistedStateMachineExternalService>().For<StateMachineExternalService>();

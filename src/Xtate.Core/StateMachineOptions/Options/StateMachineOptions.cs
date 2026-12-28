@@ -23,6 +23,10 @@ namespace Xtate.StateMachineOptions;
 [InstantiatedByIoC]
 public class StateMachineOptions
 {
+	/// <summary>
+	///     How often the state machine and those it invokes are persisted. It has an effect only in a host with
+	///     persistence.
+	/// </summary>
 	public PersistenceLevel PersistenceLevel { get; set; } = PersistenceLevel.None;
 
 	public UnhandledErrorBehaviour UnhandledErrorBehaviour { get; set; } = UnhandledErrorBehaviour.DestroyStateMachine;
@@ -31,7 +35,8 @@ public class StateMachineOptions
 
 	/// <summary>
 	///     How long a tree of state machines stays in memory with no work before it is suspended: zero suspends it at
-	///     once, <see cref="Timeout.InfiniteTimeSpan" /> never.
+	///     once, <see cref="Timeout.InfiniteTimeSpan" /> never. The tree has the timeout of its root. It has an effect only in
+	///     a host that suspends idle trees.
 	/// </summary>
 	public TimeSpan SuspendOnIdleTimeout { get; set; } = Timeout.InfiniteTimeSpan;
 
