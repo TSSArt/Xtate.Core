@@ -61,6 +61,12 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 	private readonly SemaphoreSlim _lock = new(initialCount: 1, maxCount: 1);
 
+	/// <summary>
+	///     Whether a session is kept is not asked while a root that ended is removed: the question opens the storage of
+	///     the session, and a file that is open is not removed. The session would stay kept for ever.
+	/// </summary>
+	private readonly SemaphoreSlim _removalLock = new(initialCount: 1, maxCount: 1);
+
 	/// <summary>Made with <see cref="Storage" />, which is always set.</summary>
 	private readonly RecordLog _log = null!;
 
@@ -172,7 +178,7 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 	/// <exception cref="InvalidOperationException">A new root has the session of a root that is kept.</exception>
 	protected override async ValueTask<StateMachineResult> Run(StateMachineClass stateMachineClass, SecurityContext securityContext)
 	{
-		if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass) && await KeptRoot.IsKept(stateMachineClass.SessionId).ConfigureAwait(false))
+		if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass) && await IsKept(stateMachineClass.SessionId).ConfigureAwait(false))
 		{
 			if (Logger.IsEnabled(Level.Warning))
 			{
@@ -191,6 +197,20 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 		}
 
 		return await base.Run(stateMachineClass, securityContext).ConfigureAwait(false);
+	}
+
+	private async ValueTask<bool> IsKept(SessionId sessionId)
+	{
+		await _removalLock.WaitAsync().ConfigureAwait(false);
+
+		try
+		{
+			return await KeptRoot.IsKept(sessionId).ConfigureAwait(false);
+		}
+		finally
+		{
+			_removalLock.Release();
+		}
 	}
 
 	protected override async ValueTask Forget(SessionId sessionId)
@@ -258,6 +278,12 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 		{
 			var step = @"unregister";
 
+			// Only of a root it is asked whether it is kept.
+			if (IsRoot(stateMachineClass))
+			{
+				await _removalLock.WaitAsync().ConfigureAwait(false);
+			}
+
 			try
 			{
 				// One that is not kept was never registered.
@@ -282,6 +308,13 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 				}
 
 				throw;
+			}
+			finally
+			{
+				if (IsRoot(stateMachineClass))
+				{
+					_removalLock.Release();
+				}
 			}
 
 			if (Logger.IsEnabled(Level.Debug))

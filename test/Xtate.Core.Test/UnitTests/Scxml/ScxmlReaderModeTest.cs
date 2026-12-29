@@ -18,7 +18,6 @@
 using System.IO;
 using System.Text;
 using System.Xml;
-using Xtate.DataModel.XPath.Internal;
 using Xtate.IoC;
 using Xtate.NameTable;
 using Xtate.Scxml;
@@ -26,6 +25,9 @@ using Xtate.Scxml.DependencyInjection;
 using Xtate.Scxml.Services;
 using Xtate.StateMachine;
 using Xtate.StateMachine.Validator;
+#if NET
+using Xtate.DataModel.XPath.Internal;
+#endif
 
 namespace Xtate.Core.Test.UnitTests.Scxml;
 
