@@ -46,7 +46,7 @@ public class NamedPipeErrorTypeTest
 	[TestMethod]
 	public void NamedPipeErrorType_ValuesShouldBeDifferent()
 	{
-		Assert.AreEqual(expected: 2, Enum.GetValues(typeof(NamedPipeErrorType)).Cast<NamedPipeErrorType>().Distinct().Count());
+		Assert.AreEqual(expected: 3, Enum.GetValues(typeof(NamedPipeErrorType)).Cast<NamedPipeErrorType>().Distinct().Count());
 	}
 
 	[TestMethod]
@@ -77,7 +77,7 @@ public class NamedPipeErrorTypeTest
 		var values = Enum.GetValues(typeof(NamedPipeErrorType));
 
 		// Assert
-		Assert.AreEqual(expected: 2, values.Length);
+		Assert.AreEqual(expected: 3, values.Length);
 	}
 
 	[TestMethod]
@@ -87,9 +87,10 @@ public class NamedPipeErrorTypeTest
 		var names = Enum.GetNames(typeof(NamedPipeErrorType));
 
 		// Assert
-		Assert.AreEqual(expected: 2, names.Length);
+		Assert.AreEqual(expected: 3, names.Length);
 		Assert.IsTrue(names.Contains("None"));
 		Assert.IsTrue(names.Contains("Exception"));
+		Assert.IsTrue(names.Contains("Redirect"));
 	}
 
 	[TestMethod]
@@ -112,9 +113,11 @@ public class NamedPipeErrorTypeTest
 		// Act
 		var noneInt = (int)NamedPipeErrorType.None;
 		var exceptionInt = (int)NamedPipeErrorType.Exception;
+		var redirectInt = (int)NamedPipeErrorType.Redirect;
 
 		// Assert
 		Assert.AreEqual(expected: 0, noneInt);
 		Assert.AreEqual(expected: 1, exceptionInt);
+		Assert.AreEqual(expected: 2, redirectInt);
 	}
 }

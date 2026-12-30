@@ -1116,6 +1116,15 @@ namespace Xtate {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Event is redirected a second time: its state machine is moving to another host..
+        /// </summary>
+        internal static string Exception_EventIsRedirectedAgain {
+            get {
+                return ResourceManager.GetString("Exception_EventIsRedirectedAgain", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to External connections does not configured for state machine interpreter..
         /// </summary>
         internal static string Exception_ExternalConnectionsDoesNotConfiguredForStateMachineInterpreter {

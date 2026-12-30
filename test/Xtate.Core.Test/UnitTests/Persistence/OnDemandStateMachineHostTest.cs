@@ -39,6 +39,10 @@ public class OnDemandStateMachineHostTest
 
 	private const int SentNotRemovedEventId = 15655;
 
+	private const int InAnotherHostEventId = 15656;
+
+	private const int ReadFailedEventId = 15657;
+
 	private static readonly SessionId Session = SessionId.FromString("kept-machine");
 
 	private static readonly SendId Send = SendId.FromString("kept-send");
@@ -56,6 +60,8 @@ public class OnDemandStateMachineHostTest
 	private readonly Mock<IOnDemandStateMachineScopeManager> _scopeManager = new();
 
 	private readonly List<Task> _started = [];
+
+	private readonly SuspendSignal _suspendSignal = new();
 
 	public OnDemandStateMachineHostTest()
 	{
@@ -124,20 +130,85 @@ public class OnDemandStateMachineHostTest
 		await Run(dueEvent);
 
 		_scheduler.Verify(scheduler => scheduler.CompleteEvent(dueEvent), Times.Once);
-		AssertOneProblem(Level.Warning, MachineUnknownEventId);
+		AssertOneRecord(Level.Warning, MachineUnknownEventId);
 	}
 
 	[TestMethod]
-	public async Task DueEventThatCannotBeSent_StaysKeptAndIsLoggedAsAnErrorWithItsSessionAndSendId()
+	[Timeout(30000)]
+	public async Task DueEventThatCannotBeSent_StaysKeptIsLoggedAsAnErrorAndIsSentAgainAfterAMinute()
+	{
+		var dueEvent = CreateDueEvent(CancellationToken.None);
+
+		_scopeManager.SetupSequence(static manager => manager.ReturnDueEvent(It.IsAny<SessionId>(), It.IsAny<PersistedScheduledEvent>(), It.IsAny<CancellationToken>()))
+					 .Throws(new InvalidOperationException("The machine cannot take the event."))
+					 .ReturnsAsync(true);
+
+		var run = Run(dueEvent);
+
+		_scheduler.Verify(static scheduler => scheduler.CompleteEvent(It.IsAny<DueEvent>()), Times.Never);
+		AssertOneRecord(Level.Error, SendFailedEventId);
+		Assert.IsInstanceOfType<InvalidOperationException>(_recorder.Records.Single().Entity);
+
+		_clock.Advance(TimeSpan.FromSeconds(59));
+		VerifyReturned(Times.Once());
+
+		_clock.Advance(TimeSpan.FromSeconds(1));
+		await run;
+
+		VerifyReturned(Times.Exactly(2));
+		_scheduler.Verify(scheduler => scheduler.CompleteEvent(dueEvent), Times.Once);
+	}
+
+	[TestMethod]
+	[Timeout(30000)]
+	public async Task DueEventsThatCannotBeRead_AreAnErrorAndAreReadAgainAfterASecond()
+	{
+		_scheduler.SetupSequence(static scheduler => scheduler.ReadDueEvents()).Throws(new InvalidOperationException("The scheduler fails.")).Returns(_dueEvents.Reader.ReadAllAsync());
+
+		var run = Run(CreateDueEvent(CancellationToken.None));
+
+		VerifyReturned(Times.Never());
+		Assert.AreEqual((Level.Error, ReadFailedEventId), (_recorder.Records.Single().Level, _recorder.Records.Single().EventId));
+
+		_clock.Advance(TimeSpan.FromSeconds(1));
+		await run;
+
+		VerifyReturned(Times.Once());
+	}
+
+	/// <summary>A shared scheduler goes on giving events: the host that is suspended takes none, and sends none it has.</summary>
+	[TestMethod]
+	[Timeout(30000)]
+	public async Task HostThatIsSuspended_NeitherReadsNorSendsDueEvents()
 	{
 		_scopeManager.Setup(static manager => manager.ReturnDueEvent(It.IsAny<SessionId>(), It.IsAny<PersistedScheduledEvent>(), It.IsAny<CancellationToken>()))
-					 .Throws(new InvalidOperationException("The machine cannot take the event."));
+					 .Throws(new EventRefusedException("Not in memory."));
+		_dueEvents.Writer.TryWrite(CreateDueEvent(CancellationToken.None));
+
+		IStateMachineHost host = CreateHost();
+
+		await host.Start();
+		VerifyReturned(Times.Once());
+
+		_suspendSignal.Suspend();
+		_dueEvents.Writer.TryWrite(CreateDueEvent(CancellationToken.None));
+		await WhenAllEnded();
+
+		VerifyReturned(Times.Once());
+		Assert.AreEqual(expected: 0, _clock.PendingTimers);
+	}
+
+	/// <summary>The tree went to another host after the event was given to this one: that host sends the event.</summary>
+	[TestMethod]
+	public async Task DueEventWhoseMachineIsInAnotherHost_IsLeftToThatHostAndIsNoProblem()
+	{
+		_scopeManager.Setup(static manager => manager.ReturnDueEvent(It.IsAny<SessionId>(), It.IsAny<PersistedScheduledEvent>(), It.IsAny<CancellationToken>()))
+					 .Throws(new StateMachineInAnotherHostException("In another host."));
 
 		await Run(CreateDueEvent(CancellationToken.None));
 
 		_scheduler.Verify(static scheduler => scheduler.CompleteEvent(It.IsAny<DueEvent>()), Times.Never);
-		AssertOneProblem(Level.Error, SendFailedEventId);
-		Assert.IsInstanceOfType<InvalidOperationException>(_recorder.Records.Single().Entity);
+		AssertOneRecord(Level.Info, InAnotherHostEventId);
 	}
 
 	[TestMethod]
@@ -148,7 +219,7 @@ public class OnDemandStateMachineHostTest
 		await Run(CreateDueEvent(CancellationToken.None));
 
 		VerifyReturned(Times.Once());
-		AssertOneProblem(Level.Warning, SentNotRemovedEventId);
+		AssertOneRecord(Level.Warning, SentNotRemovedEventId);
 	}
 
 	/// <summary>A host that did not start may be started again, as when the port of its I/O processor was busy.</summary>
@@ -271,6 +342,7 @@ public class OnDemandStateMachineHostTest
 				   ScopeManager = _scopeManager.Object,
 				   OnDemandScopeManager = _scopeManager.Object,
 				   SuspendedEventScheduler = _scheduler.Object,
+				   HostSuspendSignal = _suspendSignal,
 				   TimeProvider = _clock,
 				   TaskMonitor = taskMonitor.Object,
 				   Logger = _recorder
@@ -287,7 +359,7 @@ public class OnDemandStateMachineHostTest
 	private void VerifyReturned(Times times) =>
 		_scopeManager.Verify(static manager => manager.ReturnDueEvent(It.IsAny<SessionId>(), It.IsAny<PersistedScheduledEvent>(), It.IsAny<CancellationToken>()), times);
 
-	private void AssertOneProblem(Level level, int eventId)
+	private void AssertOneRecord(Level level, int eventId)
 	{
 		var record = _recorder.Records.Single();
 

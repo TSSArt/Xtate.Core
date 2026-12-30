@@ -21,5 +21,8 @@ public enum NamedPipeErrorType
 {
 	None = 0,
 
-	Exception = 1
+	Exception = 1,
+
+	/// <summary>The state machine is in memory of another host: the sender sends the event there.</summary>
+	Redirect = 2
 }

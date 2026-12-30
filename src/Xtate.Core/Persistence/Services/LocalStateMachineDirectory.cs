@@ -28,7 +28,7 @@ namespace Xtate.Persistence.Services;
 ///     <see cref="IStateMachineDirectory" />. It keeps in the storage of the host which state machines there are and
 ///     which trees are suspended, so that outlives the process.
 ///     <para>
-///         The trees that were not suspended for having nothing to do are unfinished (<see cref="GetUnfinishedTrees" />):
+///         The trees that were not suspended for having nothing to do are unfinished (<see cref="ReadUnfinishedTrees" />):
 ///         they were told to suspend, ready or not, or were in memory when the process ended. The host resumes them when
 ///         it starts. A tree that was idle is resumed by an event for one of its state machines.
 ///     </para>
@@ -118,18 +118,15 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 
 #region Interface IStateMachineDirectory
 
-	public async ValueTask<IReadOnlyList<SessionId>> GetUnfinishedTrees()
-	{
-		await _lock.WaitAsync().ConfigureAwait(false);
+	/// <summary>No other host leaves a tree to this one: the sequence ends with what the previous host left.</summary>
+	public IAsyncEnumerable<SessionId> ReadUnfinishedTrees() => ReadUnfinished();
 
-		try
-		{
-			return [.. _unfinishedTrees];
-		}
-		finally
-		{
-			_lock.Release();
-		}
+	/// <summary>No other host takes a tree from this one.</summary>
+	public async IAsyncEnumerable<SessionId> ReadLostTrees()
+	{
+		await Task.CompletedTask.ConfigureAwait(false);
+
+		yield break;
 	}
 
 	public async ValueTask Claim(SessionId rootSessionId, SessionId sessionId)
@@ -170,13 +167,18 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 														_unfinishedTrees.Remove(sessionId);
 													});
 
-	public ValueTask ResumeFailed(SessionId rootSessionId) =>
-		WriteDown(
-			operation: @"resume failed", rootSessionId, () =>
-														{
-															NewRecord(RecordType.ResumeFailed).AddId(RootKey, rootSessionId);
-															ApplyResumeFailed(rootSessionId);
-														});
+	/// <summary>
+	///     A tree of which nothing is kept ended: the storage is that of this host, and no other host has what it keeps.
+	/// </summary>
+	public ValueTask ResumeFailed(SessionId rootSessionId, bool nothingKept) =>
+		nothingKept
+			? MachineEnded(rootSessionId)
+			: WriteDown(
+				operation: @"resume failed", rootSessionId, () =>
+															{
+																NewRecord(RecordType.ResumeFailed).AddId(RootKey, rootSessionId);
+																ApplyResumeFailed(rootSessionId);
+															});
 
 	public ValueTask TreeSuspended(SessionId rootSessionId, IReadOnlyList<SessionId> sessionIds, bool idle) =>
 		WriteDown(
@@ -187,6 +189,27 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 														 });
 
 #endregion
+
+	private async IAsyncEnumerable<SessionId> ReadUnfinished([EnumeratorCancellation] CancellationToken token = default)
+	{
+		SessionId[] unfinishedTrees;
+
+		await _lock.WaitAsync(token).ConfigureAwait(false);
+
+		try
+		{
+			unfinishedTrees = [.. _unfinishedTrees];
+		}
+		finally
+		{
+			_lock.Release();
+		}
+
+		foreach (var rootSessionId in unfinishedTrees)
+		{
+			yield return rootSessionId;
+		}
+	}
 
 	protected virtual void Dispose(bool disposing)
 	{

@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using Xtate.StateMachineHost;
+
 namespace Xtate.Persistence;
 
 /// <summary>
@@ -34,4 +36,24 @@ public class StorageLockedException : PersistenceException
 
 	/// <summary>The address of the host that has the state machine in memory, when the storage tells it.</summary>
 	public Uri? HostUri { get; }
+
+	/// <summary>
+	///     Whether the storage refused what a running state machine keeps: its check point, or a delayed event or an invoke
+	///     that it starts. That a machine it sends to is in another host is not that.
+	/// </summary>
+	internal static bool IsCauseOf(Exception? exception)
+	{
+		for (var ex = exception; ex is not null and not StateMachineInAnotherHostException; ex = ex.InnerException)
+		{
+			if (ex is StorageLockedException)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>What it means for whoever needs the state machine: it is in memory of another host.</summary>
+	internal StateMachineInAnotherHostException ToInAnotherHost() => new(Resources.Exception_StateMachineIsInAnotherHost, HostUri is { } hostUri ? [hostUri] : [], this);
 }

@@ -261,11 +261,13 @@ public class SharedStorageHostTest
 
 		var notHere = await Assert.ThrowsExactlyAsync<StateMachineInAnotherHostException>(() => scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard).AsTask());
 
-		Assert.IsNull(notHere.HostUri);
+		Assert.IsNull(notHere.GetHostUri("http"));
 
-		// This host did not have the machine: the directory is told nothing about it.
+		// The directory did not know that host: this one gives the claim back.
 		Assert.IsNull(trees.Find(sessionId));
-		CollectionAssert.AreEqual(new[] { "claimed:shared-storage-locked", "suspended:shared-storage-locked" }, sharedServices.Log.ToArray());
+		CollectionAssert.AreEqual(
+			new[] { "claimed:shared-storage-locked", "suspended:shared-storage-locked", "claimed:shared-storage-locked", "resume-failed:shared-storage-locked" },
+			sharedServices.Log.ToArray());
 		Assert.AreEqual(expected: 0, sharedServices.MachineEndedCount(sessionId));
 
 		// An event for it does not resume it either: who brought the event learns where the machine is not.
@@ -274,15 +276,17 @@ public class SharedStorageHostTest
 
 		var elsewhere = await Assert.ThrowsExactlyAsync<StateMachineInAnotherHostException>(() => Send(dispatcher, sessionId, name: @"ping").AsTask());
 
-		Assert.AreEqual(expected: "http://other.example/", elsewhere.HostUri?.AbsoluteUri);
-		Assert.AreEqual(expected: 2, sharedServices.Log.Count);
+		Assert.AreEqual(expected: "http://other.example/", elsewhere.GetHostUri("http")?.AbsoluteUri);
+		Assert.AreEqual(expected: 6, sharedServices.Log.Count);
+		Assert.AreEqual(expected: "resume-failed:shared-storage-locked", sharedServices.Log[5]);
 
 		// A new state machine does not take the session either.
 		await Assert.ThrowsExactlyAsync<StateMachineInAnotherHostException>(() => scopeManager.Start(new ScxmlStringStateMachine(Machine) { SessionId = sessionId }, SecurityContext.Standard)
 																							  .AsTask());
 
 		Assert.IsNull(trees.Find(sessionId));
-		Assert.AreEqual(expected: 2, sharedServices.Log.Count);
+		Assert.AreEqual(expected: 8, sharedServices.Log.Count);
+		Assert.AreEqual(expected: "resume-failed:shared-storage-locked", sharedServices.Log[7]);
 
 		// Once the other host suspended it, it is resumed here and goes on.
 		storageProvider.LockedPartition = null;
@@ -392,7 +396,7 @@ public class SharedStorageHostTest
 	[TestMethod]
 	[DoNotParallelize]
 	[Timeout(30000)]
-	public async Task RootOfWhichNothingIsKept_IsNotResumedAndTheServiceIsToldNothing()
+	public async Task RootOfWhichNothingIsKept_IsNotResumedAndTheServiceDecidesWhatThatMeans()
 	{
 		var sessionId = SessionId.FromString(@"shared-nothing-kept");
 		var sharedServices = new SharedServicesRecorder();
@@ -403,8 +407,9 @@ public class SharedStorageHostTest
 
 		await Assert.ThrowsExactlyAsync<PersistenceException>(() => scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.Standard).AsTask());
 
-		// There is no such state machine: this host did not have it, and claims nothing.
-		Assert.AreEqual(expected: 0, sharedServices.Log.Count);
+		// Another host may find what this one does not: nobody says that the state machine ended.
+		CollectionAssert.AreEqual(new[] { "claimed:shared-nothing-kept", "nothing-kept:shared-nothing-kept" }, sharedServices.Log.ToArray());
+		Assert.AreEqual(expected: 0, sharedServices.MachineEndedCount(sessionId));
 		Assert.IsNull(trees.Find(sessionId));
 	}
 
@@ -611,7 +616,11 @@ public class SharedStorageHostTest
 
 		Assert.IsTrue(storageProvider.ContainsPartition("sm-" + sessionId.Value));
 		Assert.AreEqual(expected: 0, sharedServices.MachineEndedCount(sessionId));
-		CollectionAssert.AreEqual(new[] { "claimed:shared-new-over-suspended", "suspended:shared-new-over-suspended" }, sharedServices.Log.ToArray());
+		CollectionAssert.AreEqual(
+			new[]
+			{
+				"claimed:shared-new-over-suspended", "suspended:shared-new-over-suspended", "claimed:shared-new-over-suspended", "resume-failed:shared-new-over-suspended"
+			}, sharedServices.Log.ToArray());
 		Assert.AreEqual(expected: 1, labels.Count(@"entered"));
 
 		// The suspended one is still there, and goes on when it is resumed.

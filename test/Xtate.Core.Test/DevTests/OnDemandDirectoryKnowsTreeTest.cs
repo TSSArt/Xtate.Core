@@ -91,7 +91,7 @@ public class OnDemandDirectoryKnowsTreeTest
 			await using var container = run.CreateContainer();
 			var directory = await container.GetRequiredService<IStateMachineDirectory>();
 
-			Assert.IsEmpty(await directory.GetUnfinishedTrees());
+			Assert.IsEmpty(await directory.ReadUnfinishedTrees().ReadAll());
 			Assert.AreEqual(sessionId, await directory.FindRoot(sessionId));
 			Assert.AreEqual(sessionId, await directory.FindRoot(childSessionId));
 		}
@@ -134,7 +134,7 @@ public class OnDemandDirectoryKnowsTreeTest
 		{
 			var directory = await container.GetRequiredService<IStateMachineDirectory>();
 
-			Assert.AreSequenceEqual([sessionId], await directory.GetUnfinishedTrees());
+			Assert.AreSequenceEqual([sessionId], await directory.ReadUnfinishedTrees().ReadAll());
 			Assert.AreEqual(sessionId, await directory.FindRoot(sessionId));
 			Assert.AreEqual(sessionId, await directory.FindRoot(childSessionId));
 
@@ -142,7 +142,7 @@ public class OnDemandDirectoryKnowsTreeTest
 			await StartHost(container);
 			await run.Claims.WaitForClaims(sessionId, count: 2);
 
-			Assert.IsEmpty(await directory.GetUnfinishedTrees());
+			Assert.IsEmpty(await directory.ReadUnfinishedTrees().ReadAll());
 
 			await (await container.GetRequiredService<IPersistedStateMachineHost>()).Suspend();
 		}
@@ -180,7 +180,7 @@ public class OnDemandDirectoryKnowsTreeTest
 
 			Assert.IsNull(await directory.FindRoot(childSessionId));
 			Assert.AreEqual(sessionId, await directory.FindRoot(sessionId));
-			Assert.IsEmpty(await directory.GetUnfinishedTrees());
+			Assert.IsEmpty(await directory.ReadUnfinishedTrees().ReadAll());
 		}
 	}
 
@@ -222,7 +222,7 @@ public class OnDemandDirectoryKnowsTreeTest
 
 			Assert.IsNull(await directory.FindRoot(sessionId));
 			Assert.IsNull(await directory.FindRoot(childSessionId));
-			Assert.IsEmpty(await directory.GetUnfinishedTrees());
+			Assert.IsEmpty(await directory.ReadUnfinishedTrees().ReadAll());
 		}
 	}
 
@@ -260,7 +260,7 @@ public class OnDemandDirectoryKnowsTreeTest
 		{
 			var directory = await container.GetRequiredService<IStateMachineDirectory>();
 
-			Assert.IsEmpty(await directory.GetUnfinishedTrees());
+			Assert.IsEmpty(await directory.ReadUnfinishedTrees().ReadAll());
 			Assert.AreEqual(sessionId, await directory.FindRoot(sessionId));
 
 			await StartHost(container);
@@ -413,7 +413,9 @@ public class OnDemandDirectoryKnowsTreeTest
 	{
 	#region Interface IStateMachineDirectory
 
-		public ValueTask<IReadOnlyList<SessionId>> GetUnfinishedTrees() => directory.GetUnfinishedTrees();
+		public IAsyncEnumerable<SessionId> ReadLostTrees() => directory.ReadLostTrees();
+
+		public IAsyncEnumerable<SessionId> ReadUnfinishedTrees() => directory.ReadUnfinishedTrees();
 
 		public async ValueTask Claim(SessionId rootSessionId, SessionId sessionId)
 		{
@@ -426,9 +428,9 @@ public class OnDemandDirectoryKnowsTreeTest
 
 		public ValueTask MachineEnded(SessionId sessionId) => directory.MachineEnded(sessionId);
 
-		public async ValueTask ResumeFailed(SessionId rootSessionId)
+		public async ValueTask ResumeFailed(SessionId rootSessionId, bool nothingKept)
 		{
-			await directory.ResumeFailed(rootSessionId);
+			await directory.ResumeFailed(rootSessionId, nothingKept);
 
 			claims.ResumeFailed(rootSessionId);
 		}

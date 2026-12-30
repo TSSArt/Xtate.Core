@@ -353,7 +353,7 @@ public class HostWithoutSharedServicesTest
 		await LeaveUnfinished(storageProvider, sessionId, labels, clock);
 
 		// The directory names as many trees first as are resumed at a time, and holds their resumes up until the host is stopped.
-		var resume = new HeldResume(OnDemandStateMachineScopeManager.MaxResumesAtStart);
+		var resume = new HeldResume(OnDemandStateMachineScopeManager.MaxResumes);
 
 		await using (var container = CreateContainer(storageProvider, labels, clock, resume))
 		{
@@ -900,7 +900,9 @@ public class HostWithoutSharedServicesTest
 	{
 	#region Interface IStateMachineDirectory
 
-		public async ValueTask<IReadOnlyList<SessionId>> GetUnfinishedTrees() => [SessionId.FromString(@"never-kept-root"), .. await directory.GetUnfinishedTrees()];
+		public IAsyncEnumerable<SessionId> ReadLostTrees() => directory.ReadLostTrees();
+
+		public IAsyncEnumerable<SessionId> ReadUnfinishedTrees() => AsyncSequence.Of(SessionId.FromString(@"never-kept-root")).Then(directory.ReadUnfinishedTrees());
 
 		public ValueTask Claim(SessionId rootSessionId, SessionId sessionId) => directory.Claim(rootSessionId, sessionId);
 
@@ -908,7 +910,7 @@ public class HostWithoutSharedServicesTest
 
 		public ValueTask MachineEnded(SessionId sessionId) => directory.MachineEnded(sessionId);
 
-		public ValueTask ResumeFailed(SessionId rootSessionId) => directory.ResumeFailed(rootSessionId);
+		public ValueTask ResumeFailed(SessionId rootSessionId, bool nothingKept) => directory.ResumeFailed(rootSessionId, nothingKept);
 
 		public ValueTask TreeSuspended(SessionId rootSessionId, IReadOnlyList<SessionId> sessionIds, bool idle) => directory.TreeSuspended(rootSessionId, sessionIds, idle);
 
@@ -947,7 +949,7 @@ public class HostWithoutSharedServicesTest
 	}
 
 	/// <summary>
-	///     Names trees first that nothing was kept for: the scope manager tells that they ended, and is held up there until
+	///     Names trees first that nothing was kept for: the scope manager tells so, and is held up there until
 	///     <see cref="HeldResume.Released" />.
 	/// </summary>
 	private sealed class HeldTreesFirst(IStateMachineDirectory directory, HeldResume resume) : IStateMachineDirectory
@@ -956,72 +958,50 @@ public class HostWithoutSharedServicesTest
 
 	#region Interface IStateMachineDirectory
 
-		public async ValueTask<IReadOnlyList<SessionId>> GetUnfinishedTrees() => new Trees([.. _neverKept, .. await directory.GetUnfinishedTrees()], resume);
+		public IAsyncEnumerable<SessionId> ReadLostTrees() => directory.ReadLostTrees();
+
+		public async IAsyncEnumerable<SessionId> ReadUnfinishedTrees()
+		{
+			try
+			{
+				await foreach (var rootSessionId in AsyncSequence.Of(_neverKept).Then(directory.ReadUnfinishedTrees()))
+				{
+					yield return rootSessionId;
+				}
+			}
+			finally
+			{
+				resume.AllTreesTaken.TrySetResult();
+			}
+		}
 
 		public async ValueTask Claim(SessionId rootSessionId, SessionId sessionId)
 		{
 			await directory.Claim(rootSessionId, sessionId);
 
-			resume.NextTreeClaimed.TrySetResult(rootSessionId);
+			if (!_neverKept.Contains(rootSessionId))
+			{
+				resume.NextTreeClaimed.TrySetResult(rootSessionId);
+			}
 		}
 
 		public ValueTask<SessionId?> FindRoot(SessionId sessionId) => directory.FindRoot(sessionId);
 
-		public async ValueTask MachineEnded(SessionId sessionId)
+		public ValueTask MachineEnded(SessionId sessionId) => directory.MachineEnded(sessionId);
+
+		public async ValueTask ResumeFailed(SessionId rootSessionId, bool nothingKept)
 		{
-			if (_neverKept.Contains(sessionId))
+			if (nothingKept)
 			{
 				await resume.Wait();
 			}
 
-			await directory.MachineEnded(sessionId);
+			await directory.ResumeFailed(rootSessionId, nothingKept);
 		}
-
-		public ValueTask ResumeFailed(SessionId rootSessionId) => directory.ResumeFailed(rootSessionId);
 
 		public ValueTask TreeSuspended(SessionId rootSessionId, IReadOnlyList<SessionId> sessionIds, bool idle) => directory.TreeSuspended(rootSessionId, sessionIds, idle);
 
 	#endregion
-
-		private sealed class Trees(IReadOnlyList<SessionId> trees, HeldResume resume) : IReadOnlyList<SessionId>
-		{
-		#region Interface IEnumerable
-
-			IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-
-		#endregion
-
-		#region Interface IEnumerable<SessionId>
-
-			public IEnumerator<SessionId> GetEnumerator()
-			{
-				try
-				{
-					foreach (var tree in trees)
-					{
-						yield return tree;
-					}
-				}
-				finally
-				{
-					resume.AllTreesTaken.TrySetResult();
-				}
-			}
-
-		#endregion
-
-		#region Interface IReadOnlyCollection<SessionId>
-
-			public int Count => trees.Count;
-
-		#endregion
-
-		#region Interface IReadOnlyList<SessionId>
-
-			public SessionId this[int index] => trees[index];
-
-		#endregion
-		}
 	}
 
 	private sealed class CountedScopeManager : OnDemandStateMachineScopeManager

@@ -137,7 +137,7 @@ public class HttpControllerRecordsTest
 		var other = new Uri($"http://other.example:8080/scxml/?token={Secret}");
 		var dispatcher = new Mock<IExternalEventDispatcher<HttpIoProcessor>>();
 		dispatcher.SetupSequence(static value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()))
-				  .Throws(new StateMachineInAnotherHostException(message: "in another host", other))
+				  .Throws(new StateMachineInAnotherHostException(message: "in another host", [other]))
 				  .Throws(new StateMachineInAnotherHostException(message: "in another host"));
 		var controller = CreateController(log, dispatcher.Object);
 

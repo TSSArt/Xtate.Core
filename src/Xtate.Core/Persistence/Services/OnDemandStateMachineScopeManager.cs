@@ -28,7 +28,7 @@ namespace Xtate.Persistence.Services;
 
 /// <summary>
 ///     Starts a persisted state machine, new or suspended (<see cref="ResumedStateMachine" />), only when it is asked
-///     to: it keeps no list of the state machines, and at the start of the host it resumes only the trees the
+///     to: it keeps no list of the state machines, and from the start of the host it resumes only the trees the
 ///     directory names as unfinished (<see cref="ResumeAll" />). A machine is in its tree
 ///     (<see cref="StateMachineTreeCollection" />) from its start until its scope is gone.
 ///     <see cref="IStateMachineDirectory" /> is told before a machine starts, when it ended and when its tree left
@@ -63,23 +63,45 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 	private const int ResumeLostRaceEventId = 15609;
 
-	private const int NotResumedAtStartEventId = 15610;
+	private const int NotResumedEventId = 15610;
 
-	private const int ResumeAtStartStoppedEventId = 15611;
+	private const int ResumeStoppedEventId = 15611;
+
+	private const int ReadTreesFailedEventId = 15612;
+
+	private const int KeptAfterCheckPointFailureEventId = 15613;
+
+	private const int InAnotherHostEventId = 15614;
 
 	/// <summary>
-	///     How many trees are resumed at a time when the host starts: the others wait only while so many are slow, and
-	///     the storage is not flooded.
+	///     A read that keeps failing is repeated each second; it is said at the first failure, and then once in this many.
 	/// </summary>
-	internal const int MaxResumesAtStart = 16;
+	private const int FailureRecordEveryAttempts = 60;
+
+	/// <summary>
+	///     How many unfinished trees are resumed at a time: the others wait only while so many are slow, and the storage
+	///     is not flooded.
+	/// </summary>
+	internal const int MaxResumes = 16;
+
+	/// <summary>How long the host waits before it reads the trees of the directory again after a failure.</summary>
+	private static readonly TimeSpan ReadRetryDelay = TimeSpan.FromSeconds(1);
+
+	/// <summary>
+	///     The kept roots this host claims and that are in no tree yet: what they keep is being read. The value completes
+	///     when the claim is given back, or its tree has it.
+	/// </summary>
+	private readonly ConcurrentDictionary<SessionId, TaskCompletionSource> _claimed = new();
 
 	private readonly ConcurrentDictionary<SessionId, Lazy<Task>> _resumes = new();
 
 	/// <summary>
-	///     Cancelled when the host stops or is suspended: the trees not resumed yet at its start stay suspended for the host
-	///     that starts next. Each start has its own.
+	///     Cancelled when the host stops or is suspended: it reads no trees from the directory any more. The unfinished ones
+	///     not resumed yet stay suspended for another host, or the one that starts next. Each start has its own.
 	/// </summary>
-	private CancellationTokenSource? _resumeAtStart;
+	private CancellationTokenSource? _readTrees;
+
+	private SuspendRegistration _suspended;
 
 	public required StorageManager StorageManager { private get; [SetByIoC] init; }
 
@@ -88,6 +110,10 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	public required IStateMachineDirectory StateMachineDirectory { private get; [SetByIoC] init; }
 
 	public required ISuspendedEventScheduler SuspendedEventScheduler { private get; [SetByIoC] init; }
+
+	public required IHostSuspendSignal HostSuspendSignal { private get; [SetByIoC] init; }
+
+	public required TimeProvider TimeProvider { private get; [SetByIoC] init; }
 
 	public required ILogger<OnDemandStateMachineScopeManager> Logger { private get; [SetByIoC] init; }
 
@@ -130,29 +156,33 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 	/// <summary>
 	///     Resumes the trees that did not finish their work (<see cref="IStateMachineDirectory" />) and does not wait
-	///     until they are in memory. Only a directory that does not answer fails the start of the host: a tree that
-	///     cannot be resumed stays suspended, and an event for one of its state machines tries again.
+	///     until they are in memory. It goes on for as long as the directory names such trees and the host runs: another
+	///     host may leave its trees later. A tree that cannot be resumed stays suspended, and an event for one of its state
+	///     machines tries again. From now on the trees this host loses to another one are suspended, too.
 	/// </summary>
-	public override async ValueTask ResumeAll()
+	public override ValueTask ResumeAll()
 	{
-		var rootSessionIds = await StateMachineDirectory.GetUnfinishedTrees().ConfigureAwait(false);
+		var readTrees = new CancellationTokenSource();
+		_readTrees = readTrees;
+		_suspended = HostSuspendSignal.Register(() => readTrees.Cancel());
 
-		var resumeAtStart = new CancellationTokenSource();
-		_resumeAtStart = resumeAtStart;
+		ResumeUnfinishedTrees(readTrees.Token).Forget(TaskMonitor);
+		SuspendLostTrees(readTrees.Token).Forget(TaskMonitor);
 
-		ResumeTrees(rootSessionIds, resumeAtStart.Token).Forget(TaskMonitor);
+		return default;
 	}
 
 	public override async ValueTask SuspendAll()
 	{
-		StopResumeAtStart();
-
 		try
 		{
 			await base.SuspendAll().ConfigureAwait(false);
 		}
 		finally
 		{
+			// A root that was claimed and is still being read is not let into a tree any more: its claim is given back.
+			await Task.WhenAll(_claimed.Values.Select(static claim => claim.Task)).ConfigureAwait(false);
+
 			// A tree whose last machine left is not in the scopes any more, and the directory may not know yet.
 			await StateMachineTreeCollection.WhenAllEnded().ConfigureAwait(false);
 		}
@@ -186,6 +216,9 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 				{
 					await base.Destroy(sessionId, reason).ConfigureAwait(false);
 
+					// It may have been a stale copy: the machine goes on in the other host then, and the caller has to know.
+					await StateMachineDirectory.FindRoot(sessionId).ConfigureAwait(false);
+
 					return;
 				}
 				catch (StateMachineSuspendedException) when (tree is { ClosedForIdleness: true }) { }
@@ -195,56 +228,137 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 		}
 	}
 
-	/// <summary>The host stops: the trees not resumed yet at its start are not resumed into it.</summary>
+	/// <summary>The host stops: the unfinished trees not resumed yet are not resumed into it.</summary>
 	public override async ValueTask DestroyAll(Exception? reason = null)
 	{
-		StopResumeAtStart();
+		if (Interlocked.Exchange(ref _readTrees, value: null) is { } readTrees)
+		{
+			// Not disposed: the resume of the trees may still read its token.
+			readTrees.Cancel();
+			_suspended.Dispose();
+		}
 
 		await base.DestroyAll(reason).ConfigureAwait(false);
 	}
 
 #endregion
 
-	private void StopResumeAtStart()
+	/// <summary>
+	///     A tree is taken from the directory only when it can be resumed at once: one that would wait here is left to the
+	///     other hosts that share the directory.
+	/// </summary>
+	private async Task ResumeUnfinishedTrees(CancellationToken stopToken)
 	{
-		// Not disposed: the resume at start may still read its token.
-		Interlocked.Exchange(ref _resumeAtStart, value: null)?.Cancel();
-	}
+		var places = new SemaphoreSlim(MaxResumes);
+		var taken = 0;
 
-	private async Task ResumeTrees(IReadOnlyList<SessionId> rootSessionIds, CancellationToken stopToken)
-	{
-		var waiting = new ConcurrentQueue<SessionId>(rootSessionIds);
-
-		await Task.WhenAll(from _ in Enumerable.Range(start: 0, Math.Min(MaxResumesAtStart, rootSessionIds.Count)) select ResumeWaitingTrees(waiting, stopToken)).ConfigureAwait(false);
-
-		if (!waiting.IsEmpty)
+		try
 		{
-			await Logger.Write(
-							Level.Debug, ResumeAtStartStoppedEventId,
-							$@"Host stopped: the trees not resumed yet stay suspended. Trees: [{rootSessionIds.Count:@trees}], Taken: [{rootSessionIds.Count - waiting.Count:@taken}].")
-						.ConfigureAwait(false);
+			// The place of the tree that is read next: a read that fails leaves it to the next read.
+			await places.WaitAsync(stopToken).ConfigureAwait(false);
+
+			await ReadTrees(
+				StateMachineDirectory.ReadUnfinishedTrees, async rootSessionId =>
+														   {
+															   taken++;
+															   ResumeUnfinishedTree(rootSessionId, places, stopToken).Forget(TaskMonitor);
+
+															   await places.WaitAsync(stopToken).ConfigureAwait(false);
+														   }, stopToken).ConfigureAwait(false);
+		}
+		catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
+		{
+			await Logger.Write(Level.Debug, ResumeStoppedEventId, $@"Host stopped: it resumes no unfinished tree any more. Taken: [{taken:@taken}].").ConfigureAwait(false);
 		}
 	}
 
-	/// <summary>Resumes one waiting tree after another, until none waits or the host stops.</summary>
-	private async Task ResumeWaitingTrees(ConcurrentQueue<SessionId> waiting, CancellationToken stopToken)
+	/// <summary>
+	///     The state machines of a tree that another host has now leave the memory. They are suspended, not destroyed: they
+	///     run no exit steps, and nothing they keep is removed.
+	/// </summary>
+	private async Task SuspendLostTrees(CancellationToken stopToken)
 	{
-		while (!stopToken.IsCancellationRequested && waiting.TryDequeue(out var rootSessionId))
+		try
+		{
+			await ReadTrees(StateMachineDirectory.ReadLostTrees, SuspendLostTree, stopToken).ConfigureAwait(false);
+		}
+		catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
+		{
+			// The state machines of the host are suspended or destroyed with it.
+		}
+	}
+
+	private async ValueTask SuspendLostTree(SessionId rootSessionId)
+	{
+		if (StateMachineTreeCollection.Find(rootSessionId) is { } tree)
+		{
+			tree.RequestSuspend();
+
+			await LogInAnotherHost(rootSessionId).ConfigureAwait(false);
+		}
+	}
+
+	/// <summary>Reads the trees the directory names one by one. When it fails, it is read again until the host stops.</summary>
+	private async ValueTask ReadTrees(Func<IAsyncEnumerable<SessionId>> read, Func<SessionId, ValueTask> take, CancellationToken stopToken)
+	{
+		var failures = 0;
+
+		while (true)
 		{
 			try
 			{
-				await ResumeRoot(rootSessionId).ConfigureAwait(false);
-			}
-			catch (Exception ex)
-			{
-				// The tree stays suspended: an event for one of its state machines tries again. A failed resume is reported
-				// where it failed (StartResumedRoot); what is refused is only noted here.
-				if (Logger.IsEnabled(Level.Debug))
+				await foreach (var rootSessionId in read().WithCancellation(stopToken).ConfigureAwait(false))
 				{
-					await Logger.Write(Level.Debug, NotResumedAtStartEventId, $@"Tree stays suspended: it is not resumed at start. RootSessionId: [{rootSessionId:@rootSessionId}].", ex)
+					stopToken.ThrowIfCancellationRequested();
+
+					failures = 0;
+
+					await take(rootSessionId).ConfigureAwait(false);
+				}
+
+				return;
+			}
+			catch (Exception ex) when (!stopToken.IsCancellationRequested)
+			{
+				failures++;
+
+				if ((failures == 1 || failures % FailureRecordEveryAttempts == 0) && Logger.IsEnabled(Level.Error))
+				{
+					await Logger.Write(
+									Level.Error, ReadTreesFailedEventId,
+									$@"Error on reading trees from the directory. They are read again. Read: [{read.Method.Name:@read}], Failures: [{failures:@failures}].", ex)
 								.ConfigureAwait(false);
 				}
 			}
+
+			await Task.Delay(ReadRetryDelay, TimeProvider, stopToken).ConfigureAwait(false);
+		}
+	}
+
+	private async Task ResumeUnfinishedTree(SessionId rootSessionId, SemaphoreSlim places, CancellationToken stopToken)
+	{
+		try
+		{
+			// The tree may have left this host a moment ago: the directory names it before its previous stay is over.
+			await WaitForPreviousStay(rootSessionId).ConfigureAwait(false);
+
+			stopToken.ThrowIfCancellationRequested();
+
+			await ResumeRoot(rootSessionId).ConfigureAwait(false);
+		}
+		catch (Exception ex)
+		{
+			// The tree stays suspended: an event for one of its state machines tries again. A failed resume is reported
+			// where it failed (StartResumedRoot); what is refused is only noted here.
+			if (Logger.IsEnabled(Level.Debug))
+			{
+				await Logger.Write(Level.Debug, NotResumedEventId, $@"Unfinished tree is not resumed by this host. RootSessionId: [{rootSessionId:@rootSessionId}].", ex)
+							.ConfigureAwait(false);
+			}
+		}
+		finally
+		{
+			places.Release();
 		}
 	}
 
@@ -341,8 +455,8 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	/// <exception cref="PersistenceException">The root keeps nothing: it ended, or never was.</exception>
 	protected override async ValueTask<StateMachineResult> Run(StateMachineClass stateMachineClass, SecurityContext securityContext)
 	{
-		// The host may be just finding out that nothing is kept of a root of this session, and then tells the directory that it
-		// ended: that must not come after the claim of the new root. How the resume ended is recorded where it ran.
+		// The host may be just finding out that nothing is kept of a root of this session, and then tells the directory so:
+		// that must not come after the claim of the new root. How the resume ended is recorded where it ran.
 		if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass) && _resumes.TryGetValue(stateMachineClass.SessionId, out var resume))
 		{
 			try
@@ -358,25 +472,88 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 		// The previous stay of the session is waited for here, before the session is registered: an event
 		// that comes meanwhile is refused and does not wait for this start, which waits for a tree that may wait for
 		// the sender of the event. A machine of the session that is still here is not waited for: the start fails.
-		while (!IsInMemory(stateMachineClass.SessionId) && StateMachineTreeCollection.Find(stateMachineClass.SessionId) is { } previousStay)
+		await WaitForPreviousStay(stateMachineClass.SessionId).ConfigureAwait(false);
+
+		return IsRoot(stateMachineClass) && stateMachineClass is ResumedStateMachine resumedRoot
+			? await RunResumedRoot(resumedRoot).ConfigureAwait(false)
+			: await base.Run(stateMachineClass, securityContext).ConfigureAwait(false);
+	}
+
+	/// <summary>Waits until the tree the session belongs to ended. One whose machine is in memory is not waited for.</summary>
+	private async ValueTask WaitForPreviousStay(SessionId sessionId)
+	{
+		while (!IsInMemory(sessionId) && StateMachineTreeCollection.Find(sessionId) is { } previousStay)
 		{
 			await previousStay.Ended.ConfigureAwait(false);
 		}
+	}
 
-		if (IsRoot(stateMachineClass) && stateMachineClass is ResumedStateMachine resumedRoot)
+	/// <summary>
+	///     The tree is claimed before anything the root keeps is read: another host that wants it meanwhile learns where it
+	///     is, and does not meet a storage that is open here. The claim is given back when the start fails before the root
+	///     is in its tree; from then on the tree tells how the start ended (<see cref="Cleanup" />).
+	/// </summary>
+	/// <exception cref="EventRefusedException">The host is being suspended: it claims nothing.</exception>
+	private async ValueTask<StateMachineResult> RunResumedRoot(ResumedStateMachine resumedRoot)
+	{
+		var sessionId = resumedRoot.SessionId;
+		var claim = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		if (!_claimed.TryAdd(sessionId, claim))
 		{
-			securityContext = await InThisHost(Restore(resumedRoot)).ConfigureAwait(false) ?? throw new PersistenceException(Resources.Exception_StateMachineIsNotKept);
-
-			if (Logger.IsEnabled(Level.Debug))
-			{
-				await Logger.Write(
-								Level.Debug, PermissionsRestoredEventId,
-								$@"State machine is resumed with the permissions it keeps. SessionId: [{stateMachineClass.SessionId:@sessionId}], Permissions: [{securityContext.Permissions:@permissions}].")
-							.ConfigureAwait(false);
-			}
+			throw new InvalidOperationException(Resources.Exception_MoreThanOneStateMachineWithSameSessionId);
 		}
 
-		return await base.Run(stateMachineClass, securityContext).ConfigureAwait(false);
+		try
+		{
+			// Asked after the session is taken: a start that was first is either there or in its tree already.
+			if (StateMachineTreeCollection.Find(sessionId) is not null)
+			{
+				throw new InvalidOperationException(Resources.Exception_MoreThanOneStateMachineWithSameSessionId);
+			}
+
+			// Asked after the session is taken too: the suspend of the host waits for what is taken (SuspendAll).
+			if (HostSuspendSignal.IsSuspendRequested)
+			{
+				throw new EventRefusedException(Resources.Exception_HostIsBeingSuspended);
+			}
+
+			await StateMachineDirectory.Claim(sessionId, sessionId).ConfigureAwait(false);
+
+			SecurityContext? securityContext;
+
+			try
+			{
+				securityContext = await InThisHost(Restore(resumedRoot)).ConfigureAwait(false);
+
+				if (securityContext is not null)
+				{
+					if (Logger.IsEnabled(Level.Debug))
+					{
+						await Logger.Write(
+										Level.Debug, PermissionsRestoredEventId,
+										$@"State machine is resumed with the permissions it keeps. SessionId: [{sessionId:@sessionId}], Permissions: [{securityContext.Permissions:@permissions}].")
+									.ConfigureAwait(false);
+					}
+
+					return await base.Run(resumedRoot, securityContext).ConfigureAwait(false);
+				}
+			}
+			catch when (_claimed.TryGetValue(sessionId, out var held) && held == claim)
+			{
+				await StateMachineDirectory.ResumeFailed(sessionId, nothingKept: false).ConfigureAwait(false);
+
+				throw;
+			}
+
+			// The claim is given back already (Forget).
+			throw new PersistenceException(Resources.Exception_StateMachineIsNotKept);
+		}
+		finally
+		{
+			_claimed.TryRemove(new KeyValuePair<SessionId, TaskCompletionSource>(sessionId, claim));
+			claim.TrySetResult();
+		}
 	}
 
 	protected override async ValueTask<IStateMachineController> Start(IServiceProvider serviceProvider, StateMachineClass stateMachineClass)
@@ -388,14 +565,20 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 		try
 		{
-			// Asked now that the previous stay of the session is over. A new state machine does not take the place, and the
-			// permissions, of one that is kept with this session.
-			if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass) && await InThisHost(KeptRoot.IsKept(sessionId)).ConfigureAwait(false))
+			// A resumed root was claimed before it was read (RunResumedRoot); from now on its tree has the claim.
+			if (IsRoot(stateMachineClass) && _claimed.TryRemove(sessionId, out var claim))
 			{
-				throw new InvalidOperationException(Resources.Exception_MoreThanOneStateMachineWithSameSessionId);
+				claim.TrySetResult();
+			}
+			else
+			{
+				await StateMachineDirectory.Claim(tree.Root, sessionId).ConfigureAwait(false);
 			}
 
-			await StateMachineDirectory.Claim(tree.Root, sessionId).ConfigureAwait(false);
+			if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass))
+			{
+				await RefuseIfKept(sessionId).ConfigureAwait(false);
+			}
 		}
 		catch when (IsRoot(stateMachineClass))
 		{
@@ -419,20 +602,40 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	}
 
 	/// <summary>
-	///     The directory may not know that the root ended: the host may have stopped between the removal of its storage and
-	///     telling the directory. A root that is not kept may be in memory of another host, where no storage tells it: the
-	///     directory does.
+	///     A new state machine does not take the place, and the permissions, of one that is kept with its session. The
+	///     session is claimed: when it is kept, or that cannot be read, the claim is given back, and the kept one stays
+	///     suspended as it was.
 	/// </summary>
-	/// <exception cref="StateMachineInAnotherHostException">The root is in memory of another host.</exception>
+	/// <exception cref="InvalidOperationException">A state machine is kept with the session.</exception>
+	private async ValueTask RefuseIfKept(SessionId sessionId)
+	{
+		try
+		{
+			if (await InThisHost(KeptRoot.IsKept(sessionId)).ConfigureAwait(false))
+			{
+				throw new InvalidOperationException(Resources.Exception_MoreThanOneStateMachineWithSameSessionId);
+			}
+		}
+		catch
+		{
+			await StateMachineDirectory.ResumeFailed(sessionId, nothingKept: false).ConfigureAwait(false);
+
+			throw;
+		}
+	}
+
+	/// <summary>
+	///     The root may have ended without the directory knowing it: the host stopped between the removal of its storage and
+	///     telling the directory. Or this host does not look where the root is kept. The directory decides what that means:
+	///     only it knows whether another host may find the root.
+	/// </summary>
 	protected override async ValueTask Forget(SessionId sessionId)
 	{
-		await StateMachineDirectory.FindRoot(sessionId).ConfigureAwait(false);
-
-		await StateMachineDirectory.MachineEnded(sessionId).ConfigureAwait(false);
+		await StateMachineDirectory.ResumeFailed(sessionId, nothingKept: true).ConfigureAwait(false);
 
 		if (Logger.IsEnabled(Level.Warning))
 		{
-			await Logger.Write(Level.Warning, NothingKeptEventId, $@"State machine is not resumed and is removed from the directory: nothing is kept for it. SessionId: [{sessionId:@sessionId}].")
+			await Logger.Write(Level.Warning, NothingKeptEventId, $@"State machine is not resumed: this host finds nothing kept for it. SessionId: [{sessionId:@sessionId}].")
 						.ConfigureAwait(false);
 		}
 	}
@@ -450,7 +653,7 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 		}
 		catch (StorageLockedException ex)
 		{
-			throw new StateMachineInAnotherHostException(Resources.Exception_StateMachineIsInAnotherHost, ex.HostUri, ex);
+			throw ex.ToInAnotherHost();
 		}
 	}
 
@@ -459,13 +662,22 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	///     over (<see cref="ResumeFailed" />). An invoked machine is resumed only by the invoke of its parent, which fails
 	///     with it: nothing of it is kept. A root that is in no tree was not let into this host: the host is being
 	///     suspended, the session is kept already or not at all, or the tree is in memory of another host
-	///     (<see cref="IStateMachineDirectory.Claim" />). Nothing of it is touched.
+	///     (<see cref="IStateMachineDirectory.Claim" />). Nothing of it is touched. A machine whose check point could not
+	///     be written leaves the memory with its whole tree, as a suspended one that did not finish its work: the storage
+	///     holds the check point before, and it is resumed from there. When another host has the tree now, a machine whose
+	///     write was refused did not end either.
 	/// </summary>
 	protected override ValueTask Cleanup(StateMachineClass stateMachineClass, Exception? exception, bool isStarted)
 	{
 		if (isStarted)
 		{
-			return exception is StateMachineSuspendedException ? LeaveSuspended(stateMachineClass, exception) : LeaveEnded(stateMachineClass, exception, isStarted);
+			return exception switch
+				   {
+					   StateMachineSuspendedException                            => LeaveSuspended(stateMachineClass, exception),
+					   not null when StorageLockedException.IsCauseOf(exception) => LeaveNotWritten(stateMachineClass, exception),
+					   CheckPointFailedException                                 => LeaveNotWritten(stateMachineClass, exception),
+					   _                                                         => LeaveEnded(stateMachineClass, exception, isStarted)
+				   };
 		}
 
 		if (StateMachineTreeCollection.Find(stateMachineClass.SessionId) is null)
@@ -495,7 +707,7 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 		}
 		finally
 		{
-			await StateMachineTreeCollection.LeaveSuspended(sessionId, _ => StateMachineDirectory.ResumeFailed(sessionId)).ConfigureAwait(false);
+			await StateMachineTreeCollection.LeaveSuspended(sessionId, _ => StateMachineDirectory.ResumeFailed(sessionId, nothingKept: false)).ConfigureAwait(false);
 		}
 	}
 
@@ -520,6 +732,36 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 		}
 	}
 
+	/// <summary>
+	///     What the machine keeps is not written. The whole tree is suspended with it, and goes on after the resume: in
+	///     this host, or in the one that has it now.
+	/// </summary>
+	private async ValueTask LeaveNotWritten(StateMachineClass stateMachineClass, Exception exception)
+	{
+		var sessionId = stateMachineClass.SessionId;
+
+		StateMachineTreeCollection.Find(sessionId)?.RequestSuspend();
+
+		if (StorageLockedException.IsCauseOf(exception))
+		{
+			await LogInAnotherHost(sessionId).ConfigureAwait(false);
+		}
+		else
+		{
+			await Logger.Write(
+							Level.Warning, KeptAfterCheckPointFailureEventId,
+							$@"State machine is stopped and kept: its check point is not written, it is resumed from the one before. SessionId: [{sessionId:@sessionId}].")
+						.ConfigureAwait(false);
+		}
+
+		await LeaveSuspended(stateMachineClass, exception).ConfigureAwait(false);
+	}
+
+	private ValueTask LogInAnotherHost(SessionId sessionId) =>
+		Logger.Write(
+			Level.Warning, InAnotherHostEventId,
+			$@"State machine is in another host now: it leaves the memory of this one, and nothing it keeps is written or removed here. SessionId: [{sessionId:@sessionId}].");
+
 	/// <summary>The machine stays suspended: its delayed events are given away, and its storage is kept.</summary>
 	private async ValueTask LeaveSuspended(StateMachineClass stateMachineClass, Exception? exception)
 	{
@@ -533,6 +775,11 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 				{
 					await tree.HandOverDelayedEvents(sessionId).ConfigureAwait(false);
 				}
+			}
+			catch (StateMachineInAnotherHostException)
+			{
+				// The other host resumed the machine with its delayed events.
+				await LogInAnotherHost(sessionId).ConfigureAwait(false);
 			}
 			catch (Exception ex)
 			{
@@ -560,6 +807,9 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	}
 
 	/// <summary>The machine ended: nothing of it is kept, the directory forgets it, and its delayed events are dropped.</summary>
+	/// <exception cref="StateMachineInAnotherHostException">
+	///     Only the copy in this host ended, whatever its result: the machine goes on in another one.
+	/// </exception>
 	private async ValueTask LeaveEnded(StateMachineClass stateMachineClass, Exception? exception, bool isStarted)
 	{
 		var sessionId = stateMachineClass.SessionId;
@@ -571,6 +821,14 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 			try
 			{
 				await StorageManager.RemoveStorage(sessionId).ConfigureAwait(false);
+			}
+			catch (StorageLockedException ex)
+			{
+				StateMachineTreeCollection.Find(sessionId)?.RequestSuspend();
+
+				await LogInAnotherHost(sessionId).ConfigureAwait(false);
+
+				throw ex.ToInAnotherHost();
 			}
 			finally
 			{
@@ -589,7 +847,7 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 				await Logger.Write(Level.Debug, LeaveEndedEventId, $@"State machine ended and its storage is removed. SessionId: [{sessionId:@sessionId}].").ConfigureAwait(false);
 			}
 		}
-		catch (Exception ex)
+		catch (Exception ex) when (ex is not StateMachineInAnotherHostException)
 		{
 			// The exception goes into the result of the machine, often unread: the data may stay, and the session may stay taken.
 			if (Logger.IsEnabled(Level.Error))

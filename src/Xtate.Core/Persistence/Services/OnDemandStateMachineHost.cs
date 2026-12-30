@@ -31,8 +31,9 @@ namespace Xtate.Persistence.Services;
 ///         A due event resumes the tree of the state machine that sent it, and that machine sends it, as it would have
 ///         been without the hand-over. While the machine is not in memory yet, the host tries again after a second. The
 ///         scheduler is told only when the machine has the event: after a failure of the process in between it is sent
-///         twice, never lost. An event that could not be given to its machine for another reason stays kept, and the host
-///         that starts next sends it.
+///         twice, never lost. An event whose machine is in another host meanwhile is left to that host. One that could not
+///         be given to its machine for another reason stays kept and is tried again after a minute. A host that is
+///         suspended or stopped sends no event any more: they stay kept for the host that starts next.
 ///     </para>
 /// </summary>
 [InstantiatedByIoC]
@@ -46,6 +47,15 @@ public class OnDemandStateMachineHost : PersistedStateMachineHost
 
 	private const int SentNotRemovedEventId = 15655;
 
+	private const int InAnotherHostEventId = 15656;
+
+	private const int ReadFailedEventId = 15657;
+
+	/// <summary>
+	///     What keeps failing is said at the first failure, and then once in this many.
+	/// </summary>
+	private const int FailureRecordEveryAttempts = 60;
+
 	/// <summary>
 	///     An event that is refused again and again is said at each try at Debug, and at Warning at this attempt and then
 	///     once in this many.
@@ -57,16 +67,23 @@ public class OnDemandStateMachineHost : PersistedStateMachineHost
 	/// <summary>How long the host waits before it tries again to send an event whose state machine is not in memory yet.</summary>
 	private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(1);
 
+	/// <summary>How long the host waits before it tries again to send an event after a failure: its machine may be broken.</summary>
+	private static readonly TimeSpan FailedRetryDelay = TimeSpan.FromMinutes(1);
+
 	/// <summary>
-	///     Cancelled by the stop of the host: it reads no due event any more, and an event it is sending stays kept for the
-	///     host that starts next. Each start has its own.
+	///     Cancelled when the host stops or is suspended: it reads no due event any more, and an event it is sending stays
+	///     kept for the host that starts next. Each start has its own.
 	/// </summary>
 	private CancellationTokenSource? _stop;
+
+	private SuspendRegistration _suspended;
 
 	/// <summary>Not <c>ScopeManager</c>: that is the property of the base class PersistedStateMachineHost.</summary>
 	public required IOnDemandStateMachineScopeManager OnDemandScopeManager { private get; [SetByIoC] init; }
 
 	public required ISuspendedEventScheduler SuspendedEventScheduler { private get; [SetByIoC] init; }
+
+	public required IHostSuspendSignal HostSuspendSignal { private get; [SetByIoC] init; }
 
 	public required TimeProvider TimeProvider { private get; [SetByIoC] init; }
 
@@ -81,6 +98,7 @@ public class OnDemandStateMachineHost : PersistedStateMachineHost
 
 		var stop = new CancellationTokenSource();
 		_stop = stop;
+		_suspended = HostSuspendSignal.Register(() => stop.Cancel());
 
 		SendDueEvents(stop.Token).Forget(TaskMonitor);
 	}
@@ -92,30 +110,60 @@ public class OnDemandStateMachineHost : PersistedStateMachineHost
 		{
 			// Not disposed: a send that is just starting may still link its token to it.
 			stop.Cancel();
+			_suspended.Dispose();
 		}
 
 		await base.Stop().ConfigureAwait(false);
 	}
 
-	/// <summary>An event whose state machine does not take it yet does not hold up the others.</summary>
+	/// <summary>
+	///     An event whose state machine does not take it yet does not hold up the others. When the scheduler fails, it is
+	///     read again until the host stops.
+	/// </summary>
 	private async Task SendDueEvents(CancellationToken stopToken)
 	{
-		try
+		var failures = 0;
+
+		while (true)
 		{
-			await foreach (var dueEvent in SuspendedEventScheduler.ReadDueEvents().WithCancellation(stopToken).ConfigureAwait(false))
+			var reading = new CancellationTokenSource();
+
+			try
 			{
-				SendDueEvent(dueEvent, stopToken).Forget(TaskMonitor);
+				if (failures > 0)
+				{
+					await Task.Delay(RetryDelay, TimeProvider, stopToken).ConfigureAwait(false);
+				}
+
+				await foreach (var dueEvent in SuspendedEventScheduler.ReadDueEvents().WithCancellation(stopToken).ConfigureAwait(false))
+				{
+					failures = 0;
+					SendDueEvent(dueEvent, reading.Token, stopToken).Forget(TaskMonitor);
+				}
+
+				return;
 			}
-		}
-		catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
-		{
-			// The host stopped.
+			catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
+			{
+				return;
+			}
+			catch (Exception ex)
+			{
+				// The next reading gives the events again that are not sent yet. Not disposed: a send may still link its token to it.
+				reading.Cancel();
+				failures++;
+
+				if ((failures == 1 || failures % FailureRecordEveryAttempts == 0) && Logger.IsEnabled(Level.Error))
+				{
+					await Logger.Write(Level.Error, ReadFailedEventId, $@"Error on reading due events. They are read again. Failures: [{failures:@failures}].", ex).ConfigureAwait(false);
+				}
+			}
 		}
 	}
 
-	private async Task SendDueEvent(DueEvent dueEvent, CancellationToken stopToken)
+	private async Task SendDueEvent(DueEvent dueEvent, CancellationToken readingToken, CancellationToken stopToken)
 	{
-		using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(dueEvent.Token, stopToken);
+		using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(dueEvent.Token, readingToken, stopToken);
 
 		try
 		{
@@ -127,16 +175,15 @@ public class OnDemandStateMachineHost : PersistedStateMachineHost
 			// the next one.
 			return;
 		}
-		catch (Exception ex)
+		catch (StateMachineInAnotherHostException)
 		{
-			// The state machine does not have the event: the scheduler keeps it, and the host that starts next sends it.
-			if (Logger.IsEnabled(Level.Error))
+			// The tree went there after the event was given to this host: the scheduler gives the event to that host.
+			if (Logger.IsEnabled(Level.Info))
 			{
 				await Logger.Write(
-								Level.Error,
-								SendFailedEventId,
-								$@"Error on sending kept event. It is kept until the next start of a host. SessionId: [{dueEvent.SessionId:@sessionId}], SendId: [{dueEvent.Event.SendId:@sendId}], EventName: [{dueEvent.Event.Name:@eventName}], DueTime: [{dueEvent.Event.FireOn:@dueTime}].",
-								ex)
+								Level.Info,
+								InAnotherHostEventId,
+								$@"Kept event is left to the host that has its state machine. SessionId: [{dueEvent.SessionId:@sessionId}], SendId: [{dueEvent.Event.SendId:@sendId}], EventName: [{dueEvent.Event.Name:@eventName}].")
 							.ConfigureAwait(false);
 			}
 
@@ -169,10 +216,13 @@ public class OnDemandStateMachineHost : PersistedStateMachineHost
 	private async ValueTask ReturnToStateMachine(DueEvent dueEvent, CancellationToken token)
 	{
 		var attempts = 0;
+		var failures = 0;
 
 		while (true)
 		{
 			token.ThrowIfCancellationRequested();
+
+			TimeSpan delay;
 
 			try
 			{
@@ -190,6 +240,7 @@ public class OnDemandStateMachineHost : PersistedStateMachineHost
 			catch (EventRefusedException ex)
 			{
 				attempts++;
+				delay = RetryDelay;
 
 				var level = attempts == RefusedWarningFirstAttempt || (attempts > RefusedWarningFirstAttempt && attempts % RefusedWarningEveryAttempts == 0) ? Level.Warning : Level.Debug;
 
@@ -202,8 +253,24 @@ public class OnDemandStateMachineHost : PersistedStateMachineHost
 								.ConfigureAwait(false);
 				}
 			}
+			catch (Exception ex) when (ex is not StateMachineInAnotherHostException && !(ex is OperationCanceledException && token.IsCancellationRequested))
+			{
+				// The state machine does not have the event: the scheduler keeps it.
+				failures++;
+				delay = FailedRetryDelay;
 
-			await Task.Delay(RetryDelay, TimeProvider, token).ConfigureAwait(false);
+				if ((failures == 1 || failures % FailureRecordEveryAttempts == 0) && Logger.IsEnabled(Level.Error))
+				{
+					await Logger.Write(
+									Level.Error,
+									SendFailedEventId,
+									$@"Error on sending kept event. It stays kept and is tried again. SessionId: [{dueEvent.SessionId:@sessionId}], SendId: [{dueEvent.Event.SendId:@sendId}], EventName: [{dueEvent.Event.Name:@eventName}], DueTime: [{dueEvent.Event.FireOn:@dueTime}], Failures: [{failures:@failures}].",
+									ex)
+								.ConfigureAwait(false);
+				}
+			}
+
+			await Task.Delay(delay, TimeProvider, token).ConfigureAwait(false);
 		}
 	}
 }

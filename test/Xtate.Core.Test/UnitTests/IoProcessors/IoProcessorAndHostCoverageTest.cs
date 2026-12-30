@@ -546,6 +546,71 @@ public class IoProcessorAndHostCoverageTest
 			await controller.ReceiveAndProcessEvent(await controller.WaitForClient(CancellationToken.None), processEvent, CancellationToken.None);
 	}
 
+	/// <summary>A state machine that moves: the host the sender is redirected to does not have it either.</summary>
+	[TestMethod]
+	public async Task NamedPipeControllerFollowsOneRedirectAndRefusesTheSecond()
+	{
+		var log = new RecordingLog();
+		var firstName = "first" + Guid.NewGuid().ToString("N");
+		var secondName = "second" + Guid.NewGuid().ToString("N");
+		var first = CreateNamedPipeController(firstName, logger: log.CreateLogger<NamedPipeController>());
+		var second = CreateNamedPipeController(secondName, logger: log.CreateLogger<NamedPipeController>());
+		var servers = Task.WhenAll(ServeRedirect(first, $"net.pipe://localhost/{secondName}/"), ServeRedirect(second, $"net.pipe://localhost/{firstName}/"));
+
+		await Assert.ThrowsExactlyAsync<ProcessorException>([ExcludeFromCodeCoverage] async () =>
+																await first.SendEvent(host: null, name: null, SessionId.FromString("target"), new IncomingEvent(), CancellationToken.None));
+		await servers;
+
+		// No failure of the hosts: each one told the sender where to go.
+		Assert.AreEqual(expected: 2, log.Entries.Count(static entry => entry.EventId == 13304 && entry.Level == Level.Info));
+		Assert.IsFalse(log.Has(13302));
+	}
+
+	[TestMethod]
+	public async Task NamedPipeControllerRefusesARedirectToAnAddressWithoutAPipe()
+	{
+		var controller = CreateNamedPipeController("machine" + Guid.NewGuid().ToString("N"));
+		var server = ServeRedirect(controller, hostUri: "net.pipe://localhost/");
+
+		await Assert.ThrowsExactlyAsync<ProcessorException>([ExcludeFromCodeCoverage] async () =>
+																await controller.SendEvent(host: null, name: null, SessionId.FromString("target"), new IncomingEvent(), CancellationToken.None));
+		await server;
+	}
+
+	/// <summary>The host that has the state machine takes no event over a pipe: the sender gets a failure.</summary>
+	[TestMethod]
+	public async Task NamedPipeControllerDoesNotRedirectToAnotherTransport()
+	{
+		var log = new RecordingLog();
+		var controller = CreateNamedPipeController("machine" + Guid.NewGuid().ToString("N"), logger: log.CreateLogger<NamedPipeController>());
+		var server = ServeRedirect(controller, hostUri: "http://other.example/");
+
+		await Assert.ThrowsExactlyAsync<ProcessorException>([ExcludeFromCodeCoverage] async () =>
+																await controller.SendEvent(host: null, name: null, SessionId.FromString("target"), new IncomingEvent(), CancellationToken.None));
+		await server;
+
+		Assert.AreEqual(expected: "StateMachineInAnotherHostException", log.Single(13302).ExceptionType);
+	}
+
+	/// <summary>This process was started in place of one that is gone, and the directory still names that one.</summary>
+	[TestMethod]
+	public void NamedPipeControllerKnowsItsOwnAddressFromThatOfAnotherHost()
+	{
+		var controller = CreateNamedPipeController(name: "machine", host: "server");
+		var other = new Uri("net.pipe://server/other/");
+
+		Assert.IsNull(controller.GetAnotherHostUri(InHost("net.pipe://server/machine/")));
+		Assert.IsNull(controller.GetAnotherHostUri(InHost("net.pipe://localhost/Machine/")));
+		Assert.IsNull(controller.GetAnotherHostUri(InHost("http://server/machine/")));
+		Assert.AreEqual(other, controller.GetAnotherHostUri(InHost(other.AbsoluteUri)));
+
+		static StateMachineInAnotherHostException InHost(string hostUri) => new(message: "in another host", [new Uri(hostUri)]);
+	}
+
+	private static async Task ServeRedirect(NamedPipeController controller, string hostUri) =>
+		await controller.ReceiveAndProcessEvent(
+			await controller.WaitForClient(CancellationToken.None), _ => throw new StateMachineInAnotherHostException(message: "in another host", [new Uri(hostUri)]), CancellationToken.None);
+
 	[TestMethod]
 	public async Task NamedPipeIoProcessorRoutesLocalTargetsAndRejectsInvalidEvents()
 	{

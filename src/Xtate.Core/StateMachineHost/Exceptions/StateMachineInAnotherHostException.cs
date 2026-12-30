@@ -24,17 +24,25 @@ namespace Xtate.StateMachineHost;
 [Serializable]
 public class StateMachineInAnotherHostException : XtateException
 {
+	private readonly Uri[] _hostUris = [];
+
 	public StateMachineInAnotherHostException() { }
 
 	public StateMachineInAnotherHostException(string? message) : base(message) { }
 
 	public StateMachineInAnotherHostException(string? message, Exception? innerException) : base(message, innerException) { }
 
-	public StateMachineInAnotherHostException(string? message, Uri? hostUri, Exception? innerException = null) : base(message, innerException) => HostUri = hostUri;
+	/// <param name="message">What is told to who brought the event.</param>
+	/// <param name="hostUris">
+	///     The base addresses at which the host that has the state machine takes events, one for each transport it has.
+	/// </param>
+	/// <param name="innerException">The refusal this one comes from.</param>
+	public StateMachineInAnotherHostException(string? message, IReadOnlyList<Uri> hostUris, Exception? innerException = null) : base(message, innerException) => _hostUris = [.. hostUris];
 
 	/// <summary>
-	///     The address of the host that has the state machine in memory, when it is known: who brought the event sends
-	///     the sender there. Without it only that the state machine is not here is known.
+	///     The address of the host that has the state machine in memory for the transport of <paramref name="scheme" />:
+	///     who brought the event sends it, or its sender, there. <see langword="null" /> when that host has no such
+	///     transport, or only that the state machine is not here is known.
 	/// </summary>
-	public Uri? HostUri { get; }
+	public Uri? GetHostUri(string scheme) => Array.Find(_hostUris, uri => string.Equals(uri.Scheme, scheme, StringComparison.OrdinalIgnoreCase));
 }

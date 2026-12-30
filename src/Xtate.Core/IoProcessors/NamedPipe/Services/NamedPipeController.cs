@@ -22,9 +22,11 @@ using System.IO.Pipes;
 using Xtate.DataModel;
 using Xtate.IoC.Options;
 using Xtate.Logging;
+using Xtate.Logging.Extensions;
 using Xtate.Persistence;
 using Xtate.Persistence.Services;
 using Xtate.StateMachine;
+using Xtate.StateMachineHost;
 
 namespace Xtate.IoProcessors.NamedPipe.Services;
 
@@ -35,7 +37,13 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 
 	private const int ReceiveFailedEventId = 13302;
 
-	private const int ErrorAnswerNotSentEventId = 13303;
+	private const int RefusalNotSentEventId = 13303;
+
+	private const int RedirectedEventId = 13304;
+
+	private const int RedirectFollowedEventId = 13305;
+
+	private const string PipeScheme = @"net.pipe";
 
 	private const string PipePrefix = "Xtate_";
 
@@ -64,66 +72,118 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 							   out string? name,
 							   out ServiceId serviceId)
 	{
-		if (target.IsAbsoluteUri && target is { Scheme: "net.pipe", IsDefaultPort: true })
+		if (TryParseHostUri(target, out host, out name))
 		{
-			host = target.IsLoopback || HostEquals(target, _options.Host) ? null : target.Host;
+			var fragment = target.Fragment;
 
-			if (target.Segments is ["/", var seg])
+			if (fragment.StartsWith(SessionIdPrefix, StringComparison.Ordinal))
 			{
-				var len = seg.Length;
+				serviceId = SessionId.FromString(fragment[SessionIdPrefix.Length..]);
 
-				if (seg[len - 1] == '/')
-				{
-					len--;
-				}
+				return true;
+			}
 
-				if (len > 0)
-				{
-					name = seg[..len];
+			if (fragment.StartsWith(InvokeIdPrefix, StringComparison.Ordinal))
+			{
+				serviceId = InvokeId.FromString(fragment[InvokeIdPrefix.Length..]);
 
-					if (host is null && NameEquals(name, _options.Name))
-					{
-						name = null;
-					}
-
-					var fragment = target.Fragment;
-
-					if (target.IsAbsoluteUri && target is { Scheme: "net.pipe", IsDefaultPort: true })
-					{
-						if (fragment.StartsWith(SessionIdPrefix, StringComparison.Ordinal))
-						{
-							serviceId = SessionId.FromString(fragment[SessionIdPrefix.Length..]);
-
-							return true;
-						}
-
-						if (fragment.StartsWith(InvokeIdPrefix, StringComparison.Ordinal))
-						{
-							serviceId = InvokeId.FromString(fragment[InvokeIdPrefix.Length..]);
-
-							return true;
-						}
-					}
-				}
+				return true;
 			}
 		}
 
-		host = null!;
-		name = null!;
+		host = null;
+		name = null;
 		serviceId = null!;
 
 		return false;
 	}
 
+	/// <summary>
+	///     The host and the name of the pipe in the address of a process that takes events. The host is
+	///     <see langword="null" /> for this machine, the name for this process.
+	/// </summary>
+	private bool TryParseHostUri(Uri uri, out string? host, out string? name)
+	{
+		if (uri.IsAbsoluteUri && uri is { Scheme: PipeScheme, IsDefaultPort: true, Segments: ["/", var segment] } && segment.TrimEnd('/') is { Length: > 0 } pipe)
+		{
+			host = uri.IsLoopback || HostEquals(uri, _options.Host) ? null : uri.Host;
+			name = host is null && NameEquals(pipe, _options.Name) ? null : pipe;
+
+			return true;
+		}
+
+		host = null;
+		name = null;
+
+		return false;
+	}
+
+	/// <summary>
+	///     The address of the host that has the state machine; <see langword="null" /> when no pipe of that host is known, or
+	///     it is the one of this process: the host that had it before is gone, and the directory does not know it yet.
+	/// </summary>
+	public Uri? GetAnotherHostUri(StateMachineInAnotherHostException exception) =>
+		exception.GetHostUri(PipeScheme) is { } hostUri && !(TryParseHostUri(hostUri, out var host, out var name) && host is null && name is null) ? hostUri : null;
+
 	private static bool NameEquals(string name1, string? name2) => string.Equals(name1, name2, StringComparison.OrdinalIgnoreCase);
 
-	private static bool HostEquals(FullUri uri, string host) => uri.Host == host || string.Compare(uri.Host, host, StringComparison.OrdinalIgnoreCase) == 0 || uri.IdnHost == IdnMapping.GetAscii(host);
+	private static bool HostEquals(Uri uri, string host) => uri.Host == host || string.Compare(uri.Host, host, StringComparison.OrdinalIgnoreCase) == 0 || uri.IdnHost == IdnMapping.GetAscii(host);
 
+	/// <summary>
+	///     Sends the event to the process with the address <paramref name="hostUri" />, which has the state machine in
+	///     memory.
+	/// </summary>
+	/// <exception cref="ProcessorException">The address is none of a pipe, or that process does not take the event.</exception>
+	public ValueTask SendEvent(Uri hostUri,
+							   ServiceId targetServiceId,
+							   IIncomingEvent incomingEvent,
+							   CancellationToken token) =>
+		TryParseHostUri(hostUri, out var host, out var name)
+			? SendEvent(host, name, targetServiceId, incomingEvent, token)
+			: throw new ProcessorException(Resources.Exception_InvalidTargetFormat);
+
+	/// <summary>
+	///     Sends the event, and once more when the process that got it answers with a redirect: the state machine is in
+	///     memory of another host. A second redirect is a failure: the state machine moves, and the sender may try again.
+	/// </summary>
+	/// <exception cref="ProcessorException">The other side does not take the event.</exception>
 	public async ValueTask SendEvent(string? host,
 									 string? name,
 									 ServiceId targetServiceId,
 									 IIncomingEvent incomingEvent,
 									 CancellationToken token)
+	{
+		using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+		timeoutCts.CancelAfter(_options.Timeout);
+
+		if (await TrySendEvent(host, name, targetServiceId, incomingEvent, timeoutCts.Token).ConfigureAwait(false) is not { } hostUri)
+		{
+			return;
+		}
+
+		if (!TryParseHostUri(hostUri, out var redirectHost, out var redirectName))
+		{
+			throw new ProcessorException(Resources.Exception_InvalidTargetFormat);
+		}
+
+		// The local host of the one who answered is the machine it runs on, not this one.
+		if (hostUri.IsLoopback && host is not null)
+		{
+			redirectHost = host;
+		}
+
+		if (await TrySendEvent(redirectHost, redirectName, targetServiceId, incomingEvent, timeoutCts.Token).ConfigureAwait(false) is not null)
+		{
+			throw new ProcessorException(Resources.Exception_EventIsRedirectedAgain);
+		}
+	}
+
+	/// <summary>Returns the address of the host that takes the event, when the other side does not have the state machine.</summary>
+	private async ValueTask<Uri?> TrySendEvent(string? host,
+											   string? name,
+											   ServiceId targetServiceId,
+											   IIncomingEvent incomingEvent,
+											   CancellationToken token)
 	{
 		var stopwatch = Stopwatch.StartNew();
 		var pipeName = GetPipeName(name ?? _options.Name!);
@@ -131,9 +191,9 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 
 		await using (pipeStream.ConfigureAwait(false))
 		{
-			using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-			timeoutCts.CancelAfter(_options.Timeout);
-			token = timeoutCts.Token;
+			// .NET Framework: the token lives no longer than the pipe, as in WaitForClient.
+			using var pipeCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+			token = pipeCts.Token;
 
 			await pipeStream.ConnectAsync(token).ConfigureAwait(false);
 
@@ -156,6 +216,15 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 				case NamedPipeErrorType.Exception:
 					throw new ProcessorException(Res.Format(Resources.Exception_ErrorOnEventConsumerSide, responseMessage.ExceptionMessage, responseMessage.ExceptionText));
 
+				case NamedPipeErrorType.Redirect when responseMessage.HostUri is { } hostUri:
+					await Logger.Write(
+									Level.Debug,
+									RedirectFollowedEventId,
+									$@"Event is redirected to another host. Host: [{host ?? @".":@host}], PipeName: [{pipeName:@pipeName}], TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent.Name:@eventName}], Location: [{hostUri.ToLogString():@location}]")
+								.ConfigureAwait(false);
+
+					return hostUri;
+
 				default:
 					throw Infra.Unmatched(responseMessage.ErrorType);
 			}
@@ -166,6 +235,8 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 							EventSentEventId,
 							$@"Event is delivered over a pipe. Host: [{host ?? @".":@host}], PipeName: [{pipeName:@pipeName}], TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent.Name:@eventName}], SendId: [{incomingEvent.SendId:@sendId}], Duration: [{stopwatch.Elapsed.TotalMilliseconds:@durationMs|F0}]")
 						.ConfigureAwait(false);
+
+			return null;
 		}
 	}
 
@@ -211,6 +282,16 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 
 				await SendMessage(new NamedPipeResponseMessage(eventMessage.Timestamp), pipeStream, token).ConfigureAwait(false);
 			}
+			catch (StateMachineInAnotherHostException ex) when (!token.IsCancellationRequested && GetAnotherHostUri(ex) is { } hostUri)
+			{
+				await Logger.Write(
+								Level.Info,
+								RedirectedEventId,
+								$@"Event is for a state machine in another host, the sender is redirected. PipeName: [{GetPipeName(_options.Name!):@pipeName}], TargetServiceId: [{eventMessage?.TargetServiceId:@targetServiceId}], EventName: [{eventMessage?.Name:@eventName}], Location: [{hostUri.ToLogString():@location}]")
+							.ConfigureAwait(false);
+
+				await SendRefusal(new NamedPipeResponseMessage(eventMessage?.Timestamp, hostUri), pipeStream, token).ConfigureAwait(false);
+			}
 			catch (Exception ex) when (!token.IsCancellationRequested)
 			{
 				// One bad message does not end the loop of the host: the client gets the error, this is the record of it, and the next client is served.
@@ -221,17 +302,22 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 								ex)
 							.ConfigureAwait(false);
 
-				try
-				{
-					await SendMessage(new NamedPipeResponseMessage(eventMessage?.Timestamp, ex), pipeStream, token).ConfigureAwait(false);
-				}
-				catch (Exception sendException) when (!token.IsCancellationRequested)
-				{
-					// The client is gone: the reason of the failure is the record above, not this one.
-					await Logger.Write(Level.Debug, ErrorAnswerNotSentEventId, $@"The error answer is not sent over the pipe. PipeName: [{GetPipeName(_options.Name!):@pipeName}]", sendException)
-								.ConfigureAwait(false);
-				}
+				await SendRefusal(new NamedPipeResponseMessage(eventMessage?.Timestamp, ex), pipeStream, token).ConfigureAwait(false);
 			}
+		}
+	}
+
+	private async ValueTask SendRefusal(NamedPipeResponseMessage responseMessage, PipeStream pipeStream, CancellationToken token)
+	{
+		try
+		{
+			await SendMessage(responseMessage, pipeStream, token).ConfigureAwait(false);
+		}
+		catch (Exception ex) when (!token.IsCancellationRequested)
+		{
+			// The client is gone: why the event is not taken is in the record before, not in this one.
+			await Logger.Write(Level.Debug, RefusalNotSentEventId, $@"The answer that the event is not taken is not sent over the pipe. PipeName: [{GetPipeName(_options.Name!):@pipeName}]", ex)
+						.ConfigureAwait(false);
 		}
 	}
 

@@ -52,10 +52,23 @@ public class NamedPipeIoProcessor() : IoProcessorBase(ioProcessorId: @"http://ww
 
 		if (host is null && name is null)
 		{
-			return InternalEventDispatcher.Dispatch(serviceId, routerEvent, token);
+			return DispatchInProcess(serviceId, routerEvent, token);
 		}
 
 		return NamedPipeController.SendEvent(host, name, serviceId, routerEvent, token);
+	}
+
+	/// <summary>A state machine that is in memory of another host gets the event there.</summary>
+	private async ValueTask DispatchInProcess(ServiceId serviceId, IRouterEvent routerEvent, CancellationToken token)
+	{
+		try
+		{
+			await InternalEventDispatcher.Dispatch(serviceId, routerEvent, token).ConfigureAwait(false);
+		}
+		catch (StateMachineInAnotherHostException ex) when (NamedPipeController.GetAnotherHostUri(ex) is { } hostUri)
+		{
+			await NamedPipeController.SendEvent(hostUri, serviceId, routerEvent, token).ConfigureAwait(false);
+		}
 	}
 
 	protected override FullUri CreateExternalServiceTarget(InvokeId invokeId) => NamedPipeController.ToInvokeTarget(invokeId);

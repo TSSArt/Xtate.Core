@@ -672,7 +672,9 @@ public class OnDemandHostDueEventTest
 
 	#region Interface IStateMachineDirectory
 
-		public ValueTask<IReadOnlyList<SessionId>> GetUnfinishedTrees() => directory.GetUnfinishedTrees();
+		public IAsyncEnumerable<SessionId> ReadLostTrees() => directory.ReadLostTrees();
+
+		public IAsyncEnumerable<SessionId> ReadUnfinishedTrees() => directory.ReadUnfinishedTrees();
 
 		public ValueTask Claim(SessionId rootSessionId, SessionId sessionId) => directory.Claim(rootSessionId, sessionId);
 
@@ -680,7 +682,7 @@ public class OnDemandHostDueEventTest
 
 		public ValueTask MachineEnded(SessionId sessionId) => directory.MachineEnded(sessionId);
 
-		public ValueTask ResumeFailed(SessionId rootSessionId) => directory.ResumeFailed(rootSessionId);
+		public ValueTask ResumeFailed(SessionId rootSessionId, bool nothingKept) => directory.ResumeFailed(rootSessionId, nothingKept);
 
 		public async ValueTask TreeSuspended(SessionId rootSessionId, IReadOnlyList<SessionId> sessionIds, bool idle)
 		{

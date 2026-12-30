@@ -35,17 +35,30 @@ namespace Xtate.Persistence;
 public interface IStateMachineDirectory
 {
 	/// <summary>
-	///     The roots of the trees that this host resumes when it starts: a previous host left them before they finished their
-	///     work. A tree that is suspended for having nothing to do is not among them: an event resumes it.
+	///     The roots of the trees that this host is to resume: another host, or an earlier one, left them before they
+	///     finished their work. A tree that is suspended for having nothing to do is not among them: an event resumes it. The
+	///     trees of an earlier host at the address of this one come first: that host is gone, and they are nowhere. A
+	///     directory that several hosts share gives a tree to one of them, also later, when a host leaves its trees: the
+	///     sequence goes on then until the host stops reading it. A tree that is given and not claimed is given again when
+	///     the host stopped reading, to any host. A tree is not given to a host that still has a copy it lost
+	///     (<see cref="ReadLostTrees" />): first the host tells that the copy left its memory.
 	/// </summary>
-	ValueTask<IReadOnlyList<SessionId>> GetUnfinishedTrees();
+	IAsyncEnumerable<SessionId> ReadUnfinishedTrees();
 
 	/// <summary>
-	///     Claims the state machine of <paramref name="sessionId" />, in the tree of <paramref name="rootSessionId" />, for
-	///     this host before it starts; it takes no event before this call returns. From now on the events for it come to
-	///     this host, until <see cref="MachineEnded" />, <see cref="TreeSuspended" /> or <see cref="ResumeFailed" />. For
-	///     the root itself this claims the tree: the call fails when the tree is in memory of another host, and the state
-	///     machine is not started then.
+	///     The roots of the trees that this host claimed and that are not its own any more: the directory did not hear of
+	///     this host for too long, and another one claimed the tree. This host suspends such a tree as soon as it can. Until
+	///     then the state machines may run in both hosts: what this one keeps and tells about them is refused, or ignored.
+	///     The sequence goes on until the host stops reading it. A directory that no other host shares ends it at once.
+	/// </summary>
+	IAsyncEnumerable<SessionId> ReadLostTrees();
+
+	/// <summary>
+	///     Claims the state machine of <paramref name="sessionId" />, in the tree of <paramref name="rootSessionId" />,
+	///     for this host before it starts and before anything it keeps is read; it takes no event before this call
+	///     returns. From now on the events for it come to this host, until <see cref="MachineEnded" />,
+	///     <see cref="TreeSuspended" /> or <see cref="ResumeFailed" />. For the root itself this claims the tree: the call
+	///     fails when the tree is in memory of another host, and the state machine is not started then.
 	/// </summary>
 	/// <exception cref="StateMachineInAnotherHostException">The tree of the root is in memory of another host.</exception>
 	ValueTask Claim(SessionId rootSessionId, SessionId sessionId);
@@ -60,16 +73,23 @@ public interface IStateMachineDirectory
 
 	/// <summary>
 	///     The state machine of <paramref name="sessionId" /> ended: it is in no host any more. When it is the root, its
-	///     tree ended: a machine of the tree the directory still knows is forgotten with it. A host tells it also for a
-	///     root that it found nothing kept of when it was to be resumed.
+	///     tree ended: a machine of the tree the directory still knows is forgotten with it.
 	/// </summary>
 	ValueTask MachineEnded(SessionId sessionId);
 
 	/// <summary>
 	///     The root state machine of <paramref name="rootSessionId" />, claimed with <see cref="Claim" />, could not be
-	///     resumed: its tree is not in memory of this host, and is suspended as it was before.
+	///     resumed, or a new state machine was refused because one is kept with its session: the tree is not in memory of
+	///     this host, and is suspended as it was before. A directory that several hosts share lets another host try first,
+	///     also with the delayed events of the tree that are due.
 	/// </summary>
-	ValueTask ResumeFailed(SessionId rootSessionId);
+	/// <param name="rootSessionId">The session of the root state machine of the tree.</param>
+	/// <param name="nothingKept">
+	///     <see langword="true" /> when this host found nothing kept of the root. The directory of a single host forgets the
+	///     tree then: it ended, and the host stopped before it told so. One that several hosts share does so only when
+	///     they share the storage too: otherwise this host may look in a wrong place, and another one may find the tree.
+	/// </param>
+	ValueTask ResumeFailed(SessionId rootSessionId, bool nothingKept);
 
 	/// <summary>
 	///     The tree of <paramref name="rootSessionId" /> left the memory of this host with these state machines suspended.

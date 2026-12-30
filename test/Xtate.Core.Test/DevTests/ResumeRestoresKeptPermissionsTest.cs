@@ -231,7 +231,7 @@ public class ResumeRestoresKeptPermissionsTest
 
 	[TestMethod]
 	[Timeout(30000)]
-	public async Task SuspendedRootThatKeepsNothing_IsNotResumedOnDemand_AndTheDirectoryIsToldThatItEnded()
+	public async Task SuspendedRootThatKeepsNothing_IsNotResumedOnDemand_AndTheDirectoryIsToldSo()
 	{
 		var sessionId = SessionId.FromString("kept-permissions-nothing-on-demand");
 		var storageProvider = new StateMachinePersistenceTest.TestStorage();
@@ -254,7 +254,8 @@ public class ResumeRestoresKeptPermissionsTest
 
 		await Assert.ThrowsExactlyAsync<PersistenceException>(() => scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.FullAccess).AsTask());
 
-		Assert.AreEqual(expected: 1, shared.MachineEndedCount(sessionId));
+		Assert.AreEqual(expected: 0, shared.MachineEndedCount(sessionId));
+		Assert.Contains(expected: "nothing-kept:kept-permissions-nothing-on-demand", shared.Log);
 		Assert.AreEqual(expected: 1, labels.Count("root-idle"));
 	}
 

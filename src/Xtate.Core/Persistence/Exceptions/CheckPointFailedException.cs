@@ -20,6 +20,7 @@ namespace Xtate.Persistence;
 /// <summary>
 ///     A check point of a running state machine is not written. The storage holds the check point written before: a root
 ///     is kept and resumed from it by the next start of the host, an invoked machine ends with this error in its parent.
+///     In a host on demand the whole tree is suspended and resumed, whichever of its machines it was.
 /// </summary>
 [Serializable]
 public class CheckPointFailedException : PersistenceException

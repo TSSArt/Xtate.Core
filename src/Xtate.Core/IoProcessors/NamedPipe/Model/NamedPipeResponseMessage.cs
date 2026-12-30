@@ -29,7 +29,17 @@ public readonly struct NamedPipeResponseMessage : IStoreSupport
 
 	public readonly string? ExceptionText;
 
+	/// <summary>The address of the host that takes the event, when the answer is a redirect.</summary>
+	public readonly Uri? HostUri;
+
 	public NamedPipeResponseMessage(DateTime timestamp) => Timestamp = timestamp;
+
+	public NamedPipeResponseMessage(DateTime? timestamp, Uri hostUri)
+	{
+		Timestamp = timestamp;
+		ErrorType = NamedPipeErrorType.Redirect;
+		HostUri = hostUri;
+	}
 
 	public NamedPipeResponseMessage(DateTime? timestamp, Exception exception)
 	{
@@ -55,6 +65,7 @@ public readonly struct NamedPipeResponseMessage : IStoreSupport
 		ErrorType = bucket.TryGet(Key.Type, out NamedPipeErrorType errorType) ? errorType : NamedPipeErrorType.None;
 		ExceptionMessage = bucket.TryGet(Key.Message, out string? message) ? message : null;
 		ExceptionText = bucket.TryGet(Key.Exception, out string? text) ? text : null;
+		HostUri = bucket.TryGet(Key.Uri, out Uri? hostUri) ? hostUri : null;
 	}
 
 	public DateTime? Timestamp { get; }
@@ -75,6 +86,7 @@ public readonly struct NamedPipeResponseMessage : IStoreSupport
 			bucket.Add(Key.Type, ErrorType);
 			bucket.Add(Key.Message, ExceptionMessage);
 			bucket.Add(Key.Exception, ExceptionText);
+			bucket.Add(Key.Uri, HostUri);
 		}
 	}
 

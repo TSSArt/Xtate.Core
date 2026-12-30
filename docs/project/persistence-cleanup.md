@@ -5,8 +5,7 @@ came from a review on 2026-12-20. Paths are relative to that folder unless they 
 
 ## Current state (2026-12-22)
 
-- The defects found in the review are fixed, on top of `e503a337`. No test
-  of Xtate.Core carries `[Ignore]` any more: the former repro tests (`*DefectTest`) run and pass, the two cycle tests in
+- The defects found in the review are fixed, on top of `e503a337`: the former repro tests (`*DefectTest`) run and pass, the two cycle tests in
   `StateMachinePersistedContextCycleDefectTest` among them.
 - The cleanup is done on top of the fixes: 21, 24 (without `SuspendTree` and
   `forwardEntities`), 25, 26, 27, 31, and from 30 and 32 the parts named there.
@@ -45,6 +44,49 @@ The numbers are those of the review.
 Not flagged on purpose: `IStateMachineDirectory` and `ISuspendedEventScheduler` have one class each, but they are the ports
 for the multi-instance mode.
 
+## Several hosts
+
+`InMemoryMachineRepository` of the tests is a directory and a scheduler that several hosts share, with the rules a central
+service has to keep; `HostsWithCentralRepositoryTest` runs two and three hosts on it. The service is `Xtate.StateMachineRepository` (`src/Xtate.StateMachineRepository/README.md`), and what the machines store is
+on a server of its own that asks it, `Xtate.StateMachinePersistence` (user, 2026-12-30). Their clients in the host are
+`Xtate.StateMachineRepository.Client` and `Xtate.StateMachinePersistence.Client`, which `Xtate.Xtx` uses when its settings name the two.
+
+- A tree is registered at the address of the host that claimed it last (user, 2026-12-29). It is free again when the host tells
+  that it left (`TreeSuspended`, `ResumeFailed`, `MachineEnded`). After 30 seconds of silence any host may claim it, and until
+  one does it stays registered where it was.
+- The service takes writes, removals and messages about a state machine only from the address it is registered at. So the same
+  machine may run in two hosts for a while, when one of them does not reach the service, and what it keeps stays whole. What it
+  sends to others in that time may be sent twice.
+- A host that is back is told which of its trees are not its own any more (`ReadLostTrees`), and suspends them. A refused write
+  (`StorageLockedException`) stops the tree at once, too, and is no error event for the machine. Nothing is removed, and no exit
+  steps run (warning 15614), unless the old copy was destroyed or came to its end before: whoever waits for it then gets
+  `StateMachineInAnotherHostException`. The service offers a tree to a host only after its old copy left.
+  One case is left: a machine of the old copy that sends an event to another machine of its tree gets `error.communication`.
+- A host that starts gets the trees registered at its address first: they are of an earlier process there. The same holds for a
+  tree the host left while the service did not hear it.
+- A state machine that writes while the service is not reached leaves the memory with its tree (`CheckPointFailedException`); its
+  host resumes it when it is back, or another one after the 30 seconds. A delayed event or an invoke it starts in that time gives
+  it `error.communication`, as any failure of the storage does.
+- A host that claimed the tree of a lost one and cannot resume it gives it back to the lost one.
+- **Each host needs an address of its own.** Two hosts behind one address, such as that of a load balancer, are one host for the
+  service, and spoil what the other one keeps. An old process that hangs while a new one has its address is not told apart either.
+- The state has to be in a storage that asks the service: files in a shared folder do not know who may write.
+- An unfinished tree goes to any host that reads `ReadUnfinishedTrees`; a delayed event that is due goes to the host that has
+  the tree, or to any host when the tree sleeps.
+- A host claims a root before it opens its storage, so another host that wants it meanwhile learns where it is. A start that
+  fails before the root is in its tree gives the claim back (`ResumeFailed`), and the suspend of the host waits for that.
+- A host that finds nothing kept of a root tells `ResumeFailed` with `nothingKept`, not that the machine ended: its folder may
+  be set wrong. The directory of a single host forgets the tree then; one that several hosts share does so only when
+  they share the storage too. The service relies on that and forgets the tree, unless a lost host may still have it. A root with
+  `PersistenceLevel.None` whose lost host never comes back stays there for good.
+- A due event of a tree a host could not resume is free for another host at once, and for the same host after a minute. A
+  host tries an event it still has again after a minute, whatever the failure was.
+- A failed read of the unfinished trees or of the due events is repeated each second. A host that is suspended, stopped or
+  disposed reads neither.
+- A host started at the address of a lost one does not send events to itself while the directory still names the lost one:
+  over HTTP the sender gets 503, over a pipe a failure.
+- A tree whose check points keep failing is unfinished again each time: the service offers it after a growing delay, up to 5 minutes.
+
 ## Known limitations
 
 - The storage of an invoked state machine whose removal fails after it ended stays on disk for good. Only roots are recorded
@@ -53,7 +95,12 @@ for the multi-instance mode.
   record of the invoke in the parent until the removal succeeded.
 - A check point that cannot be written ends the state machine with `CheckPointFailedException`. A root keeps its
   registration and storage and is resumed by the next start of the host from the check point written before (warning
-  15409); until then it does not run. An invoked state machine is not kept: its parent gets `error.invoke`.
+  15409); until then it does not run. An invoked state machine is not kept: its parent gets `error.invoke`. In a host on
+  demand the whole tree is suspended, whichever of its machines failed, and is unfinished (warning 15613): an event resumes it,
+  the next start of the host, or any host that shares the directory. All its machines go on after the resume.
+  **Open defect:** without the on-demand mode the machines the root invoked are destroyed, and the resumed root gets `error.invoke`. Repro:
+  `ContextCheckPointFailureDefectTest.CheckPointOfAParentFails_TheMachineItInvokedGoesOnAfterTheResume`, ignored.
+- A destroy wins over a failed check point: the machine runs its exit steps and is not kept (warning 15253).
 - A state machine with an action given as code has no definition the storage can keep. The host that resumes it registers
   the same `IStateMachine` in its container, and the resumed machine takes it instead of the stored definition; a host
   without it fails to resume the machine with `PersistenceException`. Nothing checks that the registered machine is the

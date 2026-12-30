@@ -19,8 +19,9 @@ namespace Xtate.Persistence;
 
 /// <summary>
 ///     Gives out the storages of the host and of its state machines; what a state machine keeps is in a partition of
-///     its own. A storage that several hosts share knows which host has a state machine in memory, and gives the
-///     partition of the machine only to that host.
+///     its own. One that several hosts share lets only the host that
+///     claimed a state machine last read, write and remove what the machine keeps: a check point or a removal by any
+///     other host fails with <see cref="StorageLockedException" /> too, also in a storage given out before.
 /// </summary>
 public interface IStorageProvider
 {

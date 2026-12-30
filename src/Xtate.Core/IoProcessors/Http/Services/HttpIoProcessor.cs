@@ -44,10 +44,26 @@ public class HttpIoProcessor() : IoProcessorBase(ioProcessorId: @"http://www.w3.
 
 		if (HttpController.TryMatchTarget(target, out var serviceId))
 		{
-			return InternalEventDispatcher.Dispatch(serviceId, routerEvent, token);
+			return DispatchInProcess(serviceId, target, routerEvent, token);
 		}
 
 		return HttpController.SendEvent(target, routerEvent, token);
+	}
+
+	/// <summary>A state machine that is in memory of another host gets the event there.</summary>
+	private async ValueTask DispatchInProcess(ServiceId serviceId,
+											  Uri target,
+											  IRouterEvent routerEvent,
+											  CancellationToken token)
+	{
+		try
+		{
+			await InternalEventDispatcher.Dispatch(serviceId, routerEvent, token).ConfigureAwait(false);
+		}
+		catch (StateMachineInAnotherHostException ex) when (HttpController.GetTargetInAnotherHost(ex, target) is { } targetInAnotherHost)
+		{
+			await HttpController.SendEvent(targetInAnotherHost, routerEvent, token).ConfigureAwait(false);
+		}
 	}
 
 	protected override FullUri CreateExternalServiceTarget(InvokeId invokeId) => HttpController.ToInvokeTarget(invokeId);

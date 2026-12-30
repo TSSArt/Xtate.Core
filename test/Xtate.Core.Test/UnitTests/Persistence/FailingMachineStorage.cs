@@ -43,6 +43,8 @@ internal sealed class FailingMachineStorage(CrashStorage inner) : IStorageProvid
 
 	private int _failEventsAfterContext;
 
+	private string? _failingPartition;
+
 	private string? _sparedPartition;
 
 #region Interface IStorageProvider
@@ -80,6 +82,13 @@ internal sealed class FailingMachineStorage(CrashStorage inner) : IStorageProvid
 		Volatile.Write(ref _failContext, value: 1);
 	}
 
+	/// <summary>The next check point of the context of the state machine with this session is not written.</summary>
+	public void FailNextContextCheckPointOf(SessionId sessionId)
+	{
+		Volatile.Write(ref _failingPartition, "sm-" + sessionId);
+		Volatile.Write(ref _failContext, value: 1);
+	}
+
 	/// <summary>The next shrink of a context fails.</summary>
 	public void FailNextContextShrink() => Volatile.Write(ref _failContextShrink, value: 1);
 
@@ -99,7 +108,7 @@ internal sealed class FailingMachineStorage(CrashStorage inner) : IStorageProvid
 
 	private void FailContextOnce(string? partition)
 	{
-		if (partition != Volatile.Read(ref _sparedPartition))
+		if (partition != Volatile.Read(ref _sparedPartition) && (Volatile.Read(ref _failingPartition) ?? partition) == partition)
 		{
 			FailOnce(ref _failContext);
 		}

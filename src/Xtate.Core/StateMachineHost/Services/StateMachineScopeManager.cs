@@ -55,6 +55,12 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 	private const int IgnoreUnhandledErrorsEventId = 14910;
 
+	/// <summary>
+	///     The results of the state machines that are being cleaned up: they may have left <see cref="_scopes" /> already,
+	///     while their storage is still being removed. In it before they leave there.
+	/// </summary>
+	private readonly ConcurrentDictionary<Task, ValueTuple> _inCleanup = new();
+
 	private ConcurrentDictionary<SessionId, (IServiceScope Scope, Task<IStateMachineController?> Controller, Task<DataModelValue> Result)>? _scopes = new();
 
 	public required ILogger<StateMachineScopeManager> LoggerBase { private get; [SetByIoC] init; }
@@ -158,7 +164,12 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 			await LoggerBase.Write(Level.Info, DestroyAllEventId, $@"Destroy all state machines. Count: [{scopes.Count:@count}]").ConfigureAwait(false);
 		}
 
-		await Task.WhenAll(DestroyTasks(reason)).ConfigureAwait(false);
+		var destroyed = Task.WhenAll(DestroyTasks(reason));
+
+		// Read after the scopes, as for a wait. How such a state machine ended is not a failure of this destroy.
+		var cleanedUp = _inCleanup.Keys.Select(static result => Task.WhenAny(result));
+
+		await Task.WhenAll([destroyed, .. cleanedUp]).ConfigureAwait(false);
 	}
 
 	public virtual ValueTask WaitAll() => new(Task.WhenAll(WaitTasks()));
@@ -209,7 +220,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 			try
 			{
-				await Cleanup(stateMachineClass, ex, isStarted: false).ConfigureAwait(false);
+				await CleanupInWait(stateMachineClass, ex, isStarted: false, resultTcs.Task).ConfigureAwait(false);
 			}
 			catch (Exception cleanupException)
 			{
@@ -287,7 +298,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 		try
 		{
-			await Cleanup(stateMachineClass, exception, isStarted: true).ConfigureAwait(false);
+			await CleanupInWait(stateMachineClass, exception, isStarted: true, resultTcs.Task).ConfigureAwait(false);
 		}
 		catch (Exception ex)
 		{
@@ -316,6 +327,27 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		}
 	}
 
+	/// <summary>
+	///     Who waits for the state machines, or destroys them all, waits for the cleanup too (<see cref="WaitAll" />,
+	///     <see cref="DestroyAll" />).
+	/// </summary>
+	private async ValueTask CleanupInWait(StateMachineClass stateMachineClass,
+										  Exception? exception,
+										  bool isStarted,
+										  Task result)
+	{
+		_inCleanup.TryAdd(result, default);
+
+		try
+		{
+			await Cleanup(stateMachineClass, exception, isStarted).ConfigureAwait(false);
+		}
+		finally
+		{
+			_inCleanup.TryRemove(result, out _);
+		}
+	}
+
 	private IEnumerable<Task> DestroyTasks(Exception? reason)
 	{
 		if (_scopes is not { } scopes)
@@ -329,17 +361,27 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		}
 	}
 
-	private IEnumerable<Task> WaitTasks()
+	private HashSet<Task> WaitTasks()
 	{
+		HashSet<Task> results = [];
+
 		if (_scopes is not { } scopes)
 		{
-			yield break;
+			return results;
 		}
 
 		foreach (var entry in scopes)
 		{
-			yield return entry.Value.Result;
+			results.Add(entry.Value.Result);
 		}
+
+		// Read after the scopes: a state machine is here before it leaves there.
+		foreach (var entry in _inCleanup)
+		{
+			results.Add(entry.Key);
+		}
+
+		return results;
 	}
 
 	protected virtual async ValueTask<IStateMachineController> Start(IServiceProvider serviceProvider, StateMachineClass stateMachineClass)

@@ -112,7 +112,7 @@ internal sealed class SharedServicesRecorder : IStateMachineDirectory, ISuspende
 
 	/// <summary>
 	///     The claims (<c>claimed:session</c>), the suspends of trees (<c>suspended:root</c>) and the failed resumes
-	///     (<c>resume-failed:root</c>) in the order they were told.
+	///     (<c>resume-failed:root</c>, <c>nothing-kept:root</c>) in the order they were told.
 	/// </summary>
 	public IReadOnlyList<string> Log
 	{
@@ -127,7 +127,9 @@ internal sealed class SharedServicesRecorder : IStateMachineDirectory, ISuspende
 
 #region Interface IStateMachineDirectory
 
-	public ValueTask<IReadOnlyList<SessionId>> GetUnfinishedTrees() => new([]);
+	public IAsyncEnumerable<SessionId> ReadLostTrees() => AsyncSequence.Of<SessionId>();
+
+	public IAsyncEnumerable<SessionId> ReadUnfinishedTrees() => AsyncSequence.Of<SessionId>();
 
 	public async ValueTask MachineEnded(SessionId sessionId)
 	{
@@ -160,11 +162,11 @@ internal sealed class SharedServicesRecorder : IStateMachineDirectory, ISuspende
 		}
 	}
 
-	public ValueTask ResumeFailed(SessionId rootSessionId)
+	public ValueTask ResumeFailed(SessionId rootSessionId, bool nothingKept)
 	{
 		lock (_scheduled)
 		{
-			_log.Add($"resume-failed:{rootSessionId.Value}");
+			_log.Add($"{(nothingKept ? "nothing-kept" : "resume-failed")}:{rootSessionId.Value}");
 		}
 
 		return default;

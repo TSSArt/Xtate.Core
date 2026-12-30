@@ -566,7 +566,7 @@ public class StateMachineInterpreter : IStateMachineInterpreter
 		return default;
 	}
 
-	private void ThrowIfDestroying()
+	protected void ThrowIfDestroying()
 	{
 		if (_stateMachineDestroyedException is { } exception)
 		{

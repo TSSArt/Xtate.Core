@@ -37,6 +37,8 @@ public class OnDemandStateMachineDispatcher : StateMachineDispatcher
 
 	public required IOnDemandStateMachineScopeManager ScopeManager { private get; [SetByIoC] init; }
 
+	public required IStateMachineDirectory StateMachineDirectory { private get; [SetByIoC] init; }
+
 	public required StateMachineTreeCollection StateMachineTreeCollection { private get; [SetByIoC] init; }
 
 	public required ILogger<OnDemandStateMachineDispatcher> Logger { private get; [SetByIoC] init; }
@@ -49,6 +51,10 @@ public class OnDemandStateMachineDispatcher : StateMachineDispatcher
 	/// <exception cref="EventRefusedException">
 	///     The tree of the state machine is being suspended with the host, or on demand, or the event is of an invoke of a
 	///     tree that suspends itself: the sender sends the event again.
+	/// </exception>
+	/// <exception cref="StateMachineInAnotherHostException">
+	///     The state machine is in memory of another host, also when this one has not stopped its own copy yet: the event
+	///     belongs there.
 	/// </exception>
 	public override async ValueTask Dispatch(SessionId sessionId, IIncomingEvent incomingEvent, CancellationToken token)
 	{
@@ -72,6 +78,17 @@ public class OnDemandStateMachineDispatcher : StateMachineDispatcher
 									$@"The tree of the state machine is just suspending itself: the event waits and resumes it. SessionId: [{sessionId:@sessionId}], EventName: [{incomingEvent.Name:@eventName}].")
 								.ConfigureAwait(false);
 				}
+			}
+			catch (StorageLockedException) when (tree is not null)
+			{
+				// The copy of the machine in this host is a stale one: it could not keep the event.
+				tree.RequestSuspend();
+
+				// The directory tells where the machine is, with all addresses of that host. When it is in no host, this
+				// one takes the event as soon as the stale copy is gone.
+				await StateMachineDirectory.FindRoot(sessionId).ConfigureAwait(false);
+
+				throw new EventRefusedException(Resources.Exception_StateMachineTreeIsBeingSuspended);
 			}
 
 			await tree.Ended.WaitAsync(token).ConfigureAwait(false);

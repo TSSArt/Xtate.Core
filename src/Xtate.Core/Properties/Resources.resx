@@ -733,6 +733,9 @@
   <data name="Exception_TargetValueIsMissed" xml:space="preserve">
     <value>Target value is missed.</value>
   </data>
+  <data name="Exception_EventIsRedirectedAgain" xml:space="preserve">
+    <value>Event is redirected a second time: its state machine is moving to another host.</value>
+  </data>
   <data name="Exception_InvalidTargetFormat" xml:space="preserve">
     <value>Invalid Target format.</value>
   </data>

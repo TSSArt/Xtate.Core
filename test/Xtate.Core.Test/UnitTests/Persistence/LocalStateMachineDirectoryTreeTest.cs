@@ -63,7 +63,7 @@ public class LocalStateMachineDirectoryTreeTest
 						   await AssertTreeOfRootIsKnown(directory);
 
 						   // An event resumes the idle tree, not the start of the host; the other tree was in memory when the host ended.
-						   Assert.AreSequenceEqual([OtherRoot], await directory.GetUnfinishedTrees());
+						   Assert.AreSequenceEqual([OtherRoot], await directory.ReadUnfinishedTrees().ReadAll());
 					   });
 		}
 
@@ -88,14 +88,14 @@ public class LocalStateMachineDirectoryTreeTest
 					   await Suspended(directory, Root, idle: false);
 
 					   // This host started it: it is not among the trees a previous host left.
-					   Assert.IsEmpty(await directory.GetUnfinishedTrees());
+					   Assert.IsEmpty(await directory.ReadUnfinishedTrees().ReadAll());
 				   });
 
 		for (var start = 1; start <= 2; start++)
 		{
 			await Stay(async directory =>
 					   {
-						   Assert.AreSequenceEqual([Root], await directory.GetUnfinishedTrees());
+						   Assert.AreSequenceEqual([Root], await directory.ReadUnfinishedTrees().ReadAll());
 						   Assert.AreEqual(Root, await directory.FindRoot(Child));
 					   });
 		}
@@ -104,12 +104,12 @@ public class LocalStateMachineDirectoryTreeTest
 				   {
 					   await directory.Claim(Root, Root);
 
-					   Assert.IsEmpty(await directory.GetUnfinishedTrees());
+					   Assert.IsEmpty(await directory.ReadUnfinishedTrees().ReadAll());
 
 					   await Suspended(directory, Root, idle: true);
 				   });
 
-		await Stay(async directory => Assert.IsEmpty(await directory.GetUnfinishedTrees()));
+		await Stay(async directory => Assert.IsEmpty(await directory.ReadUnfinishedTrees().ReadAll()));
 	}
 
 	[TestMethod]
@@ -122,7 +122,7 @@ public class LocalStateMachineDirectoryTreeTest
 					   await directory.Claim(Root, Root);
 				   });
 
-		await Stay(async directory => Assert.AreSequenceEqual([Root], await directory.GetUnfinishedTrees()));
+		await Stay(async directory => Assert.AreSequenceEqual([Root], await directory.ReadUnfinishedTrees().ReadAll()));
 	}
 
 	[TestMethod]
@@ -137,14 +137,14 @@ public class LocalStateMachineDirectoryTreeTest
 		await Stay(async directory =>
 				   {
 					   await directory.Claim(Root, Root);
-					   await directory.ResumeFailed(Root);
+					   await directory.ResumeFailed(Root, nothingKept: false);
 
 					   Assert.AreEqual(Root, await directory.FindRoot(Root));
 				   });
 
 		for (var start = 1; start <= 2; start++)
 		{
-			await Stay(async directory => Assert.AreSequenceEqual([Root], await directory.GetUnfinishedTrees()));
+			await Stay(async directory => Assert.AreSequenceEqual([Root], await directory.ReadUnfinishedTrees().ReadAll()));
 		}
 	}
 
@@ -157,19 +157,19 @@ public class LocalStateMachineDirectoryTreeTest
 					   await directory.Claim(Root, Child);
 					   await Suspended(directory, Root, idle: true);
 					   await directory.Claim(Root, Root);
-					   await directory.ResumeFailed(Root);
+					   await directory.ResumeFailed(Root, nothingKept: false);
 				   });
 
 		// The second failure is in the next host: what the tree was before the resume is known there too.
 		await Stay(async directory =>
 				   {
 					   await directory.Claim(Root, Root);
-					   await directory.ResumeFailed(Root);
+					   await directory.ResumeFailed(Root, nothingKept: false);
 				   });
 
 		await Stay(async directory =>
 				   {
-					   Assert.IsEmpty(await directory.GetUnfinishedTrees());
+					   Assert.IsEmpty(await directory.ReadUnfinishedTrees().ReadAll());
 					   Assert.AreEqual(Root, await directory.FindRoot(Child));
 				   });
 	}
@@ -195,7 +195,7 @@ public class LocalStateMachineDirectoryTreeTest
 					   Assert.IsNull(await directory.FindRoot(Root));
 					   Assert.IsNull(await directory.FindRoot(Child));
 					   Assert.AreEqual(OtherRoot, await directory.FindRoot(OtherRoot));
-					   Assert.IsEmpty(await directory.GetUnfinishedTrees());
+					   Assert.IsEmpty(await directory.ReadUnfinishedTrees().ReadAll());
 				   });
 
 		// The other root and its tree, which is suspended for having nothing to do.
@@ -218,14 +218,14 @@ public class LocalStateMachineDirectoryTreeTest
 					   await directory.MachineEnded(Root);
 
 					   Assert.IsNull(await directory.FindRoot(Child));
-					   Assert.IsEmpty(await directory.GetUnfinishedTrees());
+					   Assert.IsEmpty(await directory.ReadUnfinishedTrees().ReadAll());
 				   });
 
 		await Stay(async directory =>
 				   {
 					   Assert.IsNull(await directory.FindRoot(Root));
 					   Assert.IsNull(await directory.FindRoot(Child));
-					   Assert.IsEmpty(await directory.GetUnfinishedTrees());
+					   Assert.IsEmpty(await directory.ReadUnfinishedTrees().ReadAll());
 				   });
 
 		Assert.AreEqual(expected: 0, await CountRecords());

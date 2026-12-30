@@ -188,7 +188,7 @@ internal sealed class PersistedTestHost : IAsyncDisposable
 	}
 
 	[InstantiatedByIoC]
-	private sealed class StateWitness : INotifyStateChanged
+	internal sealed class StateWitness : INotifyStateChanged
 	{
 		public required InterpreterStates States { private get; [SetByIoC] init; }
 

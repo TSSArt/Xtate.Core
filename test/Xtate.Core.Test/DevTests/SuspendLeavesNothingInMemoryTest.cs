@@ -150,7 +150,9 @@ public class SuspendLeavesNothingInMemoryTest
 	{
 	#region Interface IStateMachineDirectory
 
-		public ValueTask<IReadOnlyList<SessionId>> GetUnfinishedTrees() => new([]);
+		public IAsyncEnumerable<SessionId> ReadLostTrees() => AsyncSequence.Of<SessionId>();
+
+		public IAsyncEnumerable<SessionId> ReadUnfinishedTrees() => AsyncSequence.Of<SessionId>();
 
 		public ValueTask Claim(SessionId rootSessionId, SessionId sessionId) => default;
 
@@ -158,7 +160,7 @@ public class SuspendLeavesNothingInMemoryTest
 
 		public ValueTask MachineEnded(SessionId sessionId) => default;
 
-		public ValueTask ResumeFailed(SessionId rootSessionId) => default;
+		public ValueTask ResumeFailed(SessionId rootSessionId, bool nothingKept) => default;
 
 		public ValueTask TreeSuspended(SessionId rootSessionId, IReadOnlyList<SessionId> sessionIds, bool idle) => default;
 

@@ -133,4 +133,51 @@ public class QueueAndScopeLifecycleTest
 		await manager.Destroy(machine.SessionId);
 		resource.Verify(static value => value.Dispose(), Times.Once);
 	}
+
+	/// <summary>The session is free already, and what the state machine kept is still being removed.</summary>
+	[TestMethod]
+	[Timeout(30000)]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task WaitAllAndDestroyAll_WaitForTheCleanupOfAStateMachineThatLeftTheMemory(bool destroy)
+	{
+		var controller = Mock.Of<IStateMachineController>(value => value.GetResult() == new ValueTask<DataModelValue>(new DataModelValue("completed")));
+		await using var container = Container.Create(services => services.AddShared<IStateMachineController>(SharedWithin.Scope, _ => controller));
+		await using var manager = new SlowCleanup
+								  {
+									  HostXIncludeOptions = null,
+									  HostUnhandledErrorBehaviour = null,
+									  LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
+									  DisposeToken = new DisposeToken(),
+									  ServiceScopeFactory = await container.GetRequiredService<IServiceScopeFactory>(),
+									  StateMachineCollection = new StateMachineCollection(),
+									  TaskMonitor = Mock.Of<ITaskMonitor>()
+								  };
+
+		await manager.Start(new RuntimeStateMachine(Mock.Of<IStateMachine>()) { SessionId = SessionId.FromString("slow-cleanup") }, SecurityContext.Standard);
+		await manager.Left.Task;
+
+		var waiting = (destroy ? manager.DestroyAll() : manager.WaitAll()).AsTask();
+
+		Assert.IsFalse(waiting.IsCompleted);
+
+		manager.Removed.SetResult();
+		await waiting;
+	}
+
+	private sealed class SlowCleanup : StateMachineScopeManager
+	{
+		/// <summary>Completes when the state machine is not in memory any more.</summary>
+		public TaskCompletionSource Left { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		public TaskCompletionSource Removed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		protected override async ValueTask Cleanup(StateMachineClass stateMachineClass, Exception? exception, bool isStarted)
+		{
+			await base.Cleanup(stateMachineClass, exception, isStarted);
+
+			Left.SetResult();
+			await Removed.Task;
+		}
+	}
 }

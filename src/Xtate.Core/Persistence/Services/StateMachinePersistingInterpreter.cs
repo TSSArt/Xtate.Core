@@ -36,6 +36,8 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 
 	private const int ShrinkFailedEventId = 15252;
 
+	private const int DestroyedWithoutCheckPointEventId = 15253;
+
 	/// <summary>
 	///     Whether the machine outlives its stay in memory. One that does not (<see cref="PersistenceLevel.None" />) is
 	///     destroyed by a suspend.
@@ -101,6 +103,12 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 			throw new StateMachineSuspendedException(Resources.Exception_StateMachineHasBeenSuspended) { Owner = _owner };
 		}
 	}
+
+	/// <summary>
+	///     What the storage refuses because another host has the machine is no error of the machine, which would go on with
+	///     it, or end by it: this copy of the machine stops.
+	/// </summary>
+	protected override bool IsError(Exception ex) => !StorageLockedException.IsCauseOf(ex) && base.IsError(ex);
 
 	protected override ValueTask HandleMainLoopException(Exception ex) =>
 		ex.GetBaseException() is StateMachineSuspendedException se && se.IsOwnedBy(_owner)
@@ -307,6 +315,18 @@ public class StateMachinePersistingInterpreter : StateMachineInterpreter
 		}
 		catch (Exception ex) when (!_exiting)
 		{
+			try
+			{
+				ThrowIfDestroying();
+			}
+			catch (StateMachineDestroyedException)
+			{
+				await PersistingLogger.Write(Level.Warning, DestroyedWithoutCheckPointEventId, message: @"Check point of the state machine is not written, the state machine is being destroyed.", ex)
+									  .ConfigureAwait(false);
+
+				throw;
+			}
+
 			throw new CheckPointFailedException(ex.Message, ex);
 		}
 

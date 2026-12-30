@@ -35,7 +35,9 @@ public interface ISuspendedEventScheduler
 	/// <summary>
 	///     The events for this host whose time has come, each one once, as they become due. The sequence ends when the host
 	///     is suspended or gone. An event stays kept until <see cref="CompleteEvent" />: one that was not completed is given
-	///     to the host that starts next.
+	///     to the host that starts next, and to a host that reads again after a failure. When another host claims the tree
+	///     meanwhile, a shared scheduler gives the event to that host, and the <see cref="DueEvent.Token" /> of the first
+	///     one is cancelled.
 	/// </summary>
 	IAsyncEnumerable<DueEvent> ReadDueEvents();
 
@@ -52,6 +54,9 @@ public interface ISuspendedEventScheduler
 	/// </summary>
 	/// <param name="sessionId">The session of the state machine that sends the events.</param>
 	/// <param name="scheduledEvents">The delayed events the state machine hands over.</param>
+	/// <exception cref="StateMachineInAnotherHostException">
+	///     The tree is not in this host any more: the host that has it has its delayed events too.
+	/// </exception>
 	ValueTask TakeOver(SessionId sessionId, IReadOnlyList<PersistedScheduledEvent> scheduledEvents);
 
 	/// <summary>

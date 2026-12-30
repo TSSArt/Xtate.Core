@@ -21,6 +21,7 @@ using Xtate.Core.Test.UnitTests.Persistence;
 using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.ExternalServices;
+using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.Logging;
 using Xtate.Persistence;
@@ -215,6 +216,100 @@ public class ContextCheckPointFailureDefectTest
 		await result.GetResult();
 
 		Assert.AreEqual(expected: "probe-in-t", host.Labels.ToString());
+	}
+
+	/// <summary>A destroy is an order to end the machine: a failure that comes after it does not leave the machine to a resume.</summary>
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(60000)]
+	public async Task CheckPointFailsAfterTheDestroyWasRequested_TheMachineExitsAndNothingIsKept()
+	{
+		const string busy = """
+							<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="s">
+							  <state id="s">
+							    <onexit><log label="s-exit" /></onexit>
+							    <transition event="go"><log label="busy" /></transition>
+							  </state>
+							</scxml>
+							""";
+
+		var sessionId = SessionId.FromString("context-checkpoint-failure-after-destroy");
+		var crashStorage = new CrashStorage();
+		var storage = new FailingMachineStorage(crashStorage);
+		await using var host = new PersistedTestHost(storage, PersistenceLevel.ExecutableAction);
+		var result = await host.Start(busy, sessionId);
+		await host.States.WaitFor(state: "Waiting", count: 1);
+
+		host.Labels.Hold("busy");
+		await host.Send(sessionId, name: "go");
+		await host.Labels.WaitFor(label: "busy", count: 1);
+
+		var dispatcher = await host.GetService<IStateMachineDispatcher>();
+		var destroy = dispatcher.Destroy(sessionId).AsTask();
+		storage.FailNextContextCheckPoint();
+		host.Labels.Release();
+
+		await destroy;
+		await Assert.ThrowsExactlyAsync<StateMachineDestroyedException>(async () => await result.GetResult());
+		await crashStorage.WaitForRemoval("sm-" + sessionId);
+		Assert.AreEqual(expected: "busy, s-exit", host.Labels.ToString());
+	}
+
+	/// <summary>The parent tells its child each <c>go</c>; the child tells whether it is still where it was.</summary>
+	internal const string ParentWithChild = """
+											<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="a">
+											  <state id="a">
+											    <invoke id="c" type="scxml">
+											      <content>
+											        <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="first">
+											          <state id="first">
+											            <transition event="ping" target="second"><log label="child-first" /></transition>
+											          </state>
+											          <state id="second">
+											            <transition event="ping"><log label="child-second" /></transition>
+											          </state>
+											        </scxml>
+											      </content>
+											    </invoke>
+											    <transition event="go"><send event="ping" target="#_c" /></transition>
+											    <transition event="touch"><log label="touch" /></transition>
+											    <transition event="error"><log label="error" /></transition>
+											  </state>
+											</scxml>
+											""";
+
+	[TestMethod]
+	[Ignore("PersistedStateMachineScopeManager.Cleanup keeps the root whose check point failed, but the machines it invoked are destroyed with their storage: the resumed root gets error.invoke")]
+	[DoNotParallelize]
+	[Timeout(60000)]
+	public async Task CheckPointOfAParentFails_TheMachineItInvokedGoesOnAfterTheResume()
+	{
+		var sessionId = SessionId.FromString("context-checkpoint-failure-parent");
+		var storage = new FailingMachineStorage(new CrashStorage());
+		CrashStorage kept;
+
+		await using (var host = new PersistedTestHost(storage))
+		{
+			var result = await host.Start(ParentWithChild, sessionId);
+			await host.Send(sessionId, name: "go");
+			await host.Labels.WaitFor(label: "child-first", count: 1);
+			await host.States.WaitForWaiting(2);
+
+			storage.FailNextContextCheckPointOf(sessionId);
+			await host.Send(sessionId, name: "touch");
+			await Assert.ThrowsExactlyAsync<CheckPointFailedException>(async () => await result.GetResult());
+			await (await host.GetService<IPersistedStateMachineScopeManager>()).SuspendAll();
+
+			kept = await storage.Copy();
+		}
+
+		await using var resumed = new PersistedTestHost(kept);
+		await resumed.Resume();
+		await resumed.Labels.WaitFor(label: "touch", count: 1);
+		await resumed.Send(sessionId, name: "go");
+		await resumed.Labels.WaitForAny("child-first", "child-second", "error");
+
+		Assert.AreEqual(expected: "touch, child-second", resumed.Labels.ToString());
 	}
 
 	/// <summary>Works until it is cancelled, and tells in the labels of the host when it is restored and when it runs.</summary>

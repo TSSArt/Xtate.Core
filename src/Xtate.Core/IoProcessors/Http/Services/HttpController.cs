@@ -165,6 +165,24 @@ public class HttpController
 		return true;
 	}
 
+	/// <summary>
+	///     The target of this host in the host that has the state machine; <see langword="null" /> when no HTTP address of
+	///     that host is known, or it is the address of this host.
+	/// </summary>
+	public Uri? GetTargetInAnotherHost(StateMachineInAnotherHostException exception, Uri target) =>
+		GetHostUri(exception) is { } hostUri && !IsOwnAddress(hostUri) ? new Uri(hostUri, _base.MakeRelativeUri(target)) : null;
+
+	private static Uri? GetHostUri(StateMachineInAnotherHostException exception) => exception.GetHostUri(Uri.UriSchemeHttps) ?? exception.GetHostUri(Uri.UriSchemeHttp);
+
+	/// <summary>
+	///     The state machine is in the host that had the address of this one before: this one was started in its place, and
+	///     the directory does not know yet that the other one is gone.
+	/// </summary>
+	private bool IsInPreviousHost(Exception exception) => exception is StateMachineInAnotherHostException inAnotherHost && GetHostUri(inAnotherHost) is { } hostUri && IsOwnAddress(hostUri);
+
+	/// <summary>Told by what is sent there: with and without the last segment it may be the same address.</summary>
+	private bool IsOwnAddress(Uri hostUri) => new Uri(hostUri, SessionPrefix) == _sessionBase;
+
 	public async ValueTask SendEvent(Uri target, IRouterEvent routerEvent, CancellationToken token)
 	{
 		var content = GetContent(routerEvent, out var eventNameInContent);
@@ -348,16 +366,27 @@ public class HttpController
 
 			return new HttpEventResponse(ex.StatusCode);
 		}
-		catch (StateMachineInAnotherHostException ex) when (ex.HostUri is { } hostUri)
+		catch (StateMachineInAnotherHostException ex) when (GetTargetInAnotherHost(ex, url) is { } location)
 		{
 			await Logger.Write(
 							Level.Info,
 							RedirectedEventId,
-							$@"Event is for a state machine in another host, the sender is redirected. TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent?.Name:@eventName}], Host: [{hostUri.ToLogString():@host}]")
+							$@"Event is for a state machine in another host, the sender is redirected. TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent?.Name:@eventName}], Location: [{location.ToLogString():@location}]")
 						.ConfigureAwait(false);
 
 			// The event belongs to the host with this address: the sender repeats the request there, as it is.
-			return new HttpEventResponse(HttpStatusCode.TemporaryRedirect, new Uri(hostUri, _base.MakeRelativeUri(url)));
+			return new HttpEventResponse(HttpStatusCode.TemporaryRedirect, location);
+		}
+		catch (Exception ex) when (ex is EventRefusedException || IsInPreviousHost(ex))
+		{
+			await Logger.Write(
+							Level.Info,
+							RefusedEventId,
+							$@"Event is not taken, the sender sends it again later. TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent?.Name:@eventName}], SendId: [{incomingEvent?.SendId:@sendId}], Reason: [{ex.Message:@reason}]")
+						.ConfigureAwait(false);
+
+			// The event was not taken, and the sender sends it again later.
+			return new HttpEventResponse(HttpStatusCode.ServiceUnavailable);
 		}
 		catch (StateMachineInAnotherHostException ex)
 		{
@@ -370,17 +399,6 @@ public class HttpController
 
 			// The event belongs to another host, and which one is not known.
 			return new HttpEventResponse(MisdirectedRequest);
-		}
-		catch (EventRefusedException ex)
-		{
-			await Logger.Write(
-							Level.Info,
-							RefusedEventId,
-							$@"Event is not taken, the sender sends it again later. TargetServiceId: [{targetServiceId:@targetServiceId}], EventName: [{incomingEvent?.Name:@eventName}], SendId: [{incomingEvent?.SendId:@sendId}], Reason: [{ex.Message:@reason}]")
-						.ConfigureAwait(false);
-
-			// The event was not taken, and the sender sends it again later.
-			return new HttpEventResponse(HttpStatusCode.ServiceUnavailable);
 		}
 		catch (Exception ex)
 		{

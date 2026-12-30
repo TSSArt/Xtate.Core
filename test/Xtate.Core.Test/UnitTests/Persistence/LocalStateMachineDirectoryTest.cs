@@ -103,7 +103,7 @@ public class LocalStateMachineDirectoryTest
 			await directory.Claim(root, root);
 			await directory.TreeSuspended(root, [root], idle: true);
 			await directory.Claim(root, root);
-			await directory.ResumeFailed(root);
+			await directory.ResumeFailed(root, nothingKept: false);
 		}
 
 		await using (var storage = await Open())
@@ -113,7 +113,7 @@ public class LocalStateMachineDirectoryTest
 			Assert.AreEqual(root, await directory.FindRoot(root));
 
 			// Suspended for having nothing to do, as before the resume: an event resumes it, not the start of the host.
-			Assert.IsEmpty(await directory.GetUnfinishedTrees());
+			Assert.IsEmpty(await directory.ReadUnfinishedTrees().ReadAll());
 		}
 	}
 
@@ -133,11 +133,11 @@ public class LocalStateMachineDirectoryTest
 		{
 			using var directory = await Create(storage);
 
-			Assert.AreSequenceEqual([root], await directory.GetUnfinishedTrees());
+			Assert.AreSequenceEqual([root], await directory.ReadUnfinishedTrees().ReadAll());
 
 			await directory.Claim(root, root);
 
-			Assert.IsEmpty(await directory.GetUnfinishedTrees());
+			Assert.IsEmpty(await directory.ReadUnfinishedTrees().ReadAll());
 		}
 	}
 
@@ -151,7 +151,7 @@ public class LocalStateMachineDirectoryTest
 
 		await directory.Claim(root, root);
 
-		Assert.IsEmpty(await directory.GetUnfinishedTrees());
+		Assert.IsEmpty(await directory.ReadUnfinishedTrees().ReadAll());
 	}
 
 	[TestMethod]

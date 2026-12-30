@@ -113,11 +113,30 @@ public class HttpControllerReceiveCoverageTest
 	{
 		var dispatcher = new Mock<IExternalEventDispatcher<HttpIoProcessor>>();
 		dispatcher.Setup(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()))
-				  .Throws(new StateMachineInAnotherHostException(message: "in another host", new Uri("http://other.example:8080/scxml/")));
+				  .Throws(new StateMachineInAnotherHostException(message: "in another host", [new Uri("http://other.example:8080/scxml/")]));
 
 		var location = await Exchange(kind: "text", dispatcher.Object, HttpStatusCode.TemporaryRedirect);
 
 		Assert.AreEqual(expected: "http://other.example:8080/scxml/session/receiver?_scxmleventname=query.event", location?.AbsoluteUri);
+	}
+
+	/// <summary>This host was started in place of one that is gone, and the directory still names that one.</summary>
+	[TestMethod]
+	[DataRow("https://machines.example/app/", "https://machines.example/app/session/receiver")]
+	[DataRow("https://machines.example/app", "https://machines.example/session/receiver")]
+	public async Task StateMachineAtTheAddressOfThisHostReturnsServiceUnavailable(string publicBaseUrl, string target)
+	{
+		var dispatcher = new Mock<IExternalEventDispatcher<HttpIoProcessor>>();
+		var exception = new StateMachineInAnotherHostException(message: "in another host", [new Uri(publicBaseUrl)]);
+		dispatcher.Setup(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>())).Throws(exception);
+		var controller = CreateController(new HttpIoProcessorOptions { PublicBaseUrl = publicBaseUrl }, dispatcher.Object);
+
+		var response = await controller.ReceiveEvent(
+			CreateTextRequest(target + "?_scxmleventname=order.paid", contentType: "text/plain", [0x61]), CancellationToken.None);
+
+		Assert.AreEqual(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+		Assert.IsNull(response.Location);
+		Assert.IsNull(controller.GetTargetInAnotherHost(exception, new Uri(target)));
 	}
 
 	[TestMethod]
@@ -224,7 +243,7 @@ public class HttpControllerReceiveCoverageTest
 	{
 		var dispatcher = new Mock<IExternalEventDispatcher<HttpIoProcessor>>();
 		dispatcher.Setup(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>()))
-				  .Throws(new StateMachineInAnotherHostException(message: "in another host", new Uri("https://other.example/scxml/")));
+				  .Throws(new StateMachineInAnotherHostException(message: "in another host", [new Uri("https://other.example/scxml/")]));
 		var controller = CreateController(new HttpIoProcessorOptions { PublicBaseUrl = "https://machines.example/app/", AcceptAnyHost = true }, dispatcher.Object);
 
 		var response = await controller.ReceiveEvent(
