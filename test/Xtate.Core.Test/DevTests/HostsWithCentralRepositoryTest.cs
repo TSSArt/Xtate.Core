@@ -1078,9 +1078,9 @@ public class HostsWithCentralRepositoryTest
 
 	#region Interface IStorageProvider
 
-		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key)
+		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key)
 		{
-			var storage = await storageProvider.GetTransactionalStorage(partition, key);
+			var storage = await storageProvider.GetTransactionalStorage(partition, section, key);
 
 			try
 			{
@@ -1096,9 +1096,9 @@ public class HostsWithCentralRepositoryTest
 			return storage;
 		}
 
-		public ValueTask RemoveTransactionalStorage(string? partition, string key) => storageProvider.RemoveTransactionalStorage(partition, key);
+		public ValueTask RemoveTransactionalStorage(string? partition, string? section, string key) => storageProvider.RemoveTransactionalStorage(partition, section, key);
 
-		public ValueTask RemoveAllTransactionalStorage(string? partition) => storageProvider.RemoveAllTransactionalStorage(partition);
+		public ValueTask RemoveAllTransactionalStorage(string? partition, string? section) => storageProvider.RemoveAllTransactionalStorage(partition, section);
 
 	#endregion
 	}
@@ -1111,25 +1111,25 @@ public class HostsWithCentralRepositoryTest
 
 	#region Interface IStorageProvider
 
-		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key)
+		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key)
 		{
 			Connection.ThrowIfLocked(partition);
 
-			return new OwnedStorage(await storageProvider.GetTransactionalStorage(partition, key), () => Connection.ThrowIfLocked(partition));
+			return new OwnedStorage(await storageProvider.GetTransactionalStorage(partition, section, key), () => Connection.ThrowIfLocked(partition));
 		}
 
-		public ValueTask RemoveTransactionalStorage(string? partition, string key)
+		public ValueTask RemoveTransactionalStorage(string? partition, string? section, string key)
 		{
 			Connection.ThrowIfLocked(partition);
 
-			return storageProvider.RemoveTransactionalStorage(partition, key);
+			return storageProvider.RemoveTransactionalStorage(partition, section, key);
 		}
 
-		public ValueTask RemoveAllTransactionalStorage(string? partition)
+		public ValueTask RemoveAllTransactionalStorage(string? partition, string? section)
 		{
 			Connection.ThrowIfLocked(partition);
 
-			return storageProvider.RemoveAllTransactionalStorage(partition);
+			return storageProvider.RemoveAllTransactionalStorage(partition, section);
 		}
 
 	#endregion

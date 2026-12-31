@@ -159,7 +159,7 @@ public class SharedMemoryStreamsCoverageTest
 	[TestMethod]
 	public async Task InMemoryStorageProviderCreatesAndRemovesPartitionedStorage()
 	{
-		var streams = new SharedMemoryStreams<(string? Partition, string Key)>();
+		var streams = new SharedMemoryStreams<(string? Partition, string? Section, string Key)>();
 		var transactionalStorage = Mock.Of<ITransactionalStorage>();
 		Stream? capturedStream = null;
 		var provider = new InMemoryStorageProvider
@@ -173,19 +173,19 @@ public class SharedMemoryStreamsCoverageTest
 														 }
 					   };
 
-		Assert.AreSame(transactionalStorage, await provider.GetTransactionalStorage(partition: "partition", key: "key"));
+		Assert.AreSame(transactionalStorage, await provider.GetTransactionalStorage(partition: "partition", section: null, key: "key"));
 		Assert.IsNotNull(capturedStream);
 		capturedStream.Dispose();
-		await provider.RemoveTransactionalStorage(partition: "partition", key: "key");
-		Assert.IsFalse(streams.Delete(("partition", "key")));
+		await provider.RemoveTransactionalStorage(partition: "partition", section: null, key: "key");
+		Assert.IsFalse(streams.Delete(("partition", null, "key")));
 
-		streams.OpenWrite(("partition", "one")).Dispose();
-		streams.OpenWrite(("partition", "two")).Dispose();
-		streams.OpenWrite(("other", "three")).Dispose();
-		await provider.RemoveAllTransactionalStorage("partition");
-		Assert.IsFalse(streams.Delete(("partition", "one")));
-		Assert.IsFalse(streams.Delete(("partition", "two")));
-		Assert.IsTrue(streams.Delete(("other", "three")));
+		streams.OpenWrite(("partition", null, "one")).Dispose();
+		streams.OpenWrite(("partition", null, "two")).Dispose();
+		streams.OpenWrite(("other", null, "three")).Dispose();
+		await provider.RemoveAllTransactionalStorage("partition", section: null);
+		Assert.IsFalse(streams.Delete(("partition", null, "one")));
+		Assert.IsFalse(streams.Delete(("partition", null, "two")));
+		Assert.IsTrue(streams.Delete(("other", null, "three")));
 	}
 
 #if NETCOREAPP2_0_OR_GREATER

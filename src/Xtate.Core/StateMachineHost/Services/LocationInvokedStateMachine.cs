@@ -39,6 +39,12 @@ public class LocationInvokedStateMachine : LocationStateMachine, IInvokedStateMa
 
 #endregion
 
+#region Interface IInvokedStateMachine
+
+	public required SessionId RootSessionId { get; init; }
+
+#endregion
+
 #region Interface IParentStateMachineSessionId
 
 	public required SessionId ParentSessionId { get; init; }

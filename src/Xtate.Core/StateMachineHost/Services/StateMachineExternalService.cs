@@ -74,6 +74,9 @@ public class StateMachineExternalService : ExternalServiceBase, IEventDispatcher
 
 	public SessionId ParentSessionId => ParentStateMachineSessionId.SessionId;
 
+	/// <summary>The root of the tree of the machine that invokes: the invoked machine is in the same tree.</summary>
+	protected SessionId RootSessionId => ParentStateMachineSessionId.RootSessionId;
+
 	public FullUri Type => ExternalServiceType.Type;
 
 	[SetByIoC]
@@ -158,6 +161,7 @@ public class StateMachineExternalService : ExternalServiceBase, IEventDispatcher
 								{
 									SessionId = SessionId,
 									ParentSessionId = ParentSessionId,
+									RootSessionId = RootSessionId,
 									InvokeId = InvokeId,
 									Type = Type,
 									Location = StateMachineLocation.Location!,
@@ -174,6 +178,7 @@ public class StateMachineExternalService : ExternalServiceBase, IEventDispatcher
 								{
 									SessionId = SessionId,
 									ParentSessionId = ParentSessionId,
+									RootSessionId = RootSessionId,
 									InvokeId = InvokeId,
 									Type = Type,
 									Arguments = Parameters,

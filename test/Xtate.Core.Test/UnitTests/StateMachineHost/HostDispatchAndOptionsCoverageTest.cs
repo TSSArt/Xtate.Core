@@ -67,7 +67,7 @@ public class HostDispatchAndOptionsCoverageTest
 		var parentSessionId = SessionId.FromString("parent");
 		var invokeId = InvokeId.FromString(invokeId: "child", uniqueInvokeId: "unique-child");
 		var type = new FullUri("scxml");
-		var child = new ScxmlStringInvokedStateMachine(scxml) { ParentSessionId = parentSessionId, InvokeId = invokeId, Type = type };
+		var child = new ScxmlStringInvokedStateMachine(scxml) { ParentSessionId = parentSessionId, RootSessionId = parentSessionId, InvokeId = invokeId, Type = type };
 
 		var services = new ServiceCollection();
 		child.AddServices(services);
@@ -188,12 +188,14 @@ public class HostDispatchAndOptionsCoverageTest
 		var fromString = new LocationInvokedStateMachine(baseUri, relativeUri: "child.scxml")
 						 {
 							 ParentSessionId = parentSessionId,
+							 RootSessionId = parentSessionId,
 							 InvokeId = invokeId,
 							 Type = type
 						 };
 		var fromUri = new LocationInvokedStateMachine(baseUri, new Uri(uriString: "second.scxml", UriKind.Relative))
 					  {
 						  ParentSessionId = parentSessionId,
+						  RootSessionId = parentSessionId,
 						  InvokeId = invokeId,
 						  Type = type
 					  };

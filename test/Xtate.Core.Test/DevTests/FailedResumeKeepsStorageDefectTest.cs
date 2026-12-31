@@ -93,7 +93,7 @@ public class FailedResumeKeepsStorageDefectTest
 
 		Assert.IsTrue(storageProvider.ContainsPartition(partition));
 
-		var failingStorage = new FailOnceStorage(storageProvider, failing => failing == partition);
+		var failingStorage = new FailOnceStorage(storageProvider, (failing, _) => failing == partition);
 
 		await using (var failingContainer = CreateContainer(failingStorage, persistenceOptions, labels))
 		{
@@ -134,7 +134,7 @@ public class FailedResumeKeepsStorageDefectTest
 		var persistenceOptions = Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState);
 		var sessionId = SessionId.FromString(@"failed-resume-on-demand-keeps-storage");
 		var labels = new Labels();
-		var failingStorage = new FailOnceStorage(storageProvider, failing => failing == "sm-" + sessionId, armed: false);
+		var failingStorage = new FailOnceStorage(storageProvider, (failing, _) => failing == "sm-" + sessionId, armed: false);
 
 		await using var container = Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
 																											 {
@@ -198,7 +198,7 @@ public class FailedResumeKeepsStorageDefectTest
 		}
 
 		// The resume of the parent succeeds; the resume of the invoked machine fails, so the parent gets an error and ends.
-		var failingStorage = new FailOnceStorage(storageProvider, failing => IsMachinePartition(failing) && failing != "sm-" + sessionId);
+		var failingStorage = new FailOnceStorage(storageProvider, (_, section) => section is not null);
 
 		await using (var secondContainer = CreateContainer(failingStorage, persistenceOptions, labels))
 		{
@@ -225,7 +225,7 @@ public class FailedResumeKeepsStorageDefectTest
 		var persistenceOptions = Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState);
 		var sessionId = SessionId.FromString(@"failed-resume-on-demand-of-invoked-machine");
 		var labels = new Labels();
-		var failingStorage = new FailOnceStorage(storageProvider, failing => IsMachinePartition(failing) && failing != "sm-" + sessionId, armed: false);
+		var failingStorage = new FailOnceStorage(storageProvider, (_, section) => section is not null, armed: false);
 
 		await using var container = Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
 																											 {
@@ -273,28 +273,28 @@ public class FailedResumeKeepsStorageDefectTest
 																		 });
 
 	/// <summary>
-	///     Fails the first read of the persisted definition of a machine in a failing partition once it is armed, like a
+	///     Fails the first read of the persisted definition of a machine in a failing partition or section once it is armed, like a
 	///     transient I/O error.
 	/// </summary>
-	private sealed class FailOnceStorage(IStorageProvider inner, Func<string?, bool> isFailing, bool armed = true) : IStorageProvider
+	private sealed class FailOnceStorage(IStorageProvider inner, Func<string?, string?, bool> isFailing, bool armed = true) : IStorageProvider
 	{
 		private int _failed = armed ? 0 : 1;
 
 	#region Interface IStorageProvider
 
-		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key)
+		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key)
 		{
-			if (isFailing(partition) && key == @"smd" && Interlocked.Exchange(ref _failed, value: 1) == 0)
+			if (isFailing(partition, section) && key == @"smd" && Interlocked.Exchange(ref _failed, value: 1) == 0)
 			{
 				throw new IOException(@"Transient storage failure.");
 			}
 
-			return inner.GetTransactionalStorage(partition, key);
+			return inner.GetTransactionalStorage(partition, section, key);
 		}
 
-		public ValueTask RemoveTransactionalStorage(string? partition, string key) => inner.RemoveTransactionalStorage(partition, key);
+		public ValueTask RemoveTransactionalStorage(string? partition, string? section, string key) => inner.RemoveTransactionalStorage(partition, section, key);
 
-		public ValueTask RemoveAllTransactionalStorage(string? partition) => inner.RemoveAllTransactionalStorage(partition);
+		public ValueTask RemoveAllTransactionalStorage(string? partition, string? section) => inner.RemoveAllTransactionalStorage(partition, section);
 
 	#endregion
 

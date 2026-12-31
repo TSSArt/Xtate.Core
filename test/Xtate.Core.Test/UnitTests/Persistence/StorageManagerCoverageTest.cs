@@ -30,26 +30,26 @@ public class StorageManagerCoverageTest
 	{
 		var storage = Mock.Of<ITransactionalStorage>();
 		var provider = new Mock<IStorageProvider>();
-		provider.Setup(static item => item.GetTransactionalStorage(It.IsAny<string?>(), It.IsAny<string>())).Returns(new ValueTask<ITransactionalStorage>(storage));
+		provider.Setup(static item => item.GetTransactionalStorage(It.IsAny<string?>(), null, It.IsAny<string>())).Returns(new ValueTask<ITransactionalStorage>(storage));
 		var sessionId = SessionId.FromString("storage-session");
 		var manager = new StorageManager
 					  {
 						  PersistenceOptions = null,
 						  StreamStorageFactory = _ => throw new NotSupportedException(),
 						  StorageProvider = provider.Object,
-						  StateMachineSessionId = Mock.Of<IStateMachineSessionId>(item => item.SessionId == sessionId)
+						  StateMachineSessionId = Mock.Of<IStateMachineSessionId>(item => item.SessionId == sessionId && item.RootSessionId == sessionId)
 					  };
 
 		Assert.AreSame(storage, await manager.Factory(StorageType.StateMachineDefinition));
 		Assert.AreSame(storage, await manager.Factory(StorageType.StateMachineContext));
 		Assert.AreSame(storage, await manager.Factory(StorageType.HostContext));
 		Assert.ThrowsExactly<InvalidOperationException>(() => manager.Factory((StorageType)int.MaxValue));
-		await manager.RemoveStorage(sessionId);
+		await manager.RemoveTree(sessionId);
 
-		provider.Verify(item => item.GetTransactionalStorage("sm-" + sessionId, "smd"), Times.Once);
-		provider.Verify(item => item.GetTransactionalStorage("sm-" + sessionId, "ctx"), Times.Once);
-		provider.Verify(static item => item.GetTransactionalStorage("host", "ctx"), Times.Once);
-		provider.Verify(item => item.RemoveAllTransactionalStorage("sm-" + sessionId), Times.Once);
+		provider.Verify(item => item.GetTransactionalStorage("sm-" + sessionId, null, "smd"), Times.Once);
+		provider.Verify(item => item.GetTransactionalStorage("sm-" + sessionId, null, "ctx"), Times.Once);
+		provider.Verify(static item => item.GetTransactionalStorage("host", null, "ctx"), Times.Once);
+		provider.Verify(item => item.RemoveAllTransactionalStorage("sm-" + sessionId, null), Times.Once);
 	}
 
 	[TestMethod]
@@ -57,7 +57,7 @@ public class StorageManagerCoverageTest
 	{
 		var storage = Mock.Of<ITransactionalStorage>();
 		var provider = new Mock<IStorageProvider>();
-		provider.Setup(static item => item.GetTransactionalStorage(It.IsAny<string?>(), It.IsAny<string>())).Returns(new ValueTask<ITransactionalStorage>(storage));
+		provider.Setup(static item => item.GetTransactionalStorage(It.IsAny<string?>(), null, It.IsAny<string>())).Returns(new ValueTask<ITransactionalStorage>(storage));
 		var manager = new StorageManager { StorageProvider = provider.Object, StateMachineSessionId = null!, PersistenceOptions = null, StreamStorageFactory = _ => throw new NotSupportedException() };
 
 		foreach (var storageType in new[]
@@ -69,16 +69,16 @@ public class StorageManagerCoverageTest
 			Assert.ThrowsExactly<InvalidOperationException>(() => manager.Factory(storageType), storageType.ToString());
 		}
 
-		provider.Verify(static item => item.GetTransactionalStorage(It.Is<string?>(partition => partition != null && partition.StartsWith("sm-")), It.IsAny<string>()), Times.Never);
+		provider.Verify(static item => item.GetTransactionalStorage(It.Is<string?>(partition => partition != null && partition.StartsWith("sm-")), It.IsAny<string?>(), It.IsAny<string>()), Times.Never);
 
 		Assert.AreSame(storage, await manager.Factory(StorageType.HostContext));
 		Assert.AreSame(storage, await manager.Factory(StorageType.HostDirectory));
 		Assert.AreSame(storage, await manager.Factory(StorageType.HostSuspendedEvents));
 		Assert.AreSame(storage, await manager.GetRootStorage(SessionId.FromString("kept")));
-		await manager.RemoveStorage(SessionId.FromString("kept"));
+		await manager.RemoveTree(SessionId.FromString("kept"));
 
-		provider.Verify(static item => item.GetTransactionalStorage("sm-kept", "sec"), Times.Once);
-		provider.Verify(static item => item.RemoveAllTransactionalStorage("sm-kept"), Times.Once);
+		provider.Verify(static item => item.GetTransactionalStorage("sm-kept", null, "sec"), Times.Once);
+		provider.Verify(static item => item.RemoveAllTransactionalStorage("sm-kept", null), Times.Once);
 	}
 
 	[TestMethod]

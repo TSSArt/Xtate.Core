@@ -88,7 +88,7 @@ public class HostStateMachineResumptionTest
 		Assert.IsTrue(storageProvider.ContainsPartition(stateMachinePartition));
 		PersistedInvokeData persistedInvoke;
 
-		await using (var invokeStorage = await storageProvider.GetTransactionalStorage(stateMachinePartition, key: "inv"))
+		await using (var invokeStorage = await storageProvider.GetTransactionalStorage(stateMachinePartition, section: null, key: "inv"))
 		{
 			var invokeBucket = new Bucket(invokeStorage);
 			persistedInvoke = new PersistedInvokeData(invokeBucket.Nested(0).Nested(3));
@@ -96,15 +96,15 @@ public class HostStateMachineResumptionTest
 			Assert.IsFalse(hasSecondRecord, $"Unexpected second invoke record operation: {secondOperation}");
 		}
 
-		var suspendedInvokedPartition = "sm-" + SessionId.FromString(persistedInvoke.InvokeId.UniqueId.Value);
-		Assert.IsTrue(storageProvider.ContainsPartition(suspendedInvokedPartition), $"Invoked state machine was not persisted in {suspendedInvokedPartition}.");
+		var invokedSection = persistedInvoke.InvokeId.UniqueId.Value;
+		Assert.IsTrue(storageProvider.ContainsSection(stateMachinePartition, invokedSection), $"Invoked state machine was not persisted in {invokedSection}.");
 
 		await using (var secondContainer = CreateContainer(storageProvider, persistenceOptions))
 		{
 			var host = await secondContainer.GetRequiredService<IStateMachineHost>();
 			using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 			await host.Start().AsTask().WaitAsync(timeout.Token);
-			Assert.IsTrue(storageProvider.ContainsPartition(suspendedInvokedPartition), message: "Invoked state machine completed or was removed during restoration.");
+			Assert.IsTrue(storageProvider.ContainsSection(stateMachinePartition, invokedSection), message: "Invoked state machine completed or was removed during restoration.");
 
 			var stateMachines = await secondContainer.GetRequiredService<IStateMachineDispatcher>();
 			await stateMachines.Dispatch(
@@ -114,8 +114,7 @@ public class HostStateMachineResumptionTest
 
 			await storageProvider.WaitForRemoval(stateMachinePartition);
 
-			var invokedPartition = "sm-" + SessionId.FromString(persistedInvoke.InvokeId.UniqueId.Value);
-			Assert.IsFalse(storageProvider.ContainsPartition(invokedPartition));
+			Assert.IsFalse(storageProvider.ContainsSection(stateMachinePartition, invokedSection));
 			await host.Stop();
 		}
 	}

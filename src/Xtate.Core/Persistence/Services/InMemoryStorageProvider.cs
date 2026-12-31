@@ -22,29 +22,29 @@ namespace Xtate.Persistence.Services;
 [InstantiatedByIoC]
 public class InMemoryStorageProvider : IStorageProvider
 {
-	public required SharedMemoryStreams<(string? Partition, string Key)> SharedMemoryStreams { private get; [SetByIoC] set; }
+	public required SharedMemoryStreams<(string? Partition, string? Section, string Key)> SharedMemoryStreams { private get; [SetByIoC] set; }
 
 	public required Func<Stream, ValueTask<ITransactionalStorage>> TransactionalStorageFactory { private get; [SetByIoC] init; }
 
 #region Interface IStorageProvider
 
-	public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key)
+	public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key)
 	{
-		var stream = SharedMemoryStreams.OpenWrite((partition, key));
+		var stream = SharedMemoryStreams.OpenWrite((partition, section, key));
 
 		return await TransactionalStorageFactory(stream).ConfigureAwait(false);
 	}
 
-	public ValueTask RemoveTransactionalStorage(string? partition, string key)
+	public ValueTask RemoveTransactionalStorage(string? partition, string? section, string key)
 	{
-		SharedMemoryStreams.Delete((partition, key));
+		SharedMemoryStreams.Delete((partition, section, key));
 
 		return default;
 	}
 
-	public ValueTask RemoveAllTransactionalStorage(string? partition)
+	public ValueTask RemoveAllTransactionalStorage(string? partition, string? section)
 	{
-		SharedMemoryStreams.DeleteAll(tuple => tuple.Partition == partition);
+		SharedMemoryStreams.DeleteAll(tuple => tuple.Partition == partition && (section is null || tuple.Section == section));
 
 		return default;
 	}

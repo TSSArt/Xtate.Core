@@ -24,6 +24,7 @@ namespace Xtate.Persistence.Services;
 public class ResumedInvokedStateMachine(
 	SessionId sessionId,
 	SessionId parentSessionId,
+	SessionId rootSessionId,
 	InvokeId invokeId,
 	FullUri type) : ResumedStateMachine(sessionId), IInvokedStateMachine
 {
@@ -36,6 +37,12 @@ public class ResumedInvokedStateMachine(
 #region Interface IExternalServiceType
 
 	public FullUri Type { get; } = type;
+
+#endregion
+
+#region Interface IInvokedStateMachine
+
+	public SessionId RootSessionId { get; } = rootSessionId;
 
 #endregion
 

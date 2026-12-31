@@ -25,17 +25,26 @@ namespace Xtate.Persistence;
 /// </summary>
 public interface IStorageProvider
 {
-	/// <summary>The storage with the key in the partition.</summary>
-	/// <param name="partition">The partition of a state machine; <see langword="null" /> for what the host itself keeps.</param>
-	/// <param name="key">The name of the storage in its partition.</param>
+	/// <summary>The storage with the key in the partition, or in a section of it.</summary>
+	/// <param name="partition">The partition of a tree of state machines; <see langword="null" /> for what the host itself keeps.</param>
+	/// <param name="section">
+	///     The part of the partition that belongs to one invoked state machine; <see langword="null" /> for the partition
+	///     itself, which has what the root keeps. Without a partition there are no sections.
+	/// </param>
+	/// <param name="key">The name of the storage in its partition or section.</param>
 	/// <exception cref="StorageLockedException">
-	///     The partition is of a state machine that is in memory of another host. A storage that knows the address of
+	///     The partition is of a tree that is in memory of another host. A storage that knows the address of
 	///     that host tells it (<see cref="StorageLockedException.HostUri" />): the base address at which the host takes
 	///     events.
 	/// </exception>
-	ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key);
+	ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key);
 
-	ValueTask RemoveTransactionalStorage(string? partition, string key);
+	/// <summary>Removes one storage, addressed as in <see cref="GetTransactionalStorage" />.</summary>
+	ValueTask RemoveTransactionalStorage(string? partition, string? section, string key);
 
-	ValueTask RemoveAllTransactionalStorage(string? partition);
+	/// <summary>
+	///     Removes all storages of the section; without a <paramref name="section" /> all of the partition, those of its
+	///     sections too.
+	/// </summary>
+	ValueTask RemoveAllTransactionalStorage(string? partition, string? section);
 }

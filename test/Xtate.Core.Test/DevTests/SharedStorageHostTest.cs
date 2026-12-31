@@ -349,7 +349,7 @@ public class SharedStorageHostTest
 		Assert.AreEqual(expected: 1, sharedServices.MachineEndedCount(sessionId));
 		Assert.AreEqual(expected: 1, sharedServices.EventsDroppedFor(child));
 		Assert.AreEqual(expected: 1, sharedServices.EventsDroppedFor(sessionId));
-		Assert.IsFalse(storageProvider.ContainsPartition("sm-" + child.Value));
+		Assert.IsFalse(storageProvider.ContainsPartition("sm-" + sessionId.Value));
 		Assert.IsNull((await container.GetRequiredService<StateMachineTreeCollection>()).Find(child));
 	}
 
@@ -923,7 +923,7 @@ public class SharedStorageHostTest
 
 	#region Interface IStorageProvider
 
-		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key)
+		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key)
 		{
 			_opened.AddOrUpdate(key, addValue: 1, (_, count) => count + 1);
 
@@ -934,12 +934,12 @@ public class SharedStorageHostTest
 
 			return partition is not null && partition == LockedPartition
 				? throw new StorageLockedException(message: "The storage is locked by another host.", LockedBy)
-				: await inner.GetTransactionalStorage(partition, key);
+				: await inner.GetTransactionalStorage(partition, section, key);
 		}
 
-		public ValueTask RemoveTransactionalStorage(string? partition, string key) => inner.RemoveTransactionalStorage(partition, key);
+		public ValueTask RemoveTransactionalStorage(string? partition, string? section, string key) => inner.RemoveTransactionalStorage(partition, section, key);
 
-		public ValueTask RemoveAllTransactionalStorage(string? partition) => inner.RemoveAllTransactionalStorage(partition);
+		public ValueTask RemoveAllTransactionalStorage(string? partition, string? section) => inner.RemoveAllTransactionalStorage(partition, section);
 
 	#endregion
 

@@ -73,6 +73,8 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 	private const int InAnotherHostEventId = 15614;
 
+	private const int LeftoverRemovedEventId = 15615;
+
 	/// <summary>
 	///     A read that keeps failing is repeated each second; it is said at the first failure, and then once in this many.
 	/// </summary>
@@ -559,6 +561,8 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	protected override async ValueTask<IStateMachineController> Start(IServiceProvider serviceProvider, StateMachineClass stateMachineClass)
 	{
 		var sessionId = stateMachineClass.SessionId;
+		var isNewRoot = IsRoot(stateMachineClass) && !IsResumed(stateMachineClass);
+		var isKnown = true;
 
 		// The machine is in its tree before it is built: what it is made of gets the tree of its session.
 		var tree = await StateMachineTreeCollection.Enter(sessionId, (stateMachineClass as IInvokedStateMachine)?.ParentSessionId).ConfigureAwait(false);
@@ -572,12 +576,12 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 			}
 			else
 			{
-				await StateMachineDirectory.Claim(tree.Root, sessionId).ConfigureAwait(false);
+				isKnown = await StateMachineDirectory.Claim(tree.Root, sessionId).ConfigureAwait(false);
 			}
 
-			if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass))
+			if (isNewRoot)
 			{
-				await RefuseIfKept(sessionId).ConfigureAwait(false);
+				await TakePlace(sessionId, isKnown).ConfigureAwait(false);
 			}
 		}
 		catch when (IsRoot(stateMachineClass))
@@ -602,25 +606,42 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 	}
 
 	/// <summary>
-	///     A new state machine does not take the place, and the permissions, of one that is kept with its session. The
-	///     session is claimed: when it is kept, or that cannot be read, the claim is given back, and the kept one stays
-	///     suspended as it was.
+	///     A new state machine does not take the place, and the permissions, of one that is kept with its session: the claim
+	///     is given back, and the kept one stays suspended as it was. What is kept with a session the directory did not know
+	///     is no state machine: that one ended, and its storage was not removed, because it was away. It is removed now.
 	/// </summary>
+	/// <param name="sessionId">The session of the new root, which is claimed.</param>
+	/// <param name="isKnown">Whether the directory knew the session before the claim.</param>
 	/// <exception cref="InvalidOperationException">A state machine is kept with the session.</exception>
-	private async ValueTask RefuseIfKept(SessionId sessionId)
+	private async ValueTask TakePlace(SessionId sessionId, bool isKnown)
 	{
 		try
 		{
-			if (await InThisHost(KeptRoot.IsKept(sessionId)).ConfigureAwait(false))
+			if (!await InThisHost(KeptRoot.IsKept(sessionId)).ConfigureAwait(false))
+			{
+				return;
+			}
+
+			if (isKnown)
 			{
 				throw new InvalidOperationException(Resources.Exception_MoreThanOneStateMachineWithSameSessionId);
 			}
+
+			await KeptRoot.Discard(sessionId).ConfigureAwait(false);
 		}
 		catch
 		{
-			await StateMachineDirectory.ResumeFailed(sessionId, nothingKept: false).ConfigureAwait(false);
+			await (isKnown ? StateMachineDirectory.ResumeFailed(sessionId, nothingKept: false) : StateMachineDirectory.MachineEnded(sessionId)).ConfigureAwait(false);
 
 			throw;
+		}
+
+		if (Logger.IsEnabled(Level.Info))
+		{
+			await Logger.Write(
+							Level.Info, LeftoverRemovedEventId,
+							$@"What an ended state machine left in the storage is removed: a new one starts with its session. SessionId: [{sessionId:@sessionId}].")
+						.ConfigureAwait(false);
 		}
 	}
 
@@ -816,11 +837,16 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 		try
 		{
+			if (IsRoot(stateMachineClass))
+			{
+				await EndRestOfTree(sessionId, exception).ConfigureAwait(false);
+			}
+
 			await base.Cleanup(stateMachineClass, exception, isStarted).ConfigureAwait(false);
 
 			try
 			{
-				await StorageManager.RemoveStorage(sessionId).ConfigureAwait(false);
+				await StorageManager.RemoveStorage(stateMachineClass).ConfigureAwait(false);
 			}
 			catch (StorageLockedException ex)
 			{

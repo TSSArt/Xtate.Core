@@ -55,13 +55,15 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 
 	private const int IgnoreUnhandledErrorsEventId = 14910;
 
+	private const int RestOfTreeDestroyedEventId = 14911;
+
 	/// <summary>
 	///     The results of the state machines that are being cleaned up: they may have left <see cref="_scopes" /> already,
 	///     while their storage is still being removed. In it before they leave there.
 	/// </summary>
-	private readonly ConcurrentDictionary<Task, ValueTuple> _inCleanup = new();
+	private readonly ConcurrentDictionary<Task, StateMachineClass> _inCleanup = new();
 
-	private ConcurrentDictionary<SessionId, (IServiceScope Scope, Task<IStateMachineController?> Controller, Task<DataModelValue> Result)>? _scopes = new();
+	private ConcurrentDictionary<SessionId, (StateMachineClass Class, IServiceScope Scope, Task<IStateMachineController?> Controller, Task<DataModelValue> Result)>? _scopes = new();
 
 	public required ILogger<StateMachineScopeManager> LoggerBase { private get; [SetByIoC] init; }
 
@@ -336,7 +338,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 										  bool isStarted,
 										  Task result)
 	{
-		_inCleanup.TryAdd(result, default);
+		_inCleanup.TryAdd(result, stateMachineClass);
 
 		try
 		{
@@ -345,6 +347,56 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 		finally
 		{
 			_inCleanup.TryRemove(result, out _);
+		}
+	}
+
+	/// <summary>
+	///     Destroys what is left in memory of the tree of a root that ended, and waits for its cleanup too: only then nobody
+	///     writes any more into the storage of the tree. Called while the root still has its session: a new root with the
+	///     same one, whose tree has the same storage, is not let in meanwhile. How the others ended is not a failure of
+	///     the root.
+	/// </summary>
+	/// <param name="rootSessionId">The session of the root.</param>
+	/// <param name="reason">What the root ended with, which ends its tree too; <see langword="null" /> when it completed.</param>
+	protected async ValueTask EndRestOfTree(SessionId rootSessionId, Exception? reason)
+	{
+		// Again until nothing is left: one that goes on to the end of its macrostep may invoke another one meanwhile.
+		while (await EndInvokedInMemory(rootSessionId, reason).ConfigureAwait(false)) { }
+	}
+
+	/// <summary>Whether there was a state machine to wait for.</summary>
+	private async ValueTask<bool> EndInvokedInMemory(SessionId rootSessionId, Exception? reason)
+	{
+		var running = _scopes is { } scopes ? scopes.Values.Where(entry => !entry.Result.IsCompleted && IsInvokedIn(entry.Class)).ToList() : [];
+
+		// Read after the scopes: a state machine is here before it leaves there.
+		var inCleanup = _inCleanup.Where(entry => !entry.Key.IsCompleted && IsInvokedIn(entry.Value)).Select(static entry => entry.Key).ToList();
+
+		// One in its cleanup has ended by itself.
+		running.RemoveAll(entry => inCleanup.Contains(entry.Result));
+
+		if (running.Count > 0)
+		{
+			await LoggerBase.Write(
+								Level.Info, RestOfTreeDestroyedEventId,
+								$@"The root state machine ended: the state machines left of its tree are destroyed. RootSessionId: [{rootSessionId:@rootSessionId}], Count: [{running.Count:@count}]")
+							.ConfigureAwait(false);
+		}
+
+		await Task.WhenAll([.. running.Select(entry => End(entry.Controller, entry.Result)), .. inCleanup.Select(static result => Task.WhenAny(result))]).ConfigureAwait(false);
+
+		return running.Count > 0 || inCleanup.Count > 0;
+
+		bool IsInvokedIn(StateMachineClass stateMachineClass) => stateMachineClass is IInvokedStateMachine invoked && invoked.RootSessionId == rootSessionId;
+
+		async Task End(Task<IStateMachineController?> controllerTask, Task result)
+		{
+			if (await controllerTask.ConfigureAwait(false) is { } controller)
+			{
+				await Task.WhenAny(controller.Destroy(reason).AsTask()).ConfigureAwait(false);
+			}
+
+			await Task.WhenAny(result).ConfigureAwait(false);
 		}
 	}
 
@@ -447,7 +499,7 @@ public class StateMachineScopeManager : IStateMachineScopeManager, IDisposable, 
 															   services.AddConstant(securityContext);
 														   });
 
-		if (scopes.TryAdd(stateMachineClass.SessionId, (serviceScope, controllerTask, resultTask)))
+		if (scopes.TryAdd(stateMachineClass.SessionId, (stateMachineClass, serviceScope, controllerTask, resultTask)))
 		{
 			// Disposed meanwhile: nobody looks into these scopes any more, so nobody would end the state machine.
 			if (_scopes is null && scopes.TryRemove(stateMachineClass.SessionId, out _))

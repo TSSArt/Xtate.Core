@@ -39,13 +39,11 @@ public class StorageManager
 
 	public required Func<Stream, ValueTask<ITransactionalStorage>> StreamStorageFactory { private get; [SetByIoC] init; }
 
-	/// <summary>
-	///     The partition of the state machine of the scope. Outside the scope of a state machine there is none: its
-	///     storage is refused.
-	/// </summary>
-	private string StateMachinePartition => GetPartition(StateMachineSessionId?.SessionId ?? throw new InvalidOperationException(Resources.Exception_MissedSessionId));
+	/// <summary>A tree of state machines has one partition: what it keeps is removed as a whole when the root ends.</summary>
+	private static string GetPartition(SessionId rootSessionId) => @"sm-" + rootSessionId;
 
-	private static string GetPartition(SessionId sessionId) => @"sm-" + sessionId;
+	/// <summary>An invoked state machine has a section in the partition of its tree. What the root keeps is in none.</summary>
+	private static string? GetSection(IStateMachineSessionId stateMachine) => stateMachine.SessionId == stateMachine.RootSessionId ? null : stateMachine.SessionId.Value;
 
 	[CalledByIoC]
 	public ValueTask<ITransactionalStorage> Factory(StorageType storageType) =>
@@ -58,24 +56,32 @@ public class StorageManager
 			StorageType.StateMachineExternalServices => GetStateMachineStorage(key: @"inv"),
 			StorageType.StateMachineInvokeData       => GetStateMachineStorage(key: @"ivd"),
 			StorageType.StateMachineRuntimeData      => GetStateMachineStorage(key: @"rtd"),
-			StorageType.HostContext                  => StorageProvider.GetTransactionalStorage(partition: @"host", key: @"ctx"),
-			StorageType.HostDirectory                => StorageProvider.GetTransactionalStorage(partition: @"host", key: @"dir"),
-			StorageType.HostSuspendedEvents          => StorageProvider.GetTransactionalStorage(partition: @"host", key: @"sev"),
+			StorageType.HostContext                  => StorageProvider.GetTransactionalStorage(partition: @"host", section: null, key: @"ctx"),
+			StorageType.HostDirectory                => StorageProvider.GetTransactionalStorage(partition: @"host", section: null, key: @"dir"),
+			StorageType.HostSuspendedEvents          => StorageProvider.GetTransactionalStorage(partition: @"host", section: null, key: @"sev"),
 			_                                        => throw Infra.Unmatched(storageType)
 		};
 
+	/// <exception cref="InvalidOperationException">No state machine runs in the scope: it has no storage of one.</exception>
 	private ValueTask<ITransactionalStorage> GetStateMachineStorage(string key)
 	{
-		var partition = StateMachinePartition;
+		if (StateMachineSessionId is not { SessionId: not null } stateMachine)
+		{
+			throw new InvalidOperationException(Resources.Exception_MissedSessionId);
+		}
 
-		return PersistenceOptions is { PersistenceLevel: PersistenceLevel.None } ? StreamStorageFactory(new MemoryStream()) : StorageProvider.GetTransactionalStorage(partition, key);
+		return PersistenceOptions is { PersistenceLevel: PersistenceLevel.None } ? StreamStorageFactory(new MemoryStream()) : StorageProvider.GetTransactionalStorage(GetPartition(stateMachine.RootSessionId), GetSection(stateMachine), key);
 	}
 
 	/// <summary>
 	///     The storage of what a root is started with again (<see cref="KeptRoot" />). It is opened by the host, not in the
 	///     scope of the state machine: what the state machine may do is known only from it.
 	/// </summary>
-	public ValueTask<ITransactionalStorage> GetRootStorage(SessionId sessionId) => StorageProvider.GetTransactionalStorage(GetPartition(sessionId), key: @"sec");
+	public ValueTask<ITransactionalStorage> GetRootStorage(SessionId rootSessionId) => StorageProvider.GetTransactionalStorage(GetPartition(rootSessionId), section: null, key: @"sec");
 
-	public ValueTask RemoveStorage(SessionId sessionId) => StorageProvider.RemoveAllTransactionalStorage(GetPartition(sessionId));
+	/// <summary>Removes what the state machine keeps, and with a root what all its tree keeps.</summary>
+	public ValueTask RemoveStorage(IStateMachineSessionId stateMachine) => StorageProvider.RemoveAllTransactionalStorage(GetPartition(stateMachine.RootSessionId), GetSection(stateMachine));
+
+	/// <summary>Removes what the tree of the root keeps.</summary>
+	public ValueTask RemoveTree(SessionId rootSessionId) => StorageProvider.RemoveAllTransactionalStorage(GetPartition(rootSessionId), section: null);
 }

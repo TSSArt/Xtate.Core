@@ -49,9 +49,9 @@ internal sealed class FailingMachineStorage(CrashStorage inner) : IStorageProvid
 
 #region Interface IStorageProvider
 
-	public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key)
+	public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key)
 	{
-		var storage = await inner.GetTransactionalStorage(partition, key);
+		var storage = await inner.GetTransactionalStorage(partition, section, key);
 
 		if (partition == HostPartition)
 		{
@@ -60,29 +60,29 @@ internal sealed class FailingMachineStorage(CrashStorage inner) : IStorageProvid
 
 		return key switch
 			   {
-				   ContextKey => new Storage(storage, () => FailContextOnce(partition), ArmEventsFailure, () => FailOnce(ref _failContextShrink)),
+				   ContextKey => new Storage(storage, () => FailContextOnce(section ?? partition), ArmEventsFailure, () => FailOnce(ref _failContextShrink)),
 				   EventsKey  => new Storage(storage, () => FailOnce(ref _failEvents), After: null, BeforeShrink: null),
 				   _          => storage
 			   };
 	}
 
-	public ValueTask RemoveTransactionalStorage(string? partition, string key) => inner.RemoveTransactionalStorage(partition, key);
+	public ValueTask RemoveTransactionalStorage(string? partition, string? section, string key) => inner.RemoveTransactionalStorage(partition, section, key);
 
-	public ValueTask RemoveAllTransactionalStorage(string? partition) => inner.RemoveAllTransactionalStorage(partition);
+	public ValueTask RemoveAllTransactionalStorage(string? partition, string? section) => inner.RemoveAllTransactionalStorage(partition, section);
 
 #endregion
 
 	/// <summary>The next check point of a context is not written.</summary>
 	public void FailNextContextCheckPoint() => Volatile.Write(ref _failContext, value: 1);
 
-	/// <summary>The next check point of a context of another state machine than the one with this session is not written.</summary>
+	/// <summary>The next check point of a context of another state machine than the root with this session is not written.</summary>
 	public void FailNextContextCheckPointOfAnotherThan(SessionId sessionId)
 	{
 		Volatile.Write(ref _sparedPartition, "sm-" + sessionId);
 		Volatile.Write(ref _failContext, value: 1);
 	}
 
-	/// <summary>The next check point of the context of the state machine with this session is not written.</summary>
+	/// <summary>The next check point of the context of the root with this session is not written.</summary>
 	public void FailNextContextCheckPointOf(SessionId sessionId)
 	{
 		Volatile.Write(ref _failingPartition, "sm-" + sessionId);
@@ -106,9 +106,9 @@ internal sealed class FailingMachineStorage(CrashStorage inner) : IStorageProvid
 		}
 	}
 
-	private void FailContextOnce(string? partition)
+	private void FailContextOnce(string? machine)
 	{
-		if (partition != Volatile.Read(ref _sparedPartition) && (Volatile.Read(ref _failingPartition) ?? partition) == partition)
+		if (machine != Volatile.Read(ref _sparedPartition) && (Volatile.Read(ref _failingPartition) ?? machine) == machine)
 		{
 			FailOnce(ref _failContext);
 		}

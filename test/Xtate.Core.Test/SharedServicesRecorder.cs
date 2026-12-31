@@ -194,14 +194,11 @@ internal sealed class SharedServicesRecorder : IStateMachineDirectory, ISuspende
 				throw new StateMachineInAnotherHostException("The state machine is in memory of another host.");
 			}
 
-			// Every state machine was claimed with its root; one that ended is not known any more.
-			var known = _claimed.Exists(entry => entry.SessionId == sessionId) && !_ended.Contains(sessionId);
-
-			return known ? _claimed.FindLast(entry => entry.SessionId == sessionId).RootSessionId : null;
+			return IsKnown(sessionId) ? _claimed.FindLast(entry => entry.SessionId == sessionId).RootSessionId : null;
 		}
 	}
 
-	public async ValueTask Claim(SessionId rootSessionId, SessionId sessionId)
+	public async ValueTask<bool> Claim(SessionId rootSessionId, SessionId sessionId)
 	{
 		OnClaim?.Invoke(sessionId);
 
@@ -224,8 +221,12 @@ internal sealed class SharedServicesRecorder : IStateMachineDirectory, ISuspende
 				throw new StateMachineInAnotherHostException("The state machine is in memory of another host.");
 			}
 
+			var isKnown = IsKnown(rootSessionId);
+
 			_claimed.Add((rootSessionId, sessionId));
 			_log.Add($"claimed:{sessionId.Value}");
+
+			return isKnown;
 		}
 	}
 
@@ -313,6 +314,9 @@ internal sealed class SharedServicesRecorder : IStateMachineDirectory, ISuspende
 	public void ReleaseSuspended() => _suspendedHeld?.SetResult();
 
 	/// <summary>From now on the root of a session is told only after <see cref="ReleaseRoot" />.</summary>
+	/// <summary>Every state machine was claimed with its root; one that ended is not known any more.</summary>
+	private bool IsKnown(SessionId sessionId) => _claimed.Exists(entry => entry.SessionId == sessionId) && !_ended.Contains(sessionId);
+
 	public void HoldRoot() => _rootHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
 	public void ReleaseRoot() => _rootHeld?.SetResult();

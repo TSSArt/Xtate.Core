@@ -155,6 +155,24 @@ public class LocalStateMachineDirectoryTest
 	}
 
 	[TestMethod]
+	public async Task Claim_TellsWhetherTheTreeWasKnown()
+	{
+		var root = SessionId.FromString("root");
+
+		await using var storage = await Open();
+		using var directory = await Create(storage);
+
+		Assert.IsFalse(await directory.Claim(root, root));
+		Assert.IsTrue(await directory.Claim(root, SessionId.FromString("child")));
+
+		await directory.TreeSuspended(root, [root], idle: true);
+		Assert.IsTrue(await directory.Claim(root, root));
+
+		await directory.MachineEnded(root);
+		Assert.IsFalse(await directory.Claim(root, root));
+	}
+
+	[TestMethod]
 	public async Task FindRoot_WhileTheStorageKeepsTheEndOfTheRoot_KnowsItAtOnce()
 	{
 		var root = SessionId.FromString("root");
@@ -194,7 +212,7 @@ public class LocalStateMachineDirectoryTest
 		var clock = new SchedulerClock();
 		var storageProvider = new CrashStorage();
 
-		await using (var storage = new FailingStorage(await storageProvider.GetTransactionalStorage(partition: "host", key: "dir")))
+		await using (var storage = new FailingStorage(await storageProvider.GetTransactionalStorage(partition: "host", section: null, key: "dir")))
 		{
 			using var directory = await Create(storage, clock);
 
@@ -210,7 +228,7 @@ public class LocalStateMachineDirectoryTest
 			Assert.IsFalse(told.IsCompleted);
 
 			// What a process started now finds: the end of the first machine was written with the claim of the second one.
-			await using (var kept = await (await storageProvider.Copy()).GetTransactionalStorage(partition: "host", key: "dir"))
+			await using (var kept = await (await storageProvider.Copy()).GetTransactionalStorage(partition: "host", section: null, key: "dir"))
 			{
 				using var next = await Create(kept);
 
@@ -257,6 +275,28 @@ public class LocalStateMachineDirectoryTest
 		}
 	}
 
+	/// <summary>
+	///     Another process has written the storage of this host: it never takes a write of this one again. Whoever tells
+	///     the directory something, as the suspend of the host does, must not wait for that write forever.
+	/// </summary>
+	[TestMethod]
+	[Timeout(5000)]
+	[Ignore("LocalStateMachineDirectory.WriteDown repeats a write each second also after a StorageLockedException, which no repetition cures: a suspend of the host does not end")]
+	public async Task StorageBelongsToAnotherHost_TheEndOfAMachineIsNotRepeatedForever()
+	{
+		var root = SessionId.FromString("root");
+
+		await using var storage = new FailingStorage(await Open());
+		using var directory = await Create(storage, new SchedulerClock());
+
+		await directory.Claim(root, root);
+
+		storage.Failure = new StorageLockedException("Somebody else wrote.");
+		storage.Fails = true;
+
+		await Assert.ThrowsExactlyAsync<StorageLockedException>(() => directory.MachineEnded(root).AsTask());
+	}
+
 	private async Task<int> CountRecords()
 	{
 		await using var storage = await Open();
@@ -278,7 +318,7 @@ public class LocalStateMachineDirectoryTest
 		return directory;
 	}
 
-	private ValueTask<ITransactionalStorage> Open() => _storageProvider.GetTransactionalStorage(partition: "host", key: "dir");
+	private ValueTask<ITransactionalStorage> Open() => _storageProvider.GetTransactionalStorage(partition: "host", section: null, key: "dir");
 
 	/// <summary>A storage whose check points fail for as long as a test says.</summary>
 	private sealed class FailingStorage(ITransactionalStorage inner) : ITransactionalStorage
@@ -286,6 +326,8 @@ public class LocalStateMachineDirectoryTest
 		private readonly TaskCompletionSource _failed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 		public bool Fails { get; set; }
+
+		public Exception Failure { get; set; } = new IOException("The storage fails.");
 
 		/// <summary>Completes when the first check point failed.</summary>
 		public Task Failed => _failed.Task;
@@ -322,7 +364,7 @@ public class LocalStateMachineDirectoryTest
 			{
 				_failed.TrySetResult();
 
-				throw new IOException("The storage fails.");
+				throw Failure;
 			}
 
 			return inner.CheckPoint(level);

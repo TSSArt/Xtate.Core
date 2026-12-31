@@ -20,6 +20,7 @@ using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.IoC.Options.DependencyInjection;
 using Xtate.StateMachine;
+using Xtate.StateMachineHost;
 
 namespace Xtate.Class;
 
@@ -107,6 +108,8 @@ public abstract class StateMachineClass : IStateMachineSessionId, IStateMachineA
 		get => field ??= SessionId.New();
 		init;
 	}
+
+	SessionId IStateMachineSessionId.RootSessionId => this is IInvokedStateMachine invoked ? invoked.RootSessionId : SessionId;
 
 #endregion
 

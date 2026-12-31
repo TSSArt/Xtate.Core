@@ -158,7 +158,7 @@ public class PersistedChannelConsumedTest
 
 	private static async Task<PersistedChannel<string>> OpenChannel(IStorageProvider storageProvider) =>
 		new(
-			await storageProvider.GetTransactionalStorage(Partition, StorageKey),
+			await storageProvider.GetTransactionalStorage(Partition, section: null, StorageKey),
 			static (bucket, item) => bucket.Add(key: "value", item),
 			static bucket => bucket.GetString("value")!);
 }

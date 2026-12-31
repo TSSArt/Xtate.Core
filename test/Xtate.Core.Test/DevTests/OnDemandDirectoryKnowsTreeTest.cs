@@ -417,11 +417,13 @@ public class OnDemandDirectoryKnowsTreeTest
 
 		public IAsyncEnumerable<SessionId> ReadUnfinishedTrees() => directory.ReadUnfinishedTrees();
 
-		public async ValueTask Claim(SessionId rootSessionId, SessionId sessionId)
+		public async ValueTask<bool> Claim(SessionId rootSessionId, SessionId sessionId)
 		{
-			await directory.Claim(rootSessionId, sessionId);
+			var isKnown = await directory.Claim(rootSessionId, sessionId);
 
 			claims.Claimed(rootSessionId, sessionId);
+
+			return isKnown;
 		}
 
 		public ValueTask<SessionId?> FindRoot(SessionId sessionId) => directory.FindRoot(sessionId);
@@ -443,16 +445,17 @@ public class OnDemandDirectoryKnowsTreeTest
 	/// <summary>The storage cannot be read where a test says, like a damaged or unreachable disk.</summary>
 	private sealed class ReadFailingStorage(IStorageProvider inner) : IStorageProvider
 	{
+		/// <summary>The partition and the key of a storage of a root.</summary>
 		public Func<string?, string, bool>? FailRead { get; set; }
 
 	#region Interface IStorageProvider
 
-		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key) =>
-			FailRead?.Invoke(partition, key) == true ? throw new IOException(@"The storage cannot be read.") : inner.GetTransactionalStorage(partition, key);
+		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key) =>
+			section is null && FailRead?.Invoke(partition, key) == true ? throw new IOException(@"The storage cannot be read.") : inner.GetTransactionalStorage(partition, section, key);
 
-		public ValueTask RemoveTransactionalStorage(string? partition, string key) => inner.RemoveTransactionalStorage(partition, key);
+		public ValueTask RemoveTransactionalStorage(string? partition, string? section, string key) => inner.RemoveTransactionalStorage(partition, section, key);
 
-		public ValueTask RemoveAllTransactionalStorage(string? partition) => inner.RemoveAllTransactionalStorage(partition);
+		public ValueTask RemoveAllTransactionalStorage(string? partition, string? section) => inner.RemoveAllTransactionalStorage(partition, section);
 
 	#endregion
 	}

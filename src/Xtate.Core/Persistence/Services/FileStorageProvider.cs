@@ -46,9 +46,9 @@ public class FileStorageProvider : IStorageProvider
 
 #region Interface IStorageProvider
 
-	public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key)
+	public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key)
 	{
-		var directory = GetDirectory(partition);
+		var directory = GetDirectory(partition, section);
 
 		var stream = await IoBoundTask.Factory.StartNew(OpenOrCreate, (directory, Escape(key))).ConfigureAwait(false);
 
@@ -64,7 +64,7 @@ public class FileStorageProvider : IStorageProvider
 				await Logger.Write(
 								Level.Error,
 								StorageUnreadableEventId,
-								$@"Storage cannot be read. Partition: [{partition:@partition}], Key: [{key:@key}], Path: [{stream.Name:@path}], Length: [{stream.Length:@length}].",
+								$@"Storage cannot be read. Partition: [{partition:@partition}], Section: [{section:@section}], Key: [{key:@key}], Path: [{stream.Name:@path}], Length: [{stream.Length:@length}].",
 								ex)
 							.ConfigureAwait(false);
 			}
@@ -87,9 +87,9 @@ public class FileStorageProvider : IStorageProvider
 		}
 	}
 
-	public ValueTask RemoveTransactionalStorage(string? partition, string key)
+	public ValueTask RemoveTransactionalStorage(string? partition, string? section, string key)
 	{
-		var path = Path.Combine(GetDirectory(partition), Escape(key));
+		var path = Path.Combine(GetDirectory(partition, section), Escape(key));
 
 		return new ValueTask(IoBoundTask.Factory.StartNew(Action, path));
 
@@ -104,11 +104,11 @@ public class FileStorageProvider : IStorageProvider
 		}
 	}
 
-	public async ValueTask RemoveAllTransactionalStorage(string? partition)
+	public async ValueTask RemoveAllTransactionalStorage(string? partition, string? section)
 	{
-		var directory = GetDirectory(partition);
+		var directory = GetDirectory(partition, section);
 
-		Func<object?, int> delete = partition is null ? DeleteFiles : DeleteDirectory;
+		Func<object?, int> delete = partition is null && section is null ? DeleteFiles : DeleteDirectory;
 
 		var count = await IoBoundTask.Factory.StartNew(delete, directory).ConfigureAwait(false);
 
@@ -117,7 +117,7 @@ public class FileStorageProvider : IStorageProvider
 
 		if (Logger.IsEnabled(level))
 		{
-			await Logger.Write(level, StorageRemovedEventId, $@"Persisted data is removed. Partition: [{partition:@partition}], Files: [{count:@files}].").ConfigureAwait(false);
+			await Logger.Write(level, StorageRemovedEventId, $@"Persisted data is removed. Partition: [{partition:@partition}], Section: [{section:@section}], Files: [{count:@files}].").ConfigureAwait(false);
 		}
 
 		return;
@@ -131,7 +131,7 @@ public class FileStorageProvider : IStorageProvider
 				return 0;
 			}
 
-			var count = Directory.GetFiles(directory).Length;
+			var count = Directory.GetFiles(directory, searchPattern: @"*", SearchOption.AllDirectories).Length;
 
 			Directory.Delete(directory, recursive: true);
 
@@ -160,10 +160,18 @@ public class FileStorageProvider : IStorageProvider
 
 #endregion
 
-	private string GetDirectory(string? partition) => partition is null ? RootDirectory : Path.Combine(RootDirectory, Escape(partition));
+	/// <summary>
+	///     A section is a directory in that of its partition. No key has a file with its name: <c>+</c> is escaped in one.
+	/// </summary>
+	private string GetDirectory(string? partition, string? section)
+	{
+		var directory = partition is null ? RootDirectory : Path.Combine(RootDirectory, Escape(partition));
+
+		return section is null ? directory : Path.Combine(directory, '+' + Escape(section));
+	}
 
 	/// <summary>
-	///     The file name of a partition or a key. Lowercase ASCII letters, digits, <c>-</c> and <c>_</c> stay; every other
+	///     The file name of a partition, a section or a key. Lowercase ASCII letters, digits, <c>-</c> and <c>_</c> stay; every other
 	///     byte of the UTF-8 name, a capital letter and a dot too, is <c>%XX</c>. Two names never give file names that
 	///     differ by case only, and no file name is <c>.</c>, <c>..</c> or ends with a dot. The empty name is refused: it
 	///     would be the directory itself.

@@ -61,7 +61,7 @@ public class FileStorageProviderRecordsTest
 		var recorder = new LogRecorder<FileStorageProvider>();
 		var provider = NewProvider(recorder, static _ => throw new PersistenceException("incorrect data format"));
 
-		await Assert.ThrowsExactlyAsync<PersistenceException>(async () => await provider.GetTransactionalStorage(partition: "sm-damaged", key: "ctx"));
+		await Assert.ThrowsExactlyAsync<PersistenceException>(async () => await provider.GetTransactionalStorage(partition: "sm-damaged", section: null, key: "ctx"));
 
 		var record = recorder.Records.Single();
 		Assert.AreEqual(Level.Error, record.Level);
@@ -81,9 +81,9 @@ public class FileStorageProviderRecordsTest
 		var recorder = new LogRecorder<FileStorageProvider>();
 		var provider = NewProvider(recorder, Keep);
 
-		await using var first = await provider.GetTransactionalStorage(partition: "sm-locked", key: "ctx");
+		await using var first = await provider.GetTransactionalStorage(partition: "sm-locked", section: null, key: "ctx");
 
-		await Assert.ThrowsExactlyAsync<IOException>(async () => await provider.GetTransactionalStorage(partition: "sm-locked", key: "ctx"));
+		await Assert.ThrowsExactlyAsync<IOException>(async () => await provider.GetTransactionalStorage(partition: "sm-locked", section: null, key: "ctx"));
 
 		Assert.IsEmpty(recorder.Records, message: "The IOException of a lock names the path; nobody needs a second record.");
 	}
@@ -93,10 +93,10 @@ public class FileStorageProviderRecordsTest
 	{
 		var recorder = new LogRecorder<FileStorageProvider>();
 		var provider = NewProvider(recorder, Keep);
-		await (await provider.GetTransactionalStorage(partition: "sm-removed", key: "ctx")).DisposeAsync();
+		await (await provider.GetTransactionalStorage(partition: "sm-removed", section: null, key: "ctx")).DisposeAsync();
 		_streams[0].Dispose();
 
-		await provider.RemoveAllTransactionalStorage("sm-removed");
+		await provider.RemoveAllTransactionalStorage("sm-removed", section: null);
 
 		var record = recorder.Records.Single();
 		Assert.AreEqual(Level.Debug, record.Level);

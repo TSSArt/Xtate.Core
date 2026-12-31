@@ -299,5 +299,5 @@ public class LocalStateMachineDirectoryTreeTest
 		return new RecordLog(storage).Read().Count();
 	}
 
-	private ValueTask<ITransactionalStorage> Open() => _storageProvider.GetTransactionalStorage(partition: "host", key: "dir");
+	private ValueTask<ITransactionalStorage> Open() => _storageProvider.GetTransactionalStorage(partition: "host", section: null, key: "dir");
 }

@@ -301,5 +301,5 @@ public class LocalSuspendedEventSchedulerTest
 		return new PersistedScheduledEvent(routerEvent.Object, _clock.GetUtcNow());
 	}
 
-	private ValueTask<ITransactionalStorage> Open() => _storageProvider.GetTransactionalStorage(partition: "host", key: "sev");
+	private ValueTask<ITransactionalStorage> Open() => _storageProvider.GetTransactionalStorage(partition: "host", section: null, key: "sev");
 }

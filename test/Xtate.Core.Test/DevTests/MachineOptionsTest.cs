@@ -394,7 +394,7 @@ public class MachineOptionsTest
 
 	#region Interface IStorageProvider
 
-		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key)
+		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key)
 		{
 			if (key == "sec" && Interlocked.Increment(ref _reads) == 1)
 			{
@@ -403,12 +403,12 @@ public class MachineOptionsTest
 				await _released.Task;
 			}
 
-			return await inner.GetTransactionalStorage(partition, key);
+			return await inner.GetTransactionalStorage(partition, section, key);
 		}
 
-		public ValueTask RemoveTransactionalStorage(string? partition, string key) => inner.RemoveTransactionalStorage(partition, key);
+		public ValueTask RemoveTransactionalStorage(string? partition, string? section, string key) => inner.RemoveTransactionalStorage(partition, section, key);
 
-		public ValueTask RemoveAllTransactionalStorage(string? partition) => inner.RemoveAllTransactionalStorage(partition);
+		public ValueTask RemoveAllTransactionalStorage(string? partition, string? section) => inner.RemoveAllTransactionalStorage(partition, section);
 
 	#endregion
 

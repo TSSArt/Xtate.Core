@@ -256,15 +256,22 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 	///     the check point before, and the next start of the host resumes it from there; an invoked machine ends with the
 	///     error in its parent and is not kept. A root that ended is unregistered before its storage is removed: if the
 	///     removal fails, the next start of the host removes it (<see cref="Init" />). The storage of an invoked machine
-	///     whose removal fails stays: nothing records it.
+	///     whose removal fails is removed with that of its root.
 	/// </summary>
 	protected override async ValueTask Cleanup(StateMachineClass stateMachineClass, Exception? exception, bool isStarted)
 	{
+		var resumeFailed = !isStarted && IsRoot(stateMachineClass) && IsResumed(stateMachineClass);
+		var isNotWritten = IsRoot(stateMachineClass) && exception is CheckPointFailedException;
+		var hasEnded = !resumeFailed && !isNotWritten && exception is not StateMachineSuspendedException;
+
+		if (hasEnded && IsRoot(stateMachineClass))
+		{
+			await EndRestOfTree(stateMachineClass.SessionId, exception).ConfigureAwait(false);
+		}
+
 		await base.Cleanup(stateMachineClass, exception, isStarted).ConfigureAwait(false);
 
-		var resumeFailed = !isStarted && IsRoot(stateMachineClass) && IsResumed(stateMachineClass);
-
-		if (IsRoot(stateMachineClass) && exception is CheckPointFailedException)
+		if (isNotWritten)
 		{
 			await Logger.Write(
 							Level.Warning, KeptAfterCheckPointFailureEventId,
@@ -274,7 +281,7 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 			return;
 		}
 
-		if (!resumeFailed && exception is not StateMachineSuspendedException)
+		if (hasEnded)
 		{
 			var step = @"unregister";
 
@@ -294,7 +301,7 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 				step = @"remove storage";
 
-				await StorageManager.RemoveStorage(stateMachineClass.SessionId).ConfigureAwait(false);
+				await StorageManager.RemoveStorage(stateMachineClass).ConfigureAwait(false);
 			}
 			catch (Exception ex)
 			{
@@ -363,7 +370,7 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 		{
 			try
 			{
-				await StorageManager.RemoveStorage(sessionId).ConfigureAwait(false);
+				await StorageManager.RemoveTree(sessionId).ConfigureAwait(false);
 
 				unregistered.Remove(sessionId);
 			}

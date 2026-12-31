@@ -676,7 +676,7 @@ public class OnDemandHostDueEventTest
 
 		public IAsyncEnumerable<SessionId> ReadUnfinishedTrees() => directory.ReadUnfinishedTrees();
 
-		public ValueTask Claim(SessionId rootSessionId, SessionId sessionId) => directory.Claim(rootSessionId, sessionId);
+		public ValueTask<bool> Claim(SessionId rootSessionId, SessionId sessionId) => directory.Claim(rootSessionId, sessionId);
 
 		public ValueTask<SessionId?> FindRoot(SessionId sessionId) => directory.FindRoot(sessionId);
 
@@ -710,25 +710,25 @@ public class OnDemandHostDueEventTest
 
 	#region Interface IStorageProvider
 
-		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key)
+		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key)
 		{
-			if (partition == _openFailsIn && Interlocked.Exchange(ref _openFails, value: null) is { } openFails)
+			if (partition == _openFailsIn && section is null && Interlocked.Exchange(ref _openFails, value: null) is { } openFails)
 			{
 				openFails.SetResult();
 
 				throw new IOException(@"Transient storage failure.");
 			}
 
-			return inner.GetTransactionalStorage(partition, key);
+			return inner.GetTransactionalStorage(partition, section, key);
 		}
 
-		public ValueTask RemoveTransactionalStorage(string? partition, string key) => inner.RemoveTransactionalStorage(partition, key);
+		public ValueTask RemoveTransactionalStorage(string? partition, string? section, string key) => inner.RemoveTransactionalStorage(partition, section, key);
 
-		public ValueTask RemoveAllTransactionalStorage(string? partition) => inner.RemoveAllTransactionalStorage(partition);
+		public ValueTask RemoveAllTransactionalStorage(string? partition, string? section) => inner.RemoveAllTransactionalStorage(partition, section);
 
 	#endregion
 
-		/// <summary>The next storage opened in the partition is not opened. The task completes when that happened.</summary>
+		/// <summary>The next storage of the root opened in the partition is not opened. The task completes when that happened.</summary>
 		public Task FailNextOpen(string partition)
 		{
 			var openFails = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

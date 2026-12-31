@@ -117,12 +117,12 @@ public class PersistedHostEndedMachineCleanupDefectTest
 
 	#region Interface IStorageProvider
 
-		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key) => inner.GetTransactionalStorage(partition, key);
+		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key) => inner.GetTransactionalStorage(partition, section, key);
 
-		public ValueTask RemoveTransactionalStorage(string? partition, string key) => inner.RemoveTransactionalStorage(partition, key);
+		public ValueTask RemoveTransactionalStorage(string? partition, string? section, string key) => inner.RemoveTransactionalStorage(partition, section, key);
 
-		public ValueTask RemoveAllTransactionalStorage(string? partition) =>
-			Interlocked.Exchange(ref _failed, value: 1) == 0 ? ValueTask.FromException(new IOException(@"Transient storage failure.")) : inner.RemoveAllTransactionalStorage(partition);
+		public ValueTask RemoveAllTransactionalStorage(string? partition, string? section) =>
+			Interlocked.Exchange(ref _failed, value: 1) == 0 ? ValueTask.FromException(new IOException(@"Transient storage failure.")) : inner.RemoveAllTransactionalStorage(partition, section);
 
 	#endregion
 	}

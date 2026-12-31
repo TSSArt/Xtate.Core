@@ -33,7 +33,7 @@ internal sealed class CrashStorage : IStorageProvider
 
 	private readonly SemaphoreSlim _gate = new(initialCount: 1, maxCount: 1);
 
-	private readonly ConcurrentDictionary<(string Partition, string Key), MemoryStream> _streams;
+	private readonly ConcurrentDictionary<(string Partition, string? Section, string Key), MemoryStream> _streams;
 
 	private string? _countedKey;
 
@@ -41,9 +41,9 @@ internal sealed class CrashStorage : IStorageProvider
 
 	private Func<string>? _observed;
 
-	public CrashStorage() => _streams = new ConcurrentDictionary<(string Partition, string Key), MemoryStream>();
+	public CrashStorage() => _streams = new ConcurrentDictionary<(string Partition, string? Section, string Key), MemoryStream>();
 
-	private CrashStorage(IEnumerable<KeyValuePair<(string Partition, string Key), MemoryStream>> streams) => _streams = new ConcurrentDictionary<(string Partition, string Key), MemoryStream>(streams);
+	private CrashStorage(IEnumerable<KeyValuePair<(string Partition, string? Section, string Key), MemoryStream>> streams) => _streams = new ConcurrentDictionary<(string Partition, string? Section, string Key), MemoryStream>(streams);
 
 	/// <summary>The copies taken after each counted check point, in the order of the check points.</summary>
 	private List<CrashStorage> Copies { get; } = [];
@@ -53,9 +53,9 @@ internal sealed class CrashStorage : IStorageProvider
 
 #region Interface IStorageProvider
 
-	public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key)
+	public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key)
 	{
-		var stream = _streams.GetOrAdd((partition ?? "", key), static _ => new MemoryStream());
+		var stream = _streams.GetOrAdd((partition ?? "", section, key), static _ => new MemoryStream());
 
 		var streamStorage = new StreamStorage(stream, disposeStream: false)
 							{
@@ -75,16 +75,16 @@ internal sealed class CrashStorage : IStorageProvider
 			_gate.Release();
 		}
 
-		return new Storage(this, streamStorage, partition ?? "", key);
+		return new Storage(this, streamStorage, partition ?? "", section, key);
 	}
 
-	public async ValueTask RemoveTransactionalStorage(string? partition, string key)
+	public async ValueTask RemoveTransactionalStorage(string? partition, string? section, string key)
 	{
 		await _gate.WaitAsync();
 
 		try
 		{
-			_streams.TryRemove((partition ?? "", key), out _);
+			_streams.TryRemove((partition ?? "", section, key), out _);
 		}
 		finally
 		{
@@ -94,13 +94,13 @@ internal sealed class CrashStorage : IStorageProvider
 		_changed.Raise();
 	}
 
-	public async ValueTask RemoveAllTransactionalStorage(string? partition)
+	public async ValueTask RemoveAllTransactionalStorage(string? partition, string? section)
 	{
 		await _gate.WaitAsync();
 
 		try
 		{
-			foreach (var id in _streams.Keys.Where(id => id.Partition == (partition ?? "")).ToArray())
+			foreach (var id in _streams.Keys.Where(id => id.Partition == (partition ?? "") && (section is null || id.Section == section)).ToArray())
 			{
 				_streams.TryRemove(id, out _);
 			}
@@ -116,7 +116,7 @@ internal sealed class CrashStorage : IStorageProvider
 #endregion
 
 	/// <summary>
-	///     Takes a copy after every check point of one storage (key "ctx": the context of a state machine), and notes what
+	///     Takes a copy after every check point of one storage of the root (key "ctx": the context of a state machine), and notes what
 	///     the test had observed by then.
 	/// </summary>
 	public void CopyAfterEachCheckPointOf(string partition, string key, Func<string> observed)
@@ -152,8 +152,8 @@ internal sealed class CrashStorage : IStorageProvider
 
 	public Task WaitForRemoval(string partition) => _changed.WaitFor(() => !ContainsPartition(partition), () => $"the removal of {partition}");
 
-	/// <summary>The number of bytes written to the stream of a storage.</summary>
-	public long Size(string partition, string key) => _streams.TryGetValue((partition, key), out var stream) ? stream.Length : 0;
+	/// <summary>The number of bytes written to the stream of a storage of the root.</summary>
+	public long Size(string partition, string key) => _streams.TryGetValue((partition, null, key), out var stream) ? stream.Length : 0;
 
 	/// <summary>What a process started now would find.</summary>
 	public async Task<CrashStorage> Copy()
@@ -170,7 +170,7 @@ internal sealed class CrashStorage : IStorageProvider
 		}
 	}
 
-	private CrashStorage CopyStreams() => new(_streams.Select(static pair => new KeyValuePair<(string Partition, string Key), MemoryStream>(pair.Key, Clone(pair.Value))));
+	private CrashStorage CopyStreams() => new(_streams.Select(static pair => new KeyValuePair<(string Partition, string? Section, string Key), MemoryStream>(pair.Key, Clone(pair.Value))));
 
 	private static MemoryStream Clone(MemoryStream stream)
 	{
@@ -186,6 +186,7 @@ internal sealed class CrashStorage : IStorageProvider
 		CrashStorage owner,
 		StreamStorage storage,
 		string partition,
+		string? section,
 		string key) : ITransactionalStorage
 	{
 	#region Interface IAsyncDisposable
@@ -222,7 +223,7 @@ internal sealed class CrashStorage : IStorageProvider
 			{
 				await storage.CheckPoint(level);
 
-				if (key == owner._countedKey && partition == owner._countedPartition)
+				if (key == owner._countedKey && section is null && partition == owner._countedPartition)
 				{
 					lock (owner.Copies)
 					{

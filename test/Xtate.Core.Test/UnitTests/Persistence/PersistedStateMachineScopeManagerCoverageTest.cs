@@ -220,7 +220,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		var result = await firstManager.Start(new TestStateMachineClass { SessionId = sessionId }, SecurityContext.Standard);
 		await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
 
-		await StorageProviders.GetValue(storage, static _ => throw new InvalidOperationException()).RemoveAllTransactionalStorage("sm-" + sessionId);
+		await StorageProviders.GetValue(storage, static _ => throw new InvalidOperationException()).RemoveAllTransactionalStorage("sm-" + sessionId, section: null);
 
 		var recorder = new LogRecorder<PersistedStateMachineScopeManager>();
 		var snapshots = new SnapshotCollection();
@@ -378,6 +378,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		{
 			SessionId = SessionId.FromString(id + "-session"),
 			ParentSessionId = SessionId.FromString(id + "-parent"),
+			RootSessionId = SessionId.FromString(id + "-root"),
 			InvokeId = InvokeId.FromString(id + "-invoke", id + "-unique"),
 			Type = new FullUri("urn:" + id)
 		};
@@ -416,11 +417,11 @@ public class PersistedStateMachineScopeManagerCoverageTest
 
 	#region Interface IStorageProvider
 
-		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key) => _inner.GetTransactionalStorage(partition, key);
+		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key) => _inner.GetTransactionalStorage(partition, section, key);
 
-		public ValueTask RemoveTransactionalStorage(string? partition, string key) => _inner.RemoveTransactionalStorage(partition, key);
+		public ValueTask RemoveTransactionalStorage(string? partition, string? section, string key) => _inner.RemoveTransactionalStorage(partition, section, key);
 
-		public ValueTask RemoveAllTransactionalStorage(string? partition) => ValueTask.FromException(new IOException("The storage cannot be removed."));
+		public ValueTask RemoveAllTransactionalStorage(string? partition, string? section) => ValueTask.FromException(new IOException("The storage cannot be removed."));
 
 	#endregion
 	}
@@ -440,6 +441,12 @@ public class PersistedStateMachineScopeManagerCoverageTest
 	#region Interface IExternalServiceType
 
 		public required FullUri Type { get; init; }
+
+	#endregion
+
+	#region Interface IInvokedStateMachine
+
+		public required SessionId RootSessionId { get; init; }
 
 	#endregion
 

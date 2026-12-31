@@ -96,7 +96,7 @@ public class StreamStorageCorruptDataDefectTest
 
 			try
 			{
-				await (await provider.GetTransactionalStorage(partition: "sm-damaged", key: "ctx")).DisposeAsync();
+				await (await provider.GetTransactionalStorage(partition: "sm-damaged", section: null, key: "ctx")).DisposeAsync();
 
 				Assert.Fail("A file that is not a storage is not opened.");
 			}

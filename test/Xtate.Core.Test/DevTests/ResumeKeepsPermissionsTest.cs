@@ -75,7 +75,7 @@ public class ResumeKeepsPermissionsTest
 		}
 
 		// The next host does not know the sender: whoever starts it again chooses the permissions it passes.
-		await storageProvider.RemoveTransactionalStorage(partition: @"host", key: @"ctx");
+		await storageProvider.RemoveTransactionalStorage(partition: @"host", section: null, key: @"ctx");
 
 		await using (var container = CreateContainer(storageProvider, labels))
 		{

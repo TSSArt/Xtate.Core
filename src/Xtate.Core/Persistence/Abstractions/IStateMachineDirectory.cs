@@ -60,8 +60,13 @@ public interface IStateMachineDirectory
 	///     <see cref="TreeSuspended" /> or <see cref="ResumeFailed" />. For the root itself this claims the tree: the call
 	///     fails when the tree is in memory of another host, and the state machine is not started then.
 	/// </summary>
+	/// <returns>
+	///     Whether the directory knew the tree before this call, which says it together with the claim: what is kept with a
+	///     session it did not know belongs to no state machine. A directory that repeats the claim inside, as when an answer
+	///     was lost, does not count its own earlier attempts.
+	/// </returns>
 	/// <exception cref="StateMachineInAnotherHostException">The tree of the root is in memory of another host.</exception>
-	ValueTask Claim(SessionId rootSessionId, SessionId sessionId);
+	ValueTask<bool> Claim(SessionId rootSessionId, SessionId sessionId);
 
 	/// <summary>
 	///     The root of the tree the state machine of <paramref name="sessionId" /> belongs to, when the tree is suspended

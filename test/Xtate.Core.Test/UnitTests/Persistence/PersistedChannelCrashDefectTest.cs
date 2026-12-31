@@ -97,14 +97,14 @@ public class PersistedChannelCrashDefectTest
 	public async Task EventDispatchedWhileTheReaderWaits_IsReadFirstAfterACrash()
 	{
 		var storageProvider = new CrashStorage();
-		var queue = new PersistedEventQueue(await storageProvider.GetTransactionalStorage(Partition, StorageKey)) { Logger = Mock.Of<ILogger<PersistedEventQueue>>() };
+		var queue = new PersistedEventQueue(await storageProvider.GetTransactionalStorage(Partition, section: null, StorageKey)) { Logger = Mock.Of<ILogger<PersistedEventQueue>>() };
 
 		var waiting = queue.WaitToEvent().AsTask();
 		await queue.Dispatch(Event("accepted"), CancellationToken.None);
 		Assert.IsTrue(await waiting);
 
 		// The process stops here: the dispatch has returned, the event is not read.
-		await using var reopened = new PersistedEventQueue(await (await storageProvider.Copy()).GetTransactionalStorage(Partition, StorageKey)) { Logger = Mock.Of<ILogger<PersistedEventQueue>>() };
+		await using var reopened = new PersistedEventQueue(await (await storageProvider.Copy()).GetTransactionalStorage(Partition, section: null, StorageKey)) { Logger = Mock.Of<ILogger<PersistedEventQueue>>() };
 		await reopened.Dispatch(Event("later"), CancellationToken.None);
 
 		Assert.IsTrue(await reopened.WaitToEvent());
@@ -117,13 +117,13 @@ public class PersistedChannelCrashDefectTest
 	public async Task StoredEventThatTheReaderWasToldAbout_IsReadFirstAfterACrash()
 	{
 		var storageProvider = new CrashStorage();
-		var queue = new PersistedEventQueue(await storageProvider.GetTransactionalStorage(Partition, StorageKey)) { Logger = Mock.Of<ILogger<PersistedEventQueue>>() };
+		var queue = new PersistedEventQueue(await storageProvider.GetTransactionalStorage(Partition, section: null, StorageKey)) { Logger = Mock.Of<ILogger<PersistedEventQueue>>() };
 
 		await queue.Dispatch(Event("stored"), CancellationToken.None);
 		Assert.IsTrue(await queue.WaitToEvent());
 
 		// The process stops here: the reader knows that an event is there and has not read it.
-		await using var reopened = new PersistedEventQueue(await (await storageProvider.Copy()).GetTransactionalStorage(Partition, StorageKey)) { Logger = Mock.Of<ILogger<PersistedEventQueue>>() };
+		await using var reopened = new PersistedEventQueue(await (await storageProvider.Copy()).GetTransactionalStorage(Partition, section: null, StorageKey)) { Logger = Mock.Of<ILogger<PersistedEventQueue>>() };
 		await reopened.Dispatch(Event("later"), CancellationToken.None);
 
 		Assert.IsTrue(await reopened.WaitToEvent());
@@ -135,7 +135,7 @@ public class PersistedChannelCrashDefectTest
 
 	private static async Task<PersistedChannel<string>> OpenChannel(IStorageProvider storageProvider) =>
 		new(
-			await storageProvider.GetTransactionalStorage(Partition, StorageKey),
+			await storageProvider.GetTransactionalStorage(Partition, section: null, StorageKey),
 			static (bucket, item) => bucket.Add(key: "value", item),
 			static bucket => bucket.GetString("value")!);
 }

@@ -200,12 +200,9 @@ public class StateMachineInvokeDataTest
 			await Assert.ThrowsExactlyAsync<StateMachineSuspendedException>(async () => await result.GetResult());
 		}
 
-		foreach (var partition in storageProvider.Partitions.ToList())
+		foreach (var section in storageProvider.Sections("sm-" + sessionId))
 		{
-			if (partition != "sm-" + sessionId)
-			{
-				await storageProvider.RemoveTransactionalStorage(partition, key: "ivd");
-			}
+			await storageProvider.RemoveTransactionalStorage("sm-" + sessionId, section, key: "ivd");
 		}
 
 		probes.Clear();

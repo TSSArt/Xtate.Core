@@ -15,6 +15,12 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using Xtate.StateMachine;
+
 namespace Xtate.StateMachineHost;
 
-public interface IInvokedStateMachine : IParentStateMachineSessionId, IExternalServiceInvokeId, IExternalServiceType;
+public interface IInvokedStateMachine : IParentStateMachineSessionId, IExternalServiceInvokeId, IExternalServiceType
+{
+	/// <summary>The session of the root of the tree the state machine is in.</summary>
+	SessionId RootSessionId { get; }
+}

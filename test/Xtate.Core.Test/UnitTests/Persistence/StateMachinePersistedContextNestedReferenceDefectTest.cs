@@ -38,7 +38,7 @@ public class StateMachinePersistedContextNestedReferenceDefectTest
 	public async Task NestedObjectAlsoReferencedElsewhere_KeepsItsContentWhenTheOtherReferenceIsRemoved()
 	{
 		var storageProvider = new CrashStorage();
-		var context = CreateContext(await storageProvider.GetTransactionalStorage(Partition, StorageKey));
+		var context = CreateContext(await storageProvider.GetTransactionalStorage(Partition, section: null, StorageKey));
 		await context.InitializeAsync();
 
 		var nested = new DataModelList { ["value"] = 1 };
@@ -49,7 +49,7 @@ public class StateMachinePersistedContextNestedReferenceDefectTest
 		await context.CheckPoint(level: 0);
 		await context.Shrink();
 
-		var reopened = CreateContext(await (await storageProvider.Copy()).GetTransactionalStorage(Partition, StorageKey));
+		var reopened = CreateContext(await (await storageProvider.Copy()).GetTransactionalStorage(Partition, section: null, StorageKey));
 		await reopened.InitializeAsync();
 
 		Assert.AreEqual(expected: 1, reopened.DataModel["outer"].AsList()["nested"].AsList()["value"].AsNumber());

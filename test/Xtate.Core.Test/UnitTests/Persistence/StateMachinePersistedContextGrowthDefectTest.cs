@@ -41,7 +41,7 @@ public class StateMachinePersistedContextGrowthDefectTest
 	public async Task VariableOverwrittenManyTimes_DoesNotGrowTheStorage()
 	{
 		var storageProvider = new CrashStorage();
-		var context = CreateContext(await storageProvider.GetTransactionalStorage(Partition, StorageKey));
+		var context = CreateContext(await storageProvider.GetTransactionalStorage(Partition, section: null, StorageKey));
 		await context.InitializeAsync();
 
 		for (var i = 1; i <= 10_000; i++)
@@ -60,7 +60,7 @@ public class StateMachinePersistedContextGrowthDefectTest
 	public async Task ElementOfANestedListOverwrittenManyTimes_DoesNotGrowTheStorage()
 	{
 		var storageProvider = new CrashStorage();
-		var context = CreateContext(await storageProvider.GetTransactionalStorage(Partition, StorageKey));
+		var context = CreateContext(await storageProvider.GetTransactionalStorage(Partition, section: null, StorageKey));
 		await context.InitializeAsync();
 		var nested = new DataModelList { ["value"] = 0 };
 		context.DataModel["nested"] = nested;

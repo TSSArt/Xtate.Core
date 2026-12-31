@@ -100,7 +100,7 @@ public class OnDemandLogRecordsTest
 	public async Task ResumeOfAMachineThatKeepsNothing_IsLoggedOnceAsAWarning()
 	{
 		await using var run = await Suspended(session: @"log-resume-nothing-kept", Machine);
-		await run.Inner.RemoveTransactionalStorage(run.Partition, key: @"sec");
+		await run.Inner.RemoveTransactionalStorage(run.Partition, section: null, key: @"sec");
 
 		await Assert.ThrowsExactlyAsync<PersistenceException>(async () => await run.Trees.ResumeTree(run.SessionId));
 
@@ -276,19 +276,20 @@ public class OnDemandLogRecordsTest
 	/// <summary>The storage fails where a test says, like a damaged or unreachable disk.</summary>
 	private sealed class FaultingStorage(IStorageProvider inner) : IStorageProvider
 	{
+		/// <summary>The partition and the key of a storage of a root.</summary>
 		public Func<string?, string, bool>? FailRead { get; set; }
 
 		public Func<string?, bool>? FailRemoveAll { get; set; }
 
 	#region Interface IStorageProvider
 
-		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key) =>
-			FailRead?.Invoke(partition, key) == true ? throw new IOException(@"The storage cannot be read.") : inner.GetTransactionalStorage(partition, key);
+		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key) =>
+			section is null && FailRead?.Invoke(partition, key) == true ? throw new IOException(@"The storage cannot be read.") : inner.GetTransactionalStorage(partition, section, key);
 
-		public ValueTask RemoveTransactionalStorage(string? partition, string key) => inner.RemoveTransactionalStorage(partition, key);
+		public ValueTask RemoveTransactionalStorage(string? partition, string? section, string key) => inner.RemoveTransactionalStorage(partition, section, key);
 
-		public ValueTask RemoveAllTransactionalStorage(string? partition) =>
-			FailRemoveAll?.Invoke(partition) == true ? throw new IOException(@"The storage cannot be removed.") : inner.RemoveAllTransactionalStorage(partition);
+		public ValueTask RemoveAllTransactionalStorage(string? partition, string? section) =>
+			section is null && FailRemoveAll?.Invoke(partition) == true ? throw new IOException(@"The storage cannot be removed.") : inner.RemoveAllTransactionalStorage(partition, section);
 
 	#endregion
 	}

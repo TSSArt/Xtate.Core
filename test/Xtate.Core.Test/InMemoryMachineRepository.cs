@@ -313,13 +313,15 @@ internal sealed class InMemoryMachineRepository(TimeProvider timeProvider)
 
 		public IAsyncEnumerable<SessionId> ReadLostTrees() => repository.ReadLostTrees(this);
 
-		public ValueTask Claim(SessionId rootSessionId, SessionId sessionId)
+		public ValueTask<bool> Claim(SessionId rootSessionId, SessionId sessionId)
 		{
 			lock (repository._trees)
 			{
 				Reach();
 
-				if (!repository._trees.TryGetValue(rootSessionId, out var tree))
+				var isKnown = repository._trees.TryGetValue(rootSessionId, out var tree);
+
+				if (tree is null)
 				{
 					tree = rootSessionId == sessionId ? new Tree(rootSessionId) : throw new InvalidOperationException("The tree of the state machine is not known.");
 				}
@@ -341,9 +343,9 @@ internal sealed class InMemoryMachineRepository(TimeProvider timeProvider)
 
 				repository._trees[sessionId] = tree;
 				repository.Changed();
-			}
 
-			return default;
+				return new ValueTask<bool>(isKnown);
+			}
 		}
 
 		public ValueTask<SessionId?> FindRoot(SessionId sessionId)

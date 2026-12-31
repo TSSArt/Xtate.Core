@@ -101,5 +101,5 @@ public class RecordLogTest
 		return [.. from entry in new RecordLog(storage).Read() select (entry.Number, entry.Type, entry.Record.GetInt32(ValueKey))];
 	}
 
-	private ValueTask<ITransactionalStorage> Open() => _storageProvider.GetTransactionalStorage(partition: "test", key: "log");
+	private ValueTask<ITransactionalStorage> Open() => _storageProvider.GetTransactionalStorage(partition: "test", section: null, key: "log");
 }

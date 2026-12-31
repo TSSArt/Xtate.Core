@@ -86,7 +86,7 @@ public class KeptRoot
 	}
 
 	/// <summary>The new root of the session is not kept: also the storage in which it was looked for is removed.</summary>
-	public ValueTask Discard(SessionId sessionId) => StorageManager.RemoveStorage(sessionId);
+	public ValueTask Discard(SessionId sessionId) => StorageManager.RemoveTree(sessionId);
 
 	private static void AddOwn<T>(Bucket bucket, int key, T own, T host) where T : struct
 	{

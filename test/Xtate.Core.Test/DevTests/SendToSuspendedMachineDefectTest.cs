@@ -62,7 +62,7 @@ public class SendToSuspendedMachineDefectTest
 									</scxml>
 									""";
 
-	/// <param name="invoked">Whether B was invoked by another machine: it is kept and refuses the event all the same.</param>
+	/// <param name="invoked">Whether B was invoked by a machine of another tree than that of A: it is kept and refuses the event all the same.</param>
 	[TestMethod]
 	[DataRow(false)]
 	[DataRow(true)]
@@ -74,6 +74,7 @@ public class SendToSuspendedMachineDefectTest
 		var persistenceOptions = Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState);
 		var sessionA = SessionId.FromString(@"send-to-suspended-a");
 		var sessionB = SessionId.FromString(@"send-to-suspended-b");
+		var rootOfB = invoked ? SessionId.FromString(@"send-to-suspended-root") : sessionB;
 		var labels = new Labels();
 
 		// A may send events to other sessions; B keeps no such permission, it only receives.
@@ -89,7 +90,7 @@ public class SendToSuspendedMachineDefectTest
 		StateMachineClass machineB = invoked
 			? new ScxmlStringInvokedStateMachine(MachineB)
 			  {
-				  SessionId = sessionB, ParentSessionId = sessionA, InvokeId = InvokeId.FromString(@"send-to-suspended-invoke"),
+				  SessionId = sessionB, ParentSessionId = rootOfB, RootSessionId = rootOfB, InvokeId = InvokeId.FromString(@"send-to-suspended-invoke"),
 				  Type = new FullUri(@"http://www.w3.org/TR/scxml/")
 			  }
 			: new ScxmlStringStateMachine(MachineB) { SessionId = sessionB };
@@ -118,7 +119,7 @@ public class SendToSuspendedMachineDefectTest
 
 		Assert.AreEqual(expected: 1, labels.Count(@"a-refused"), message: "A did not learn that its event was refused.");
 		Assert.AreEqual(expected: 0, labels.Count(@"a-failed"));
-		Assert.IsTrue(storageProvider.ContainsPartition("sm-" + sessionB), message: "The storage of B was removed.");
+		Assert.IsTrue(storageProvider.ContainsPartition("sm-" + rootOfB), message: "The storage of B was removed.");
 	}
 
 	/// <summary>

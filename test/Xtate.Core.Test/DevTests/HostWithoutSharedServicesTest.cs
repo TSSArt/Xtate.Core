@@ -904,7 +904,7 @@ public class HostWithoutSharedServicesTest
 
 		public IAsyncEnumerable<SessionId> ReadUnfinishedTrees() => AsyncSequence.Of(SessionId.FromString(@"never-kept-root")).Then(directory.ReadUnfinishedTrees());
 
-		public ValueTask Claim(SessionId rootSessionId, SessionId sessionId) => directory.Claim(rootSessionId, sessionId);
+		public ValueTask<bool> Claim(SessionId rootSessionId, SessionId sessionId) => directory.Claim(rootSessionId, sessionId);
 
 		public ValueTask<SessionId?> FindRoot(SessionId sessionId) => directory.FindRoot(sessionId);
 
@@ -975,14 +975,16 @@ public class HostWithoutSharedServicesTest
 			}
 		}
 
-		public async ValueTask Claim(SessionId rootSessionId, SessionId sessionId)
+		public async ValueTask<bool> Claim(SessionId rootSessionId, SessionId sessionId)
 		{
-			await directory.Claim(rootSessionId, sessionId);
+			var isKnown = await directory.Claim(rootSessionId, sessionId);
 
 			if (!_neverKept.Contains(rootSessionId))
 			{
 				resume.NextTreeClaimed.TrySetResult(rootSessionId);
 			}
+
+			return isKnown;
 		}
 
 		public ValueTask<SessionId?> FindRoot(SessionId sessionId) => directory.FindRoot(sessionId);
@@ -1046,16 +1048,16 @@ public class HostWithoutSharedServicesTest
 
 	#region Interface IStorageProvider
 
-		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key)
+		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key)
 		{
-			if (partition == _openFailsIn && Interlocked.Exchange(ref _openFails, value: null) is { } openFails)
+			if (partition == _openFailsIn && section is null && Interlocked.Exchange(ref _openFails, value: null) is { } openFails)
 			{
 				openFails.SetResult();
 
 				throw new IOException(@"Transient storage failure.");
 			}
 
-			var storage = await inner.GetTransactionalStorage(partition, key);
+			var storage = await inner.GetTransactionalStorage(partition, section, key);
 
 			return (partition, key) switch
 				   {
@@ -1065,13 +1067,13 @@ public class HostWithoutSharedServicesTest
 				   };
 		}
 
-		public ValueTask RemoveTransactionalStorage(string? partition, string key) => inner.RemoveTransactionalStorage(partition, key);
+		public ValueTask RemoveTransactionalStorage(string? partition, string? section, string key) => inner.RemoveTransactionalStorage(partition, section, key);
 
-		public ValueTask RemoveAllTransactionalStorage(string? partition) => inner.RemoveAllTransactionalStorage(partition);
+		public ValueTask RemoveAllTransactionalStorage(string? partition, string? section) => inner.RemoveAllTransactionalStorage(partition, section);
 
 	#endregion
 
-		/// <summary>The next storage opened in the partition is not opened. The task completes when that happened.</summary>
+		/// <summary>The next storage of the root opened in the partition is not opened. The task completes when that happened.</summary>
 		public Task FailNextOpen(string partition)
 		{
 			var openFails = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

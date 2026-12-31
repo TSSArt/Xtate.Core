@@ -28,4 +28,7 @@ namespace Xtate.Interpreter;
 public interface IStateMachineSessionId
 {
 	SessionId SessionId { get; }
+
+	/// <summary>The session of the root of its tree: of itself when no state machine invoked it.</summary>
+	SessionId RootSessionId { get; }
 }

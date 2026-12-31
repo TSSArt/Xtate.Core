@@ -154,7 +154,7 @@ public class SuspendLeavesNothingInMemoryTest
 
 		public IAsyncEnumerable<SessionId> ReadUnfinishedTrees() => AsyncSequence.Of<SessionId>();
 
-		public ValueTask Claim(SessionId rootSessionId, SessionId sessionId) => default;
+		public ValueTask<bool> Claim(SessionId rootSessionId, SessionId sessionId) => default;
 
 		public ValueTask<SessionId?> FindRoot(SessionId sessionId) => default;
 

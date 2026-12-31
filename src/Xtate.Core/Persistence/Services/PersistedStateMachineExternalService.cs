@@ -43,7 +43,7 @@ public class PersistedStateMachineExternalService : StateMachineExternalService,
 
 	public ValueTask RestoreExecutionState()
 	{
-		_stateMachineClass = new ResumedInvokedStateMachine(SessionId, ParentSessionId, InvokeId, Type) { RuntimeData = ParentStateMachineRuntimeData };
+		_stateMachineClass = new ResumedInvokedStateMachine(SessionId, ParentSessionId, RootSessionId, InvokeId, Type) { RuntimeData = ParentStateMachineRuntimeData };
 
 		return ValueTask.CompletedTask;
 	}

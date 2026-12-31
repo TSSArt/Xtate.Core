@@ -293,6 +293,163 @@ public class ScopeManagerCompletionTest
 		}
 	}
 
+	/// <summary>Whether it still runs or ended by itself a moment ago: its cleanup is waited for.</summary>
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task RestOfTree_IsDestroyedAndItsCleanupIsWaitedFor(bool endedByItself)
+	{
+		var result = new TaskCompletionSource<DataModelValue>(TaskCreationOptions.RunContinuationsAsynchronously);
+		var disposalEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var releaseDisposal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var invoked = new Mock<IStateMachineController>();
+		invoked.Setup(static value => value.GetResult()).Returns(new ValueTask<DataModelValue>(result.Task));
+		invoked.Setup(static value => value.Destroy(It.IsAny<Exception?>())).Callback(() => result.TrySetException(new InvalidOperationException("destroyed"))).Returns(ValueTask.CompletedTask);
+		var ofAnotherTree = new Mock<IStateMachineController>();
+		ofAnotherTree.Setup(static value => value.GetResult()).Returns(new ValueTask<DataModelValue>(new TaskCompletionSource<DataModelValue>().Task));
+		var scopeFactory = new Mock<IServiceScopeFactory>();
+		scopeFactory.SetupSequence(static value => value.CreateScope(It.IsAny<Action<IServiceCollection>>()))
+					.Returns(ScopeOf(invoked.Object, DisposeInvoked))
+					.Returns(ScopeOf(ofAnotherTree.Object, static () => ValueTask.CompletedTask));
+		using var manager = new TreeScopeManager
+							{
+								HostXIncludeOptions = null,
+								HostUnhandledErrorBehaviour = null,
+								LoggerBase = Mock.Of<ILogger<StateMachineScopeManager>>(),
+								DisposeToken = new DisposeToken(),
+								ServiceScopeFactory = scopeFactory.Object,
+								StateMachineCollection = new Mock<StateMachineCollection>().Object,
+								TaskMonitor = new CapturingTaskMonitor()
+							};
+		var root = SessionId.FromString("root");
+
+		await manager.Start(Invoked(session: "invoked", root), SecurityContext.FullAccess);
+		await manager.Start(new RuntimeStateMachine(Mock.Of<IStateMachine>()) { SessionId = SessionId.FromString("other") }, SecurityContext.FullAccess);
+
+		if (endedByItself)
+		{
+			result.SetResult(DataModelValue.Undefined);
+			await disposalEntered.Task;
+		}
+
+		var ending = manager.EndRest(root);
+		await disposalEntered.Task;
+
+		Assert.IsFalse(ending.IsCompleted);
+
+		releaseDisposal.SetResult();
+		await ending;
+
+		invoked.Verify(static value => value.Destroy(It.IsAny<Exception?>()), endedByItself ? Times.Never() : Times.Once());
+		ofAnotherTree.Verify(static value => value.Destroy(It.IsAny<Exception?>()), Times.Never);
+
+		return;
+
+		async ValueTask DisposeInvoked()
+		{
+			disposalEntered.SetResult();
+			await releaseDisposal.Task;
+		}
+
+		static IServiceScope ScopeOf(IStateMachineController controller, Func<ValueTask> dispose)
+		{
+			var services = new ServiceCollection();
+			services.AddConstant(controller);
+			var scope = new Mock<IServiceScope>();
+			scope.SetupGet(static value => value.ServiceProvider).Returns(services.BuildProvider());
+			scope.Setup(static value => value.DisposeAsync()).Returns(dispose);
+
+			return scope.Object;
+		}
+	}
+
+	/// <summary>One that is destroyed still ends its macrostep, and may invoke another one at the end of it.</summary>
+	[TestMethod]
+	public async Task RestOfTree_InvokesAnotherOneWhileItIsDestroyed_ThatOneIsDestroyedToo()
+	{
+		var reason = new InvalidOperationException("the root failed");
+		var root = SessionId.FromString("root");
+		var log = new RecordingLog();
+		var (first, second) = (new EndingController(), new EndingController());
+		var scopeFactory = new Mock<IServiceScopeFactory>();
+		scopeFactory.SetupSequence(static value => value.CreateScope(It.IsAny<Action<IServiceCollection>>())).Returns(first.CreateScope()).Returns(second.CreateScope());
+		using var manager = new TreeScopeManager
+							{
+								HostXIncludeOptions = null,
+								HostUnhandledErrorBehaviour = null,
+								LoggerBase = log.CreateLogger<StateMachineScopeManager>(),
+								DisposeToken = new DisposeToken(),
+								ServiceScopeFactory = scopeFactory.Object,
+								StateMachineCollection = new Mock<StateMachineCollection>().Object,
+								TaskMonitor = new CapturingTaskMonitor()
+							};
+		first.OnDestroy = async () => await manager.Start(Invoked(session: "second", root), SecurityContext.FullAccess);
+
+		await manager.Start(Invoked(session: "first", root), SecurityContext.FullAccess);
+		await manager.EndRest(root, reason);
+
+		Assert.AreSame(reason, first.Reason);
+		Assert.AreSame(reason, second.Reason);
+		Assert.HasCount(expected: 2, log.Entries.Where(static entry => entry.EventId == 14911));
+	}
+
+	private static ScxmlStringInvokedStateMachine Invoked(string session, SessionId root) =>
+		new("<scxml/>")
+		{
+			SessionId = SessionId.FromString(session),
+			ParentSessionId = root,
+			RootSessionId = root,
+			InvokeId = InvokeId.FromString(session),
+			Type = new FullUri("scxml")
+		};
+
+	/// <summary>Runs until it is destroyed.</summary>
+	private sealed class EndingController : IStateMachineController
+	{
+		private readonly TaskCompletionSource<DataModelValue> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		public Func<Task>? OnDestroy { get; set; }
+
+		public Exception? Reason { get; private set; }
+
+	#region Interface IEventDispatcher
+
+		public ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token) => default;
+
+	#endregion
+
+	#region Interface IExternalService
+
+		public ValueTask<DataModelValue> GetResult() => new(_result.Task);
+
+		public async ValueTask Destroy(Exception? reason)
+		{
+			Reason = reason;
+
+			if (OnDestroy is { } onDestroy)
+			{
+				await onDestroy();
+			}
+
+			_result.TrySetResult(DataModelValue.Undefined);
+		}
+
+	#endregion
+
+		public IServiceScope CreateScope()
+		{
+			var services = new ServiceCollection();
+			services.AddConstant<IStateMachineController>(this);
+
+			return Mock.Of<IServiceScope>(scope => scope.ServiceProvider == services.BuildProvider());
+		}
+	}
+
+	private sealed class TreeScopeManager : StateMachineScopeManager
+	{
+		public Task EndRest(SessionId rootSessionId, Exception? reason = null) => EndRestOfTree(rootSessionId, reason).AsTask();
+	}
+
 	[TestMethod]
 	public async Task ExecuteCancelsWhenCleanupReportsCancellation()
 	{

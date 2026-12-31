@@ -60,7 +60,7 @@ public class FileStorageProviderPathMappingDefectTest
 	{
 		var provider = NewProvider();
 
-		await using (var storage = await provider.GetTransactionalStorage(partition: "sm-abc", key: "ctx"))
+		await using (var storage = await provider.GetTransactionalStorage(partition: "sm-abc", section: null, key: "ctx"))
 		{
 			new Bucket(storage).Add(key: "k", value: "secret");
 			await storage.CheckPoint(0);
@@ -76,7 +76,7 @@ public class FileStorageProviderPathMappingDefectTest
 	{
 		var provider = NewProvider();
 
-		await using (var storage = await provider.GetTransactionalStorage(partition: "sm-abc", key: "ctx"))
+		await using (var storage = await provider.GetTransactionalStorage(partition: "sm-abc", section: null, key: "ctx"))
 		{
 			new Bucket(storage).Add(key: "k", value: "secret");
 			await storage.CheckPoint(0);
@@ -92,7 +92,7 @@ public class FileStorageProviderPathMappingDefectTest
 	{
 		var provider = NewProvider();
 
-		await using (var storage = await provider.GetTransactionalStorage(partition: "sm-abc", key: "ctx"))
+		await using (var storage = await provider.GetTransactionalStorage(partition: "sm-abc", section: null, key: "ctx"))
 		{
 			new Bucket(storage).Add(key: "k", value: "kept");
 			await storage.CheckPoint(0);
@@ -100,7 +100,7 @@ public class FileStorageProviderPathMappingDefectTest
 
 		try
 		{
-			await provider.RemoveAllTransactionalStorage(otherPartition);
+			await provider.RemoveAllTransactionalStorage(otherPartition, section: null);
 		}
 		catch (Exception ex) when (ex is ArgumentException or PersistenceException)
 		{
@@ -117,7 +117,7 @@ public class FileStorageProviderPathMappingDefectTest
 
 		try
 		{
-			await using var storage = await provider.GetTransactionalStorage(partition: "..", key: "ctx");
+			await using var storage = await provider.GetTransactionalStorage(partition: "..", section: null, key: "ctx");
 
 			new Bucket(storage).Add(key: "k", value: "v");
 			await storage.CheckPoint(0);
@@ -139,7 +139,7 @@ public class FileStorageProviderPathMappingDefectTest
 
 		try
 		{
-			await provider.RemoveAllTransactionalStorage("..");
+			await provider.RemoveAllTransactionalStorage("..", section: null);
 		}
 		catch (Exception ex) when (ex is ArgumentException or PersistenceException)
 		{
@@ -154,7 +154,7 @@ public class FileStorageProviderPathMappingDefectTest
 	{
 		var provider = NewProvider();
 
-		await using (var storage = await provider.GetTransactionalStorage(partition: "sm-abc", key: "ctx"))
+		await using (var storage = await provider.GetTransactionalStorage(partition: "sm-abc", section: null, key: "ctx"))
 		{
 			new Bucket(storage).Add(key: "k", value: "kept");
 			await storage.CheckPoint(0);
@@ -162,7 +162,7 @@ public class FileStorageProviderPathMappingDefectTest
 
 		try
 		{
-			await provider.RemoveAllTransactionalStorage(".");
+			await provider.RemoveAllTransactionalStorage(".", section: null);
 		}
 		catch (Exception ex) when (ex is ArgumentException or PersistenceException)
 		{
@@ -179,7 +179,7 @@ public class FileStorageProviderPathMappingDefectTest
 
 		try
 		{
-			await using var storage = await provider.GetTransactionalStorage(partition: "sm-abc", key: "..");
+			await using var storage = await provider.GetTransactionalStorage(partition: "sm-abc", section: null, key: "..");
 
 			new Bucket(storage).Add(key: "k", value: "v");
 			await storage.CheckPoint(0);
@@ -199,7 +199,7 @@ public class FileStorageProviderPathMappingDefectTest
 	{
 		var provider = NewProvider();
 
-		await Assert.ThrowsAsync<ArgumentException>(async () => await provider.GetTransactionalStorage(partition, key));
+		await Assert.ThrowsAsync<ArgumentException>(async () => await provider.GetTransactionalStorage(partition, section: null, key));
 	}
 
 	[TestMethod]
@@ -207,7 +207,7 @@ public class FileStorageProviderPathMappingDefectTest
 	{
 		var provider = NewProvider();
 
-		await using (var storage = await provider.GetTransactionalStorage(partition: "sm-abc", key: "ctx"))
+		await using (var storage = await provider.GetTransactionalStorage(partition: "sm-abc", section: null, key: "ctx"))
 		{
 			new Bucket(storage).Add(key: "k", value: "kept");
 			await storage.CheckPoint(0);
@@ -215,7 +215,7 @@ public class FileStorageProviderPathMappingDefectTest
 
 		try
 		{
-			await provider.RemoveAllTransactionalStorage("");
+			await provider.RemoveAllTransactionalStorage("", section: null);
 		}
 		catch (Exception ex) when (ex is ArgumentException or PersistenceException)
 		{
@@ -230,7 +230,7 @@ public class FileStorageProviderPathMappingDefectTest
 	{
 		try
 		{
-			await using var storage = await provider.GetTransactionalStorage(partition, key);
+			await using var storage = await provider.GetTransactionalStorage(partition, section: null, key);
 
 			return new Bucket(storage).GetString("k");
 		}

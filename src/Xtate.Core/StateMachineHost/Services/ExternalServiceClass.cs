@@ -115,6 +115,8 @@ public class ExternalServiceClass(
 
 	SessionId IStateMachineSessionId.SessionId { get; } = stateMachineSessionId.SessionId;
 
+	SessionId IStateMachineSessionId.RootSessionId { get; } = stateMachineSessionId.RootSessionId;
+
 #endregion
 
 	public virtual void AddServices(IServiceCollection services)

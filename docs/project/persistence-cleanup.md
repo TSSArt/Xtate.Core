@@ -49,14 +49,15 @@ for the multi-instance mode.
 ## Several hosts
 
 `InMemoryMachineRepository` of the tests is a directory and a scheduler that several hosts share, with the rules a central
-service has to keep; `HostsWithCentralRepositoryTest` runs two and three hosts on it. The service is `Xtate.StateMachineRepository` (`src/Xtate.StateMachineRepository/README.md`), and what the machines store is
+service has to keep; `HostsWithCentralRepositoryTest` runs two and three hosts on it. The service is `Xtate.StateMachineRepository`, a process around the library `Xtate.Repository.Server`
+(`src/Xtate.Repository.Server/README.md`), and what the machines store is
 on a server of its own that asks it, `Xtate.StateMachinePersistence` (user, 2026-12-30). Their clients in the host are
-`Xtate.StateMachineRepository.Client` and `Xtate.StateMachinePersistence.Client`, which `Xtate.Xtx` uses when its settings name the two.
+`Xtate.StateMachineRepository.Client` and `Xtate.Persistence.Client`, which `Xtate.Xtx` uses when its settings name the two.
 
-- A tree is registered at the address of the host that claimed it last (user, 2026-12-29). It is free again when the host tells
-  that it left (`TreeSuspended`, `ResumeFailed`, `MachineEnded`). After 30 seconds of silence any host may claim it, and until
+- A tree is registered at the host that claimed it last (user, 2026-12-29). The server knows a host by its name and keeps its
+  addresses for the others. The tree is free again when the host tells that it left (`TreeSuspended`, `ResumeFailed`, `MachineEnded`). After 30 seconds of silence any host may claim it, and until
   one does it stays registered where it was.
-- The service takes writes, removals and messages about a state machine only from the address it is registered at. So the same
+- The service takes writes, removals and messages about a state machine only from the host it is registered at. So the same
   machine may run in two hosts for a while, when one of them does not reach the service, and what it keeps stays whole. What it
   sends to others in that time may be sent twice.
 - A host that is back is told which of its trees are not its own any more (`ReadLostTrees`), and suspends them. A refused write
@@ -64,14 +65,15 @@ on a server of its own that asks it, `Xtate.StateMachinePersistence` (user, 2026
   steps run (warning 15614), unless the old copy was destroyed or came to its end before: whoever waits for it then gets
   `StateMachineInAnotherHostException`. The service offers a tree to a host only after its old copy left.
   One case is left: a machine of the old copy that sends an event to another machine of its tree gets `error.communication`.
-- A host that starts gets the trees registered at its address first: they are of an earlier process there. The same holds for a
+- A host that starts gets the trees registered at it first: they are of an earlier process there. The same holds for a
   tree the host left while the service did not hear it.
 - A state machine that writes while the service is not reached leaves the memory with its tree (`CheckPointFailedException`); its
   host resumes it when it is back, or another one after the 30 seconds. A delayed event or an invoke it starts in that time gives
   it `error.communication`, as any failure of the storage does.
 - A host that claimed the tree of a lost one and cannot resume it gives it back to the lost one.
-- **Each host needs an address of its own.** Two hosts behind one address, such as that of a load balancer, are one host for the
-  service, and spoil what the other one keeps. An old process that hangs while a new one has its address is not told apart either.
+- **Each host needs a name and an address of its own.** Two processes with one name (one key) are one host for the service, and
+  spoil what the other one keeps; so is an old process that hangs while a new one has its name. Behind one address, such as that
+  of a load balancer, an event for a machine of one host goes to the other one.
 - The state has to be in a storage that asks the service: files in a shared folder do not know who may write.
 - An unfinished tree goes to any host that reads `ReadUnfinishedTrees`; a delayed event that is due goes to the host that has
   the tree, or to any host when the tree sleeps.
@@ -91,10 +93,9 @@ on a server of its own that asks it, `Xtate.StateMachinePersistence` (user, 2026
 
 ## Known limitations
 
-- The storage of an invoked state machine whose removal fails after it ended stays on disk for good. Only roots are recorded
-  in the log of the host, so nothing names the partition later; the failure is the error record 15404 with the session.
-  An operator removes the partition `sm-<session>` by hand. The user chose to keep this (2026-12-21); a fix would keep the
-  record of the invoke in the parent until the removal succeeded.
+- The storage of an invoked state machine whose removal fails after it ended (error record 15404 with the session) stays until its
+  root ends: it is a section in the partition `sm-<session of the root>`, which is removed as a whole, after the last state machine
+  of the tree left the memory.
 - A check point that cannot be written ends the state machine with `CheckPointFailedException`. A root keeps its
   registration and storage and is resumed by the next start of the host from the check point written before (warning
   15409); until then it does not run. An invoked state machine is not kept: its parent gets `error.invoke`. In a host on

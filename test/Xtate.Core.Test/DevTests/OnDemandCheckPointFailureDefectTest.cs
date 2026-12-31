@@ -264,7 +264,7 @@ public class OnDemandCheckPointFailureDefectTest
 
 		public IAsyncEnumerable<SessionId> ReadUnfinishedTrees() => Read();
 
-		public ValueTask Claim(SessionId rootSessionId, SessionId sessionId)
+		public ValueTask<bool> Claim(SessionId rootSessionId, SessionId sessionId)
 		{
 			Interlocked.Increment(ref _claims);
 

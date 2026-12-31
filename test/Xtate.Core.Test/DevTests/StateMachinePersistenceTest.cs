@@ -30,18 +30,22 @@ public class StateMachinePersistenceTest
 	{
 		private readonly Signal _removed = new();
 
-		private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, MemoryStream>> _storage = new();
+		private readonly ConcurrentDictionary<string, ConcurrentDictionary<(string? Section, string Key), MemoryStream>> _storage = new();
 
 		public ICollection<string> Partitions => _storage.Keys;
 
+		/// <summary>The invoked state machines that have storages in the partition of their tree.</summary>
+		public string[] Sections(string partition) =>
+			_storage.TryGetValue(partition, out var partitionStorage) ? [..partitionStorage.Keys.Select(static id => id.Section).OfType<string>().Distinct()] : [];
+
 	#region Interface IStorageProvider
 
-		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key)
+		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key)
 		{
 			if (string.IsNullOrEmpty(key)) throw new ArgumentException(message: @"Value cannot be null or empty.", nameof(key));
 
-			var partitionStorage = _storage.GetOrAdd(partition ?? "", _ => new ConcurrentDictionary<string, MemoryStream>());
-			var memStream = partitionStorage.GetOrAdd(key, _ => new MemoryStream());
+			var partitionStorage = _storage.GetOrAdd(partition ?? "", _ => new ConcurrentDictionary<(string? Section, string Key), MemoryStream>());
+			var memStream = partitionStorage.GetOrAdd((section, key), _ => new MemoryStream());
 
 			//var newMemStream = memStream;
 			/*var newMemStream = new MemoryStream();
@@ -60,19 +64,30 @@ public class StateMachinePersistenceTest
 			return streamStorage;
 		}
 
-		public ValueTask RemoveTransactionalStorage(string? partition, string key)
+		public ValueTask RemoveTransactionalStorage(string? partition, string? section, string key)
 		{
 			if (string.IsNullOrEmpty(key)) throw new ArgumentException(message: @"Value cannot be null or empty.", nameof(key));
 
-			var partitionStorage = _storage.GetOrAdd(partition ?? "", _ => new ConcurrentDictionary<string, MemoryStream>());
-			partitionStorage.TryRemove(key, out _);
+			var partitionStorage = _storage.GetOrAdd(partition ?? "", _ => new ConcurrentDictionary<(string? Section, string Key), MemoryStream>());
+			partitionStorage.TryRemove((section, key), out _);
 
 			return default;
 		}
 
-		public ValueTask RemoveAllTransactionalStorage(string? partition)
+		public ValueTask RemoveAllTransactionalStorage(string? partition, string? section)
 		{
-			_storage.TryRemove(partition ?? "", out _);
+			if (section is null)
+			{
+				_storage.TryRemove(partition ?? "", out _);
+			}
+			else if (_storage.TryGetValue(partition ?? "", out var partitionStorage))
+			{
+				foreach (var id in partitionStorage.Keys.Where(id => id.Section == section))
+				{
+					partitionStorage.TryRemove(id, out _);
+				}
+			}
+
 			_removed.Raise();
 
 			return default;
@@ -81,6 +96,9 @@ public class StateMachinePersistenceTest
 	#endregion
 
 		public bool ContainsPartition(string? partition) => _storage.ContainsKey(partition ?? "");
+
+		/// <summary>Whether an invoked state machine has storages in the partition of its tree.</summary>
+		public bool ContainsSection(string partition, string section) => Sections(partition).Contains(section);
 
 		public Task WaitForRemoval(string partition) => _removed.WaitFor(() => !ContainsPartition(partition), () => $"the removal of {partition}");
 	}

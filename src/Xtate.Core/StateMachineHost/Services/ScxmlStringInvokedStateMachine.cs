@@ -35,6 +35,12 @@ public class ScxmlStringInvokedStateMachine(string scxml) : ScxmlStringStateMach
 
 #endregion
 
+#region Interface IInvokedStateMachine
+
+	public required SessionId RootSessionId { get; init; }
+
+#endregion
+
 #region Interface IParentStateMachineSessionId
 
 	public required SessionId ParentSessionId { get; init; }

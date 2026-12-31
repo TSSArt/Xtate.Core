@@ -129,12 +129,14 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 		yield break;
 	}
 
-	public async ValueTask Claim(SessionId rootSessionId, SessionId sessionId)
+	public async ValueTask<bool> Claim(SessionId rootSessionId, SessionId sessionId)
 	{
 		await _lock.WaitAsync().ConfigureAwait(false);
 
 		try
 		{
+			var isKnown = _trees.ContainsKey(rootSessionId);
+
 			AppendClaimed(rootSessionId, sessionId);
 
 			await _log.Commit().ConfigureAwait(false);
@@ -142,6 +144,8 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 			ApplyClaimed(rootSessionId, sessionId);
 
 			_unfinishedTrees.Remove(sessionId);
+
+			return isKnown;
 		}
 		finally
 		{

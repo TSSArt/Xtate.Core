@@ -157,12 +157,12 @@ public class PersistedHostRootThatCannotBeResumedTest
 	{
 	#region Interface IStorageProvider
 
-		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? requestedPartition, string key) =>
-			requestedPartition == partition && key == @"smd" ? throw new IOException(@"The storage cannot be read.") : inner.GetTransactionalStorage(requestedPartition, key);
+		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? requestedPartition, string? section, string key) =>
+			requestedPartition == partition && section is null && key == @"smd" ? throw new IOException(@"The storage cannot be read.") : inner.GetTransactionalStorage(requestedPartition, section, key);
 
-		public ValueTask RemoveTransactionalStorage(string? requestedPartition, string key) => inner.RemoveTransactionalStorage(requestedPartition, key);
+		public ValueTask RemoveTransactionalStorage(string? requestedPartition, string? section, string key) => inner.RemoveTransactionalStorage(requestedPartition, section, key);
 
-		public ValueTask RemoveAllTransactionalStorage(string? requestedPartition) => inner.RemoveAllTransactionalStorage(requestedPartition);
+		public ValueTask RemoveAllTransactionalStorage(string? requestedPartition, string? section) => inner.RemoveAllTransactionalStorage(requestedPartition, section);
 
 	#endregion
 	}

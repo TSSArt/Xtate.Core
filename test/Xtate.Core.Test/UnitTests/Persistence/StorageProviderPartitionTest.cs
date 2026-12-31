@@ -109,7 +109,7 @@ public class StorageProviderPartitionTest
 		await Write(provider, partition: "sm-two", key: "ctx", value: "two-ctx");
 		await Write(provider, partition: "host", key: "ctx", value: "host-ctx");
 
-		await provider.RemoveAllTransactionalStorage("sm-one");
+		await provider.RemoveAllTransactionalStorage("sm-one", section: null);
 
 		Assert.IsNull(await Read(provider, partition: "sm-one", key: "ctx"));
 		Assert.IsNull(await Read(provider, partition: "sm-one", key: "evt"));
@@ -127,7 +127,7 @@ public class StorageProviderPartitionTest
 
 		await Write(provider, partition: "sm-two", key: "ctx", value: "two-ctx");
 
-		await provider.RemoveAllTransactionalStorage("sm-one");
+		await provider.RemoveAllTransactionalStorage("sm-one", section: null);
 
 		Assert.AreEqual(expected: "two-ctx", await Read(provider, partition: "sm-two", key: "ctx"));
 	}
@@ -140,7 +140,7 @@ public class StorageProviderPartitionTest
 		var provider = NewProvider(kind);
 
 		await Write(provider, partition: "sm-one", key: "ctx", value: "old");
-		await provider.RemoveAllTransactionalStorage("sm-one");
+		await provider.RemoveAllTransactionalStorage("sm-one", section: null);
 		await Write(provider, partition: "sm-one", key: "evt", value: "new");
 
 		Assert.IsNull(await Read(provider, partition: "sm-one", key: "ctx"));
@@ -159,7 +159,7 @@ public class StorageProviderPartitionTest
 		await Write(provider, partition, key: "ctx", value: "ctx-value");
 		await Write(provider, partition, key: "evt", value: "evt-value");
 
-		await provider.RemoveTransactionalStorage(partition, key: "ctx");
+		await provider.RemoveTransactionalStorage(partition, section: null, key: "ctx");
 
 		Assert.IsNull(await Read(provider, partition, key: "ctx"));
 		Assert.AreEqual(expected: "evt-value", await Read(provider, partition, key: "evt"));
@@ -177,26 +177,86 @@ public class StorageProviderPartitionTest
 
 		Assert.AreEqual(expected: "none-ctx", await Read(provider, partition: null, key: "ctx"));
 
-		await provider.RemoveAllTransactionalStorage(null);
+		await provider.RemoveAllTransactionalStorage(null, section: null);
 
 		Assert.IsNull(await Read(provider, partition: null, key: "ctx"));
 		Assert.AreEqual(expected: "one-ctx", await Read(provider, partition: "sm-one", key: "ctx"));
 	}
 
+	/// <summary>A storage of the partition itself is no storage of a section, and a section may have the name of a key.</summary>
+	[TestMethod]
+	[DataRow(FileKind)]
+	[DataRow(MemoryKind)]
+	public async Task Section_HasStoragesOfItsOwn(string kind)
+	{
+		var provider = NewProvider(kind);
+
+		await Write(provider, partition: "sm-one", key: "ctx", value: "root");
+		await Write(provider, partition: "sm-one", key: "ctx", value: "child", section: "child");
+		await Write(provider, partition: "sm-one", key: "ctx", value: "named-as-key", section: "ctx");
+		await Write(provider, partition: "sm-one", key: "ctx", value: "odd", section: "a/b:c*d?+");
+
+		Assert.AreEqual(expected: "root", await Read(provider, partition: "sm-one", key: "ctx"));
+		Assert.AreEqual(expected: "child", await Read(provider, partition: "sm-one", key: "ctx", section: "child"));
+		Assert.AreEqual(expected: "named-as-key", await Read(provider, partition: "sm-one", key: "ctx", section: "ctx"));
+		Assert.AreEqual(expected: "odd", await Read(provider, partition: "sm-one", key: "ctx", section: "a/b:c*d?+"));
+		Assert.IsNull(await Read(provider, partition: "sm-one", key: "ctx", section: "other"));
+		Assert.IsNull(await Read(provider, partition: "sm-two", key: "ctx", section: "child"));
+	}
+
+	[TestMethod]
+	[DataRow(FileKind)]
+	[DataRow(MemoryKind)]
+	public async Task RemovalOfASection_KeepsThePartitionAndItsOtherSections(string kind)
+	{
+		var provider = NewProvider(kind);
+
+		await Write(provider, partition: "sm-one", key: "ctx", value: "root");
+		await Write(provider, partition: "sm-one", key: "ctx", value: "child-ctx", section: "child");
+		await Write(provider, partition: "sm-one", key: "evt", value: "child-evt", section: "child");
+		await Write(provider, partition: "sm-one", key: "ctx", value: "other", section: "other");
+
+		await provider.RemoveAllTransactionalStorage(partition: "sm-one", section: "child");
+
+		Assert.AreEqual(expected: "root", await Read(provider, partition: "sm-one", key: "ctx"));
+		Assert.AreEqual(expected: "other", await Read(provider, partition: "sm-one", key: "ctx", section: "other"));
+		Assert.IsNull(await Read(provider, partition: "sm-one", key: "ctx", section: "child"));
+		Assert.IsNull(await Read(provider, partition: "sm-one", key: "evt", section: "child"));
+	}
+
+	[TestMethod]
+	[DataRow(FileKind)]
+	[DataRow(MemoryKind)]
+	public async Task RemovalOfAPartition_RemovesItsSections(string kind)
+	{
+		var provider = NewProvider(kind);
+
+		await Write(provider, partition: "sm-one", key: "ctx", value: "root");
+		await Write(provider, partition: "sm-one", key: "ctx", value: "child", section: "child");
+		await Write(provider, partition: "sm-two", key: "ctx", value: "two-child", section: "child");
+
+		await provider.RemoveAllTransactionalStorage(partition: "sm-one", section: null);
+
+		Assert.IsNull(await Read(provider, partition: "sm-one", key: "ctx"));
+		Assert.IsNull(await Read(provider, partition: "sm-one", key: "ctx", section: "child"));
+		Assert.AreEqual(expected: "two-child", await Read(provider, partition: "sm-two", key: "ctx", section: "child"));
+	}
+
 	private static async Task Write(IStorageProvider provider,
 									string? partition,
 									string key,
-									string value)
+									string value,
+									string? section = null)
 	{
-		await using var storage = await provider.GetTransactionalStorage(partition, key);
+		await using var storage = await provider.GetTransactionalStorage(partition, section, key);
 
 		new Bucket(storage).Add(key: "value", value);
 		await storage.CheckPoint(0);
 	}
 
-	private static async Task<string?> Read(IStorageProvider provider, string? partition, string key)
+	private static async Task<string?> Read(IStorageProvider provider, string? partition, string key, string? section = null)
 	{
-		await using var storage = await provider.GetTransactionalStorage(partition, key);
+		await using var storage = await provider.GetTransactionalStorage(partition, section, key);
 
 		return new Bucket(storage).GetString("value");
 	}
@@ -210,7 +270,7 @@ public class StorageProviderPartitionTest
 				  IoBoundTask = Mock.Of<IIoBoundTask>(task => task.Factory == Task.Factory),
 				  Logger = Mock.Of<ILogger<FileStorageProvider>>()
 			  }
-			: new InMemoryStorageProvider { SharedMemoryStreams = new SharedMemoryStreams<(string? Partition, string Key)>(), TransactionalStorageFactory = Open };
+			: new InMemoryStorageProvider { SharedMemoryStreams = new SharedMemoryStreams<(string? Partition, string? Section, string Key)>(), TransactionalStorageFactory = Open };
 
 	private static async ValueTask<ITransactionalStorage> Open(Stream stream)
 	{

@@ -99,7 +99,7 @@ public class NewRootDuringCleanupTest
 
 	#region Interface IStorageProvider
 
-		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key)
+		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key)
 		{
 			if (key == @"sec" && _removing is { } removing)
 			{
@@ -108,12 +108,12 @@ public class NewRootDuringCleanupTest
 				await removing.Task;
 			}
 
-			return await _storage.GetTransactionalStorage(partition, key);
+			return await _storage.GetTransactionalStorage(partition, section, key);
 		}
 
-		public ValueTask RemoveTransactionalStorage(string? partition, string key) => _storage.RemoveTransactionalStorage(partition, key);
+		public ValueTask RemoveTransactionalStorage(string? partition, string? section, string key) => _storage.RemoveTransactionalStorage(partition, section, key);
 
-		public async ValueTask RemoveAllTransactionalStorage(string? partition)
+		public async ValueTask RemoveAllTransactionalStorage(string? partition, string? section)
 		{
 			if (OnRemove is { } onRemove)
 			{
@@ -139,7 +139,7 @@ public class NewRootDuringCleanupTest
 				}
 			}
 
-			await _storage.RemoveAllTransactionalStorage(partition);
+			await _storage.RemoveAllTransactionalStorage(partition, section);
 		}
 
 	#endregion

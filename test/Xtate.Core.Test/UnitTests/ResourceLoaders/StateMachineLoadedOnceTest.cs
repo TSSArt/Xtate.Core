@@ -153,19 +153,19 @@ public class StateMachineLoadedOnceTest
 
 	#region Interface IStorageProvider
 
-		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string key)
+		public ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key)
 		{
 			if (key == "smd")
 			{
 				Interlocked.Increment(ref _definitionOpens);
 			}
 
-			return _inner.GetTransactionalStorage(partition, key);
+			return _inner.GetTransactionalStorage(partition, section, key);
 		}
 
-		public ValueTask RemoveTransactionalStorage(string? partition, string key) => _inner.RemoveTransactionalStorage(partition, key);
+		public ValueTask RemoveTransactionalStorage(string? partition, string? section, string key) => _inner.RemoveTransactionalStorage(partition, section, key);
 
-		public ValueTask RemoveAllTransactionalStorage(string? partition) => _inner.RemoveAllTransactionalStorage(partition);
+		public ValueTask RemoveAllTransactionalStorage(string? partition, string? section) => _inner.RemoveAllTransactionalStorage(partition, section);
 
 	#endregion
 	}
