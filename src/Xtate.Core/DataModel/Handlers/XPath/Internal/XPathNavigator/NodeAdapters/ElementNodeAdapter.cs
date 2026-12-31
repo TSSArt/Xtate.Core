@@ -58,13 +58,32 @@ internal class ElementNodeAdapter : NodeAdapter
 		return length > 0 ? span[..length].ToString() : string.Empty;
 	}
 
-	public sealed override int GetBufferSizeForValue(in DataModelXPathNavigator.Node node)
+	public sealed override int GetBufferSizeForValue(in DataModelXPathNavigator.Node node, Stack<DataModelList>? enclosing = null)
 	{
+		var list = node.DataModelValue.AsListOrDefault();
+
+		if (list is not null)
+		{
+			enclosing ??= new Stack<DataModelList>();
+
+			if (enclosing.Any(item => ReferenceEquals(item, list)))
+			{
+				throw new InvalidOperationException(Resources.Exception_CycleReferenceDetected);
+			}
+
+			enclosing.Push(list);
+		}
+
 		var count = 0;
 
 		for (var ok = GetFirstChild(node, out var child); ok; ok = GetNextChild(node, ref child))
 		{
-			count += child.Adapter.GetBufferSizeForValue(child);
+			count += child.Adapter.GetBufferSizeForValue(child, enclosing);
+		}
+
+		if (list is not null)
+		{
+			enclosing!.Pop();
 		}
 
 		return count;

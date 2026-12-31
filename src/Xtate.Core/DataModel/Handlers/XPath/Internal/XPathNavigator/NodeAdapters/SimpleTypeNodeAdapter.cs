@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Xml.XPath;
+using Xtate.DataTypes;
 
 namespace Xtate.DataModel.XPath.Internal;
 
@@ -27,7 +28,7 @@ internal class SimpleTypeNodeAdapter : NodeAdapter
 
 	public override string GetLocalName(in DataModelXPathNavigator.Node node) => @"#text";
 
-	public override int GetBufferSizeForValue(in DataModelXPathNavigator.Node node) => XmlConverter.GetBufferSizeForValue(node.DataModelValue);
+	public override int GetBufferSizeForValue(in DataModelXPathNavigator.Node node, Stack<DataModelList>? enclosing = null) => XmlConverter.GetBufferSizeForValue(node.DataModelValue);
 
 	public override int WriteValueToSpan(in DataModelXPathNavigator.Node node, in Span<char> span) => XmlConverter.WriteValueToSpan(node.DataModelValue, span);
 }

@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using System.Xml.XPath;
+using Xtate.DataTypes;
 
 namespace Xtate.DataModel.XPath.Internal;
 
@@ -25,7 +26,10 @@ internal abstract class NodeAdapter
 
 	public virtual string GetValue(in DataModelXPathNavigator.Node node) => string.Empty;
 
-	public virtual int GetBufferSizeForValue(in DataModelXPathNavigator.Node node) => 0;
+	/// <param name="node">The node.</param>
+	/// <param name="enclosing">The lists the node is in, the innermost first; <see langword="null" /> for the first node.</param>
+	/// <exception cref="InvalidOperationException">A list is inside of itself: its text has no end.</exception>
+	public virtual int GetBufferSizeForValue(in DataModelXPathNavigator.Node node, Stack<DataModelList>? enclosing = null) => 0;
 
 	public virtual int WriteValueToSpan(in DataModelXPathNavigator.Node node, in Span<char> span) => 0;
 

@@ -294,6 +294,51 @@ public class XPathEngineEvaluatorCoverageTest
 		Assert.IsTrue(root.ContainsKey(key: "index", caseInsensitive: false));
 	}
 
+	[TestMethod]
+	[DataRow("//a")]
+	[DataRow("$data//a")]
+	public async Task DescendantsOfAListThatContainsItselfEnd(string expression)
+	{
+		var list = new DataModelList { { "a", "1" } };
+		list.Add(key: "self", list);
+		var engine = CreateEngine(new DataModelList { ["data"] = list });
+		var result = await engine.EvalObject(Compile(expression, engine), stripRoots: false);
+		var iterator = result.AsIterator();
+
+		// The data has one element "a"; the limit only keeps the walk without an end from using all the memory.
+		Assert.ThrowsExactly<InvalidOperationException>(
+			() =>
+			{
+				while (iterator.MoveNext())
+				{
+					Assert.IsLessThan(upperBound: 100, iterator.CurrentPosition, message: "The walk has no end.");
+				}
+			});
+	}
+
+	[TestMethod]
+	public async Task ChildrenOfAListThatContainsItselfAreFound()
+	{
+		var list = new DataModelList { { "a", "1" } };
+		list.Add(key: "self", list);
+		var engine = CreateEngine(new DataModelList { ["data"] = list });
+
+		var result = await engine.EvalObject(Compile(expression: "data/a", engine), stripRoots: false);
+
+		Assert.AreEqual(expected: "1", result.AsString());
+	}
+
+	[TestMethod]
+	public async Task DescendantsOfAListUsedTwiceAreFoundBothTimes()
+	{
+		var shared = new DataModelList { { "a", "1" } };
+		var engine = CreateEngine(new DataModelList { ["x"] = shared, ["y"] = shared });
+
+		var result = await engine.EvalObject(Compile(expression: "count(//a)", engine), stripRoots: false);
+
+		Assert.AreEqual(expected: 2, result.AsInteger());
+	}
+
 	private static XPathEngine CreateEngine(DataModelList dataModel) => new(Mock.Of<IDataModelController>(controller => controller.DataModel == dataModel));
 
 	private static XPathCompiledExpression Compile(string expression, XPathEngine engine)

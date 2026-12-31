@@ -57,7 +57,7 @@ public static class XmlConverter
 		using var xmlWriter = XmlWriter.Create(textWriter, GetOptions(indent, async: false));
 		Infra.NotNull(xmlWriter);
 
-		var navigator = new DataModelXPathNavigator(value) { RefusesCycles = true };
+		var navigator = new DataModelXPathNavigator(value);
 
 		WriteNode(xmlWriter, navigator);
 
@@ -72,7 +72,7 @@ public static class XmlConverter
 
 		await using (xmlWriter.ConfigureAwait(false))
 		{
-			var navigator = new DataModelXPathNavigator(value) { RefusesCycles = true };
+			var navigator = new DataModelXPathNavigator(value);
 
 			await WriteNodeAsync(xmlWriter, navigator).ConfigureAwait(false);
 
@@ -83,7 +83,7 @@ public static class XmlConverter
 	public static void AsXmlToStream(DataModelValue value, bool indent, Stream stream)
 	{
 		using var xmlWriter = XmlWriter.Create(stream, GetOptions(indent, async: false));
-		var navigator = new DataModelXPathNavigator(value) { RefusesCycles = true };
+		var navigator = new DataModelXPathNavigator(value);
 
 		WriteNode(xmlWriter, navigator);
 

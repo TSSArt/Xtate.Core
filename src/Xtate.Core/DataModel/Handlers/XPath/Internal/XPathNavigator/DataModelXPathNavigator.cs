@@ -51,15 +51,9 @@ public class DataModelXPathNavigator : XPathNavigator
 	private DataModelXPathNavigator(DataModelXPathNavigator source)
 	{
 		NameTable = source.NameTable;
-		RefusesCycles = source.RefusesCycles;
 
 		ClonePosition(source, this);
 	}
-
-	/// <summary>
-	///     Going into a list from inside of itself is a failure. A walk over the whole value has no end without it.
-	/// </summary>
-	public bool RefusesCycles { get; init; }
 
 	private ref Node Parent => ref PathItem(_pathLength - 1);
 
@@ -139,9 +133,12 @@ public class DataModelXPathNavigator : XPathNavigator
 
 	public override bool MoveToId(string id) => false;
 
+	/// <exception cref="InvalidOperationException">
+	///     The list is inside of itself: a walk over the whole value would have no end.
+	/// </exception>
 	public override bool MoveToFirstChild()
 	{
-		if (RefusesCycles && IsInsideOfItself())
+		if (IsInsideOfItself())
 		{
 			throw new InvalidOperationException(Resources.Exception_CycleReferenceDetected);
 		}
