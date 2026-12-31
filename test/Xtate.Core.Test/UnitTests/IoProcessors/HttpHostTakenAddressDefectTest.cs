@@ -17,6 +17,7 @@
 
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using Xtate.IoC.Options;
 using Xtate.IoC.Tools;
 using Xtate.IoProcessors;
@@ -35,12 +36,14 @@ public class HttpHostTakenAddressDefectTest
 	[Timeout(30000)]
 	public async Task AddressGetsFree_TheNextAttemptListens()
 	{
-		var address = $"http://{IPAddress.Loopback}:{TestPort.Next()}/";
+		var port = TestPort.Next();
+		var address = $"http://{IPAddress.Loopback}:{port}/";
 		var options = Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == new HttpIoProcessorOptions { Binding = address, PublicBaseUrl = address });
 
-		using var holder = new HttpListener();
-		holder.Prefixes.Add(address);
-		holder.Start();
+		// A socket and no HttpListener: outside of Windows two listeners of one process share an address.
+		using var holder = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+		holder.Bind(new IPEndPoint(IPAddress.Loopback, port));
+		holder.Listen(1);
 
 		using var host = new Host(options, holder)
 						 {
@@ -66,7 +69,7 @@ public class HttpHostTakenAddressDefectTest
 	}
 
 	/// <summary>The address gets free after the first attempt; tells how the second one ended.</summary>
-	private sealed class Host(IOptions<HttpIoProcessorOptions> options, HttpListener holder) : HttpIoProcessorHost(options)
+	private sealed class Host(IOptions<HttpIoProcessorOptions> options, Socket holder) : HttpIoProcessorHost(options)
 	{
 		private int _attempts;
 

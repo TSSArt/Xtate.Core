@@ -212,11 +212,13 @@ public class IoProcessorAndHostCoverageTest
 	[TestMethod]
 	public void HttpIoProcessorHost_ListenerThatFailedToStart_IsDisposedWithoutError()
 	{
-		var address = $"http://localhost:{TestPort.Next()}/";
+		var port = TestPort.Next();
+		var address = $"http://{IPAddress.Loopback}:{port}/";
 
-		using var taken = new HttpListener();
-		taken.Prefixes.Add(address);
-		taken.Start();
+		// A socket and no HttpListener: outside of Windows two listeners of one process share an address.
+		using var taken = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+		taken.Bind(new IPEndPoint(IPAddress.Loopback, port));
+		taken.Listen(1);
 
 		var options = new HttpIoProcessorOptions { Binding = address };
 		var host = new StartableHttpHost(Mock.Of<IOptions<HttpIoProcessorOptions>>(value => value.Value == options))
