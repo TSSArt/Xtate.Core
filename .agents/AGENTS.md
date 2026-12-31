@@ -34,6 +34,7 @@ The public graph in `StateMachine` and the compiled graph in `Interpreter/ModelB
 | Area | Responsibility | Typical tests |
 | --- | --- | --- |
 | `Actions` | Built-in system actions | `HostedTests`, `DevTests` |
+| `Application` | `XtateApplication`, its builder and options: what a program starts; namespace `Xtate` | `UnitTests/Application` |
 | `Class` | User-facing state-machine source wrappers | `RegisterClassTest`, factory tests |
 | `Common` | Helpers, logging, task monitoring, and polyfills | `UnitTests/Common` |
 | `DataModel` | Data-model contracts and built-in handlers | XPath and state-machine tests |

@@ -15,17 +15,17 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+using System.IO;
 using System.IO.Pipes;
 using System.Reflection;
 using System.Threading;
+using Xtate.DataModel.Services;
+using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.IoC.Options;
 using Xtate.IoProcessors.NamedPipe;
 using Xtate.IoProcessors.NamedPipe.Services;
 using Xtate.Logging;
-using Xtate.Persistence.Extensions;
-using Xtate.Persistence.Internal;
-using Xtate.Persistence.Services;
 using Xtate.StateMachine;
 
 namespace Xtate.Core.Test.UnitTests.IoProcessors;
@@ -51,12 +51,12 @@ public class NamedPipeFramingCoverageTest
 			if (unknownError)
 			{
 				await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
-																			   await controller.SendEvent(host: null, name: null, SessionId.FromString("target"), new IncomingEvent(), timeout.Token));
+																			   await controller.SendEvent(host: null, name: null, SessionId.FromString("target"), new IncomingEvent { Type = EventType.External }, timeout.Token));
 			}
 			else
 			{
 				await Assert.ThrowsExactlyAsync<ProcessorException>(async () =>
-																		await controller.SendEvent(host: null, name: null, SessionId.FromString("target"), new IncomingEvent(), timeout.Token));
+																		await controller.SendEvent(host: null, name: null, SessionId.FromString("target"), new IncomingEvent { Type = EventType.External }, timeout.Token));
 			}
 		}
 		finally
@@ -67,43 +67,48 @@ public class NamedPipeFramingCoverageTest
 		async Task Respond()
 		{
 			await pipe.WaitForConnectionAsync(timeout.Token);
-			var read = typeof(NamedPipeController).GetMethod(name: "ReceiveMessage", BindingFlags.Instance | BindingFlags.NonPublic)!.MakeGenericMethod(typeof(NamedPipeEventMessage));
-			Func<Bucket, NamedPipeEventMessage> restore = bucket => new NamedPipeEventMessage(bucket);
-			var request = await (ValueTask<NamedPipeEventMessage>)read.Invoke(controller, [pipe, restore, timeout.Token])!;
-			using var storage = new InMemoryStorage(false);
-			var bucket = new Bucket(storage);
-			new NamedPipeResponseMessage(request.Timestamp.AddTicks(1)).Store(bucket);
-			if (unknownError) bucket.Add(Key.Type, (NamedPipeErrorType)999);
-			var length = storage.GetTransactionLogSize();
-			var frame = new byte[sizeof(long) + length];
-			Array.Copy(BitConverter.GetBytes((long)length), frame, sizeof(long));
-			storage.WriteTransactionLogToSpan(frame.AsSpan(sizeof(long)), truncateLog: false);
+			var request = new NamedPipeEventMessage(await Receive(controller, pipe, timeout.Token));
+			var response = new NamedPipeResponseMessage(request.Timestamp.AddTicks(1)).ToDataModel();
+			if (unknownError) response["errorType"] = 999;
+			var frame = Frame(DataModelConverter.ToBinary(response));
 			await pipe.WriteAsync(frame, offset: 0, frame.Length, timeout.Token);
 		}
 	}
 
+	/// <summary>Nobody listens on the pipe: the event is refused before the sender connects.</summary>
 	[TestMethod]
-	public async Task OversizedOutgoingMessageIsRejectedBeforeWritingToThePipe()
+	[DataRow(1, 1, DisplayName = "Larger than the limit")]
+	[DataRow(0, 64, DisplayName = "Nested too deep")]
+	public async Task EventThatCannotBeSentIsRefusedBeforeTheConnection(int maxMessageSize, int levels)
 	{
-		var options = new NamedPipeIoProcessorOptions { Name = "test", MaxMessageSize = 1 };
+		var options = new NamedPipeIoProcessorOptions { Name = Guid.NewGuid().ToString("N"), MaxMessageSize = maxMessageSize };
 		var controller = new NamedPipeController(Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(value => value.Value == options)) { Logger = Mock.Of<ILogger<NamedPipeController>>() };
-		using var pipe = new ChunkedPipeStream([], chunkSize: 1);
-		var message = new NamedPipeEventMessage(DateTime.UtcNow, SessionId.FromString("target"), new IncomingEvent { Data = "payload" });
-		var method = typeof(NamedPipeController).GetMethod(name: "SendMessage", BindingFlags.Instance | BindingFlags.NonPublic)!.MakeGenericMethod(typeof(NamedPipeEventMessage));
-		await Assert.ThrowsExactlyAsync<ProcessorException>(async () => await (ValueTask)method.Invoke(controller, [message, pipe, CancellationToken.None])!);
+		var data = new DataModelList();
+
+		for (var level = 1; level < levels; level++)
+		{
+			data = new DataModelList { data };
+		}
+
+		await Assert.ThrowsExactlyAsync<ProcessorException>(async () =>
+																await controller.SendEvent(
+																	host: null, name: null, SessionId.FromString("target"), new IncomingEvent { Type = EventType.External, Data = data }, CancellationToken.None));
 	}
 
 	[TestMethod]
-	public async Task FramedStoredMessageIsRestoredFromPayload()
+	public async Task FramedMessageIsRestoredFromPayload()
 	{
-		using var storage = new InMemoryStorage(false);
-		new Bucket(storage).Add(key: "value", value: "restored");
-		var size = storage.GetTransactionLogSize();
-		var frame = new byte[sizeof(long) + size];
-		Array.Copy(BitConverter.GetBytes((long)size), frame, sizeof(long));
-		storage.WriteTransactionLogToSpan(frame.AsSpan(sizeof(long)), truncateLog: false);
-		using var pipe = new ChunkedPipeStream(frame, int.MaxValue);
-		Assert.AreEqual(expected: "restored", await Receive(pipe, size));
+		var content = DataModelConverter.ToBinary(new DataModelList { { "value", "restored" } });
+		using var pipe = new ChunkedPipeStream(Frame(content), int.MaxValue);
+		var message = await Receive(pipe, content.Length);
+		Assert.AreEqual(expected: "restored", message["value"].AsString());
+	}
+
+	[TestMethod]
+	public async Task PayloadThatIsNoMessageIsRejected()
+	{
+		using var pipe = new ChunkedPipeStream(Frame([0xFF, 0xFF]), int.MaxValue);
+		await Assert.ThrowsExactlyAsync<InvalidDataException>(async () => await Receive(pipe, maximumSize: 2));
 	}
 
 	[TestMethod]
@@ -116,16 +121,18 @@ public class NamedPipeFramingCoverageTest
 		await Assert.ThrowsExactlyAsync<ProcessorException>(async () => await Receive(pipe, maximumSize: 2));
 	}
 
-	private static async Task<string> Receive(PipeStream pipe, long maximumSize)
+	private static byte[] Frame(byte[] content) => [.. BitConverter.GetBytes((long)content.Length), .. content];
+
+	private static async Task<DataModelList> Receive(PipeStream pipe, long maximumSize)
 	{
 		var options = new NamedPipeIoProcessorOptions { Name = "test", MaxMessageSize = maximumSize };
 		var controller = new NamedPipeController(Mock.Of<IOptions<NamedPipeIoProcessorOptions>>(value => value.Value == options)) { Logger = Mock.Of<ILogger<NamedPipeController>>() };
-		var method = typeof(NamedPipeController).GetMethod(name: "ReceiveMessage", BindingFlags.Instance | BindingFlags.NonPublic)!.MakeGenericMethod(typeof(string));
 
-		static string Factory(Bucket bucket) => bucket.GetString("value")!;
-
-		return await (ValueTask<string>)method.Invoke(controller, [pipe, (Func<Bucket, string>)Factory, CancellationToken.None])!;
+		return await Receive(controller, pipe, CancellationToken.None);
 	}
+
+	private static async Task<DataModelList> Receive(NamedPipeController controller, PipeStream pipe, CancellationToken token) =>
+		await (ValueTask<DataModelList>)typeof(NamedPipeController).GetMethod(name: "ReceiveMessage", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(controller, [pipe, token])!;
 
 	[TestMethod]
 	public async Task CompleteFrameIsReadIntoTheProvidedBuffer()

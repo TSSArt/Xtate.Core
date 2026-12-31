@@ -15,14 +15,22 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using Xtate.Persistence;
-using Xtate.Persistence.Internal;
-using Xtate.Persistence.Services;
+using Xtate.DataTypes;
 
 namespace Xtate.IoProcessors.NamedPipe;
 
-public readonly struct NamedPipeResponseMessage : IStoreSupport
+public readonly struct NamedPipeResponseMessage
 {
+	private const string TimestampKey = @"timestamp";
+
+	private const string ErrorTypeKey = @"errorType";
+
+	private const string ExceptionMessageKey = @"exceptionMessage";
+
+	private const string ExceptionTextKey = @"exceptionText";
+
+	private const string HostUriKey = @"hostUri";
+
 	public readonly NamedPipeErrorType ErrorType;
 
 	public readonly string? ExceptionMessage;
@@ -54,41 +62,25 @@ public readonly struct NamedPipeResponseMessage : IStoreSupport
 #endif
 	}
 
-	public NamedPipeResponseMessage(in Bucket bucket)
+	/// <param name="message">What <see cref="ToDataModel" /> of the sender returned.</param>
+	public NamedPipeResponseMessage(DataModelList message)
 	{
-		if (!bucket.TryGet(Key.TypeInfo, out TypeInfo storedTypeInfo) || storedTypeInfo != TypeInfo.Message)
-		{
-			throw new ArgumentException(Resources.Exception_InvalidTypeInfoValue);
-		}
-
-		Timestamp = bucket.TryGet(Key.Id, out DateTime timestamp) ? timestamp : null;
-		ErrorType = bucket.TryGet(Key.Type, out NamedPipeErrorType errorType) ? errorType : NamedPipeErrorType.None;
-		ExceptionMessage = bucket.TryGet(Key.Message, out string? message) ? message : null;
-		ExceptionText = bucket.TryGet(Key.Exception, out string? text) ? text : null;
-		HostUri = bucket.TryGet(Key.Uri, out Uri? hostUri) ? hostUri : null;
+		Timestamp = message[TimestampKey].AsDateTimeOrDefault()?.ToDateTime();
+		ErrorType = (NamedPipeErrorType)message[ErrorTypeKey].AsNumber().ToInt32();
+		ExceptionMessage = message[ExceptionMessageKey].AsStringOrDefault();
+		ExceptionText = message[ExceptionTextKey].AsStringOrDefault();
+		HostUri = message[HostUriKey].AsStringOrDefault() is { } hostUri ? new Uri(hostUri, UriKind.RelativeOrAbsolute) : null;
 	}
 
 	public DateTime? Timestamp { get; }
 
-#region Interface IStoreSupport
-
-	public void Store(Bucket bucket)
-	{
-		bucket.Add(Key.TypeInfo, TypeInfo.Message);
-
-		if (Timestamp is not null)
+	public DataModelList ToDataModel() =>
+		new()
 		{
-			bucket.Add(Key.Id, Timestamp.Value);
-		}
-
-		if (ErrorType != NamedPipeErrorType.None)
-		{
-			bucket.Add(Key.Type, ErrorType);
-			bucket.Add(Key.Message, ExceptionMessage);
-			bucket.Add(Key.Exception, ExceptionText);
-			bucket.Add(Key.Uri, HostUri);
-		}
-	}
-
-#endregion
+			{ TimestampKey, Timestamp },
+			{ ErrorTypeKey, (int)ErrorType },
+			{ ExceptionMessageKey, ExceptionMessage },
+			{ ExceptionTextKey, ExceptionText },
+			{ HostUriKey, HostUri?.ToString() }
+		};
 }

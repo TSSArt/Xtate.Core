@@ -60,22 +60,4 @@ internal static class SpanFormattableExtensions
 			return true;
 		}
 	}
-
-	extension(char ch)
-	{
-		public bool TryCopyIncremental(ref Span<char> destination, ref int charsWritten)
-		{
-			if (destination.Length > 0)
-			{
-				destination[0] = ch;
-
-				charsWritten++;
-				destination = destination[1..];
-
-				return true;
-			}
-
-			return false;
-		}
-	}
 }

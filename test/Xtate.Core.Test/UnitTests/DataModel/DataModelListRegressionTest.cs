@@ -170,4 +170,39 @@ public class DataModelListRegressionTest
 		Assert.IsTrue(new DataModelValue(false).TryFormat(buffer, out var written, format: default, formatProvider: null));
 		Assert.AreEqual(expected: "false", new string(buffer, startIndex: 0, written));
 	}
+
+	[TestMethod]
+	public void ToStringOfAListThatContainsItselfEnds()
+	{
+		var array = new DataModelList { 1 };
+		array.Add(array);
+		var obj = new DataModelList { { "a", 1 } };
+		obj.Add(key: "child", new DataModelList { { "parent", obj } });
+
+		Assert.AreEqual(expected: "[1,[...]]", array.ToString());
+		Assert.AreEqual(expected: "{a=1,child={parent={...}}}", obj.ToString());
+		Assert.AreEqual(expected: "{a=1,child={parent={...}}}", $"{obj}");
+	}
+
+	[TestMethod]
+	public void ToStringWritesAListUsedTwiceBothTimes()
+	{
+		var shared = new DataModelList { 1 };
+
+		Assert.AreEqual(expected: "[[1],[1]]", new DataModelList { shared, shared }.ToString());
+	}
+
+	/// <summary>Each list is a short step from the root, but the last one leads through all the others.</summary>
+	[TestMethod]
+	public void ToStringOfAVeryDeepListEnds()
+	{
+		var list = new DataModelList { 1 };
+
+		for (var level = 0; level < 100_000; level++)
+		{
+			list = new DataModelList { list };
+		}
+
+		Assert.AreEqual(new string(c: '[', count: 64) + "[...]" + new string(c: ']', count: 64), list.ToString());
+	}
 }

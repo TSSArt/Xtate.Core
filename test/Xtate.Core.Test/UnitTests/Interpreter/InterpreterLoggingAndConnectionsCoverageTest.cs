@@ -16,6 +16,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 using Xtate.DataModel;
+using Xtate.DataModel.Services;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
 using Xtate.Interpreter.Internal;
@@ -70,6 +71,23 @@ public class InterpreterLoggingAndConnectionsCoverageTest
 		var fallbackParser = new EventVerboseEntityParser { DataModelHandler = static () => null };
 		var fallback = ((IEntityParserHandler)fallbackParser).EnumerateProperties(new IncomingEvent { Data = new DataModelValue(true) })!.ToArray();
 		Assert.AreEqual(expected: "true", fallback[1].Value);
+	}
+
+	/// <summary>The data model cannot write such a list: the record gets another text and keeps the other properties.</summary>
+	[TestMethod]
+	public void InvokeVerboseParserWritesAListThatContainsItself()
+	{
+		var handler = new Mock<IDataModelHandler>();
+		handler.Setup(static h => h.ConvertToText(It.IsAny<DataModelValue>())).Returns(static (DataModelValue value) => DataModelConverter.ToXml(value));
+		var content = new DataModelList { { "a", "1" } };
+		content.Add(key: "self", content);
+		var invokeData = new InvokeData(InvokeId.FromString("invoke"), new FullUri("urn:service"), Source: null, RawContent: null, content, new DataModelList { { "b", "2" } });
+
+		var parameters = ((IEntityParserHandler)new InvokeDataVerboseEntityParser { DataModelHandler = () => handler.Object }).EnumerateProperties(invokeData)!.ToArray();
+
+		CollectionAssert.AreEqual(new[] { "Content", "ContentText", "Parameters", "ParametersText" }, parameters.Select(static parameter => parameter.Name).ToArray());
+		Assert.AreEqual(expected: "{a=1,self={...}}", parameters[1].Value);
+		Assert.AreEqual(expected: "<b>2</b>", parameters[3].Value);
 	}
 
 	[TestMethod]

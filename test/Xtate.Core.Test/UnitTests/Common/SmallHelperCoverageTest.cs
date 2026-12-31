@@ -52,21 +52,6 @@ public class SmallHelperCoverageTest
 	}
 
 	[TestMethod]
-	public void SpanFormattableCharExtensionCopiesWhenDestinationHasSpaceOnly()
-	{
-		var buffer = new char[1];
-		var destination = buffer.AsSpan();
-		var charsWritten = 0;
-
-		Assert.IsTrue('x'.TryCopyIncremental(ref destination, ref charsWritten));
-		Assert.AreEqual(expected: 'x', buffer[0]);
-		Assert.AreEqual(expected: 1, charsWritten);
-		Assert.AreEqual(expected: 0, destination.Length);
-		Assert.IsFalse('y'.TryCopyIncremental(ref destination, ref charsWritten));
-		Assert.AreEqual(expected: 1, charsWritten);
-	}
-
-	[TestMethod]
 	public void DocumentIdSlotReturnsNegativeUntilPositiveNodeValueIsCached()
 	{
 		var emptySlot = new DocumentIdSlot(node: null);

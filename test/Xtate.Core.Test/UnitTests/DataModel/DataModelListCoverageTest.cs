@@ -484,15 +484,15 @@ public class DataModelListCoverageTest
 		oneValueArray.SetMetaTypeAsArray();
 		oneValueArray.Add("x");
 		Assert.IsFalse(oneValueArray.TryFormat(new char[1], out charsWritten, format: default, CultureInfo.InvariantCulture));
-		Assert.AreEqual(expected: 1, charsWritten);
+		Assert.AreEqual(expected: 0, charsWritten);
 		Assert.IsFalse(oneValueArray.TryFormat(new char[2], out charsWritten, format: default, CultureInfo.InvariantCulture));
-		Assert.AreEqual(expected: 2, charsWritten);
+		Assert.AreEqual(expected: 0, charsWritten);
 		var twoValueArray = new DataModelList();
 		twoValueArray.SetMetaTypeAsArray();
 		twoValueArray.Add("x");
 		twoValueArray.Add("y");
 		Assert.IsFalse(twoValueArray.TryFormat(new char[2], out charsWritten, format: default, CultureInfo.InvariantCulture));
-		Assert.AreEqual(expected: 2, charsWritten);
+		Assert.AreEqual(expected: 0, charsWritten);
 	}
 
 	[TestMethod]

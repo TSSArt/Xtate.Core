@@ -11,7 +11,9 @@ came from a review on 2026-12-20. Paths are relative to that folder unless they 
   `forwardEntities`), 25, 26, 27, 31, and from 30 and 32 the parts named there.
 - Open by decision: 22, 23, 28, 29, and the rest of 30 and 32.
 - The stored numbers of `Key` and `TypeInfo` moved, with the fixes and with 24: storage written by an earlier build is
-  misread, not rejected, because the version key itself moved. Both ends of a named pipe must be the same build.
+  misread, not rejected, because the version key itself moved. A named pipe does not depend on them any more: its messages have a format of their own
+  (`DataModelConverter.ToBinary`). `Key.Message`, `Key.Exception` and `TypeInfo.Message` lost their last use with it and are left,
+  because removing them moves the numbers again.
 - Found and left: 24 of the 25 persisted node classes write `Key.DocumentId`, which production code needs only where `StateMachineReader.ForwardExecEntity`
   reads, for `PersistedRuntimeExecNode`. Removing the other writes changes the stored layout.
 - Found in the review of the cleanup and left:

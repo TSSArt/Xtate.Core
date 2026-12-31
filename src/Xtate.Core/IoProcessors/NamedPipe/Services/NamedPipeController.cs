@@ -20,11 +20,11 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO.Pipes;
 using Xtate.DataModel;
+using Xtate.DataModel.Services;
+using Xtate.DataTypes;
 using Xtate.IoC.Options;
 using Xtate.Logging;
 using Xtate.Logging.Extensions;
-using Xtate.Persistence;
-using Xtate.Persistence.Services;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 
@@ -187,6 +187,11 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 	{
 		var stopwatch = Stopwatch.StartNew();
 		var pipeName = GetPipeName(name ?? _options.Name!);
+		var eventMessage = new NamedPipeEventMessage(DateTime.UniqueUtcNow, targetServiceId, incomingEvent);
+
+		// Before the connection: an event that cannot be sent is no failure of the other side.
+		var frame = CreateFrame(eventMessage.ToDataModel());
+
 		var pipeStream = new NamedPipeClientStream(host ?? @".", pipeName, PipeDirection.InOut, DefaultPipeOptions);
 
 		await using (pipeStream.ConfigureAwait(false))
@@ -197,11 +202,9 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 
 			await pipeStream.ConnectAsync(token).ConfigureAwait(false);
 
-			var eventMessage = new NamedPipeEventMessage(DateTime.UniqueUtcNow, targetServiceId, incomingEvent);
+			await pipeStream.WriteAsync(frame, offset: 0, frame.Length, token).ConfigureAwait(false);
 
-			await SendMessage(eventMessage, pipeStream, token).ConfigureAwait(false);
-
-			var responseMessage = await ReceiveMessage(pipeStream, bucket => new NamedPipeResponseMessage(bucket), token).ConfigureAwait(false);
+			var responseMessage = new NamedPipeResponseMessage(await ReceiveMessage(pipeStream, token).ConfigureAwait(false));
 
 			switch (responseMessage.ErrorType)
 			{
@@ -276,11 +279,11 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 
 			try
 			{
-				eventMessage = await ReceiveMessage(pipeStream, bucket => new NamedPipeEventMessage(bucket), token).ConfigureAwait(false);
+				eventMessage = new NamedPipeEventMessage(await ReceiveMessage(pipeStream, token).ConfigureAwait(false));
 
 				await processEvent(eventMessage).ConfigureAwait(false);
 
-				await SendMessage(new NamedPipeResponseMessage(eventMessage.Timestamp), pipeStream, token).ConfigureAwait(false);
+				await SendResponse(new NamedPipeResponseMessage(eventMessage.Timestamp), pipeStream, token).ConfigureAwait(false);
 			}
 			catch (StateMachineInAnotherHostException ex) when (!token.IsCancellationRequested && GetAnotherHostUri(ex) is { } hostUri)
 			{
@@ -311,7 +314,7 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 	{
 		try
 		{
-			await SendMessage(responseMessage, pipeStream, token).ConfigureAwait(false);
+			await SendResponse(responseMessage, pipeStream, token).ConfigureAwait(false);
 		}
 		catch (Exception ex) when (!token.IsCancellationRequested)
 		{
@@ -319,6 +322,13 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 			await Logger.Write(Level.Debug, RefusalNotSentEventId, $@"The answer that the event is not taken is not sent over the pipe. PipeName: [{GetPipeName(_options.Name!):@pipeName}]", ex)
 						.ConfigureAwait(false);
 		}
+	}
+
+	private async ValueTask SendResponse(NamedPipeResponseMessage responseMessage, PipeStream pipeStream, CancellationToken token)
+	{
+		var frame = CreateFrame(responseMessage.ToDataModel());
+
+		await pipeStream.WriteAsync(frame, offset: 0, frame.Length, token).ConfigureAwait(false);
 	}
 
 	private static async ValueTask<long> ReadAtLeast(PipeStream pipeStream,
@@ -369,7 +379,7 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 		}
 	}
 
-	private async ValueTask<T> ReceiveMessage<T>(PipeStream pipeStream, Func<Bucket, T> factory, CancellationToken token)
+	private async ValueTask<DataModelList> ReceiveMessage(PipeStream pipeStream, CancellationToken token)
 	{
 		var buffer = new byte[sizeof(long)];
 		var sizeBufReadCount = await ReadAtLeast(pipeStream, buffer, sizeof(long), token).ConfigureAwait(false);
@@ -398,9 +408,7 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 				throw new ProcessorException(Resources.Exception_ProcessingMessagesLargerThan2GBIsNotSupported);
 			}
 
-			using var inMemoryStorage = new InMemoryStorage(buffer.AsSpan()[..(int)count]);
-
-			return factory(new Bucket(inMemoryStorage));
+			return DataModelConverter.FromBinary(buffer.AsSpan()[..(int)count]).AsList();
 		}
 		finally
 		{
@@ -411,33 +419,28 @@ public class NamedPipeController(IOptions<NamedPipeIoProcessorOptions> options)
 		}
 	}
 
-	private async ValueTask SendMessage<T>(T message, PipeStream pipeStream, CancellationToken token) where T : IStoreSupport
+	/// <summary>The bytes that go over the pipe: the size of the message, and the message.</summary>
+	/// <exception cref="ProcessorException">The message is too large, or its data is nested too deep.</exception>
+	private byte[] CreateFrame(DataModelList message)
 	{
-		using var inMemoryStorage = new InMemoryStorage(writeOnly: false);
-		var bucket = new Bucket(inMemoryStorage);
-		message.Store(bucket);
-
-		var messageSize = inMemoryStorage.GetTransactionLogSize();
-
-		var maxMessageSize = _options.MaxMessageSize;
-
-		if (maxMessageSize > 0 && messageSize > maxMessageSize)
-		{
-			throw new ProcessorException(Res.Format(Resources.Exception_NamedPipeIoProcessorMessageSizeExceedsLimit, messageSize, maxMessageSize));
-		}
-
-		var buffer = ArrayPool<byte>.Shared.Rent(sizeof(long) + messageSize);
+		byte[] content;
 
 		try
 		{
-			BitConverter.TryWriteBytes(buffer, (long)messageSize);
-			inMemoryStorage.WriteTransactionLogToSpan(buffer.AsSpan()[sizeof(long)..], truncateLog: false);
-
-			await pipeStream.WriteAsync(buffer, offset: 0, sizeof(long) + messageSize, token).ConfigureAwait(false);
+			content = DataModelConverter.ToBinary(message);
 		}
-		finally
+		catch (InvalidOperationException ex)
 		{
-			ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
+			throw new ProcessorException(ex.Message, ex);
 		}
+
+		var maxMessageSize = _options.MaxMessageSize;
+
+		if (maxMessageSize > 0 && content.Length > maxMessageSize)
+		{
+			throw new ProcessorException(Res.Format(Resources.Exception_NamedPipeIoProcessorMessageSizeExceedsLimit, content.Length, maxMessageSize));
+		}
+
+		return [.. BitConverter.GetBytes((long)content.Length), .. content];
 	}
 }

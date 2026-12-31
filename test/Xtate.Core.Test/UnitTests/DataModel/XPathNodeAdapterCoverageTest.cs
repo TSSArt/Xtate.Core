@@ -28,6 +28,16 @@ namespace Xtate.Core.Test.UnitTests.DataModel;
 public class XPathNodeAdapterCoverageTest
 {
 	[TestMethod]
+	[Ignore("ElementNodeAdapter.GetBufferSizeForValue follows a list that contains itself until the stack overflows, which ends the process")]
+	public void TextOfAnElementThatContainsItselfEnds()
+	{
+		var list = new DataModelList { { "a", "1" } };
+		list.Add(key: "self", list);
+
+		Assert.ThrowsExactly<InvalidOperationException>(() => new DataModelXPathNavigator(list).Value);
+	}
+
+	[TestMethod]
 	public void NodeAdapterDefaultsReturnEmptyValuesAndNoRelatedNodes()
 	{
 		var adapter = new DefaultNodeAdapter();

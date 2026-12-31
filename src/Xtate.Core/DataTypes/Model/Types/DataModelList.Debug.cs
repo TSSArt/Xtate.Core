@@ -25,9 +25,18 @@ namespace Xtate.DataTypes;
 [DebuggerDisplay(value: "Count = {" + nameof(Count) + "}")]
 public partial class DataModelList : ISpanFormattable
 {
+	private const int MaxFormatDepth = 64;
+
 #region Interface IFormattable
 
-	public string ToString(string? format, IFormatProvider? formatProvider) => IsArray ? ToStringAsArray(formatProvider) : ToStringAsObject(formatProvider);
+	/// <summary>A list inside of itself, and one nested deeper than 64 levels, is written as <c>[...]</c> or <c>{...}</c>.</summary>
+	public string ToString(string? format, IFormatProvider? formatProvider)
+	{
+		var sb = new StringBuilder();
+		AppendTo(sb, formatProvider, []);
+
+		return sb.ToString();
+	}
 
 #endregion
 
@@ -37,21 +46,25 @@ public partial class DataModelList : ISpanFormattable
 						  out int charsWritten,
 						  ReadOnlySpan<char> format,
 						  IFormatProvider? formatProvider) =>
-		IsArray ? TryFormatAsArray(destination, out charsWritten, formatProvider) : TryFormatAsObject(destination, out charsWritten, formatProvider);
+		ToString(format: null, formatProvider).TryCopyTo(destination, out charsWritten);
 
 #endregion
 
-	private string ToStringAsObject(IFormatProvider? formatProvider)
+	/// <param name="path">The lists that are being written: this one and those around it.</param>
+	private void AppendTo(StringBuilder sb, IFormatProvider? formatProvider, HashSet<DataModelList> path)
 	{
-		if (_count == 0)
+		var isArray = IsArray;
+
+		if (path.Count == MaxFormatDepth || !path.Add(this))
 		{
-			return @"{}";
+			sb.Append(isArray ? @"[...]" : @"{...}");
+
+			return;
 		}
 
-		var sb = new StringBuilder();
 		var addDelimiter = false;
 
-		sb.Append('{');
+		sb.Append(isArray ? '[' : '{');
 
 		foreach (var keyValue in KeyValues)
 		{
@@ -64,105 +77,24 @@ public partial class DataModelList : ISpanFormattable
 				addDelimiter = true;
 			}
 
-			sb.Append(keyValue.Key).Append('=').Append(keyValue.Value.ToString(format: null, formatProvider));
-		}
-
-		sb.Append('}');
-
-		return sb.ToString();
-	}
-
-	private bool TryFormatAsObject(Span<char> destination, out int charsWritten, IFormatProvider? formatProvider)
-	{
-		var addDelimiter = false;
-		charsWritten = 0;
-
-		if (!'{'.TryCopyIncremental(ref destination, ref charsWritten)) return false;
-
-		foreach (var keyValue in KeyValues)
-		{
-			if (addDelimiter)
+			if (!isArray)
 			{
-				if (!','.TryCopyIncremental(ref destination, ref charsWritten)) return false;
+				sb.Append(keyValue.Key).Append('=');
+			}
+
+			if (keyValue.Value.AsListOrDefault() is { } list)
+			{
+				list.AppendTo(sb, formatProvider, path);
 			}
 			else
 			{
-				addDelimiter = true;
+				sb.Append(keyValue.Value.ToString(format: null, formatProvider));
 			}
-
-			if (!keyValue.Key.TryCopyIncremental(ref destination, ref charsWritten)) return false;
-
-			if (!'='.TryCopyIncremental(ref destination, ref charsWritten)) return false;
-
-			if (!keyValue.Value.TryFormat(destination, out var valCharsWritten, format: default, formatProvider)) return false;
-
-			destination = destination[valCharsWritten..];
-			charsWritten += valCharsWritten;
 		}
 
-		if (!'}'.TryCopyIncremental(ref destination, ref charsWritten)) return false;
+		sb.Append(isArray ? ']' : '}');
 
-		return true;
-	}
-
-	private string ToStringAsArray(IFormatProvider? formatProvider)
-	{
-		if (_count == 0)
-		{
-			return @"[]";
-		}
-
-		var sb = new StringBuilder();
-		var addDelimiter = false;
-
-		sb.Append('[');
-
-		foreach (var value in Values)
-		{
-			if (addDelimiter)
-			{
-				sb.Append(',');
-			}
-			else
-			{
-				addDelimiter = true;
-			}
-
-			sb.Append(value.ToString(format: null, formatProvider));
-		}
-
-		sb.Append(']');
-
-		return sb.ToString();
-	}
-
-	private bool TryFormatAsArray(Span<char> destination, out int charsWritten, IFormatProvider? formatProvider)
-	{
-		var addDelimiter = false;
-		charsWritten = 0;
-
-		if (!'['.TryCopyIncremental(ref destination, ref charsWritten)) return false;
-
-		foreach (var value in Values)
-		{
-			if (addDelimiter)
-			{
-				if (!','.TryCopyIncremental(ref destination, ref charsWritten)) return false;
-			}
-			else
-			{
-				addDelimiter = true;
-			}
-
-			if (!value.TryFormat(destination, out var valCharsWritten, format: default, formatProvider)) return false;
-
-			destination = destination[valCharsWritten..];
-			charsWritten += valCharsWritten;
-		}
-
-		if (!']'.TryCopyIncremental(ref destination, ref charsWritten)) return false;
-
-		return true;
+		path.Remove(this);
 	}
 
 	public override string ToString() => ToString(format: null, CultureInfo.CurrentCulture);

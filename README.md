@@ -60,11 +60,44 @@ var result = await interpreter.Run();
 Console.WriteLine(result);
 ```
 
+A program that runs state machines uses the application, which starts and stops the host:
+
+```csharp
+await using var application = await XtateApplication.CreateBuilder().Start();
+
+var result = await application.ExecuteStateMachine(scxml);
+```
+
+The data models `null`, `runtime` and `xpath` are there. ECMAScript is added with the package `Xtate.DataModel.EcmaScript`
+and `AddModule<EcmaScriptDataModelHandlerModule>()`.
+
 Features are registered through module classes such as `StateMachineInterpreterModule`, `ScxmlModule`, and `PersistenceModule`.
 
 Delayed SCXML sends use the host's `TimeProvider`, with `TimeProvider.System` as the default. A host can register a
 different provider in its service collection. The persistent scheduler stores a UTC delivery deadline and uses the same
 provider to determine how much time is left when a machine resumes.
+
+## Options of one state machine
+
+`XtateApplicationOptions` holds for every state machine. A state machine can be started with options of its own:
+
+```csharp
+await application.StartStateMachine(uri, configureOptions: options =>
+{
+	options.PersistenceLevel = PersistenceLevel.Event;
+	options.SuspendOnIdleTimeout = TimeSpan.FromMinutes(1);
+});
+```
+
+- `PersistenceLevel` holds for the machines it invokes too. `None` turns persistence off: nothing is written, and a suspend of
+  the application destroys the machine, so its `onexit` handlers run. When persistence is off for the application, a machine cannot turn
+  it on: the setting has no effect, and the log tells it (14908).
+- `SuspendOnIdleTimeout` holds for the machine and everything it invokes, which sleep as a whole. It has an effect only when the
+  application has a `SuspendOnIdleTimeout` of its own. When the application is persisted without one, the log tells it (15410).
+- The other options hold for this machine alone. A resumed machine gets its own options back.
+- A machine that allows itself XInclude or ignores unhandled errors, while the application does not, is told in the log at each start
+  and resume (14909, 14910).
+- A machine started by `<start>` is on its own and has the options of the application.
 
 ## Supported frameworks
 
@@ -110,7 +143,7 @@ The log records of this project use the event ids 10000–19999. An id belongs t
 | 11000–11999 | Interpreter; 11301 is every `<log>` of a state machine |
 | 12000–12999 | Data model |
 | 13000–13999 | IO processors |
-| 14000–14999 | State machine host |
+| 14000–14999 | State machine host; 14800 `XtateApplicationBuilder` |
 | 15000–15999 | Persistence: 15000 `LocalStateMachineDirectory`, 15100 `LocalSuspendedEventScheduler`, 15200 storage (`FileStorageProvider` 15201, `StreamStorage` 15211–15213), 15221 `PersistedEventQueue`, 15252 `StateMachinePersistingInterpreter`, 15300 `PersistedInterpreterModelGetter`, 15400 `PersistedStateMachineScopeManager`, 15500 `PersistedStateMachineScopeManagerBase`, 15600 `OnDemandStateMachineScopeManager`, 15621 `OnDemandStateMachineDispatcher`, 15652 `OnDemandStateMachineHost`, 15700 `StateMachineTree`, 15800 event schedulers (`PersistedEventScheduler` 15801, `OnDemandEventScheduler` 15811), 15900 invokes (`PersistedExternalServiceScopeManager` 15901, `PersistedExternalServiceController` 15911, `PersistedStateMachineExternalService` 15921, `PersistedStateMachineController` 15931) |
 | 16000–16999 | Resource loaders; from 16500 the SCXML reader |
 | 17000–17999 | External services |

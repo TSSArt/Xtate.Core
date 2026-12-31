@@ -13,7 +13,7 @@ jobs:
     strategy:
       matrix:
         repo:
-          - Xtate
+          - Xtate.IoProcessors.AspNetCore
     
     runs-on: ubuntu-latest
   

@@ -1123,7 +1123,7 @@ namespace Xtate {
                 return ResourceManager.GetString("Exception_EventIsRedirectedAgain", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to External connections does not configured for state machine interpreter..
         /// </summary>
@@ -1503,6 +1503,15 @@ namespace Xtate {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Nesting is deeper than {0} levels..
+        /// </summary>
+        internal static string Exception_NestingExceedsLimit {
+            get {
+                return ResourceManager.GetString("Exception_NestingExceedsLimit", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Nesting level reached, probably circular inclusion..
         /// </summary>
         internal static string Exception_NestingReachedLevelInclusion {
@@ -1571,6 +1580,15 @@ namespace Xtate {
         internal static string Exception_PersistedStateCantBeReadUnsupportedVersion {
             get {
                 return ResourceManager.GetString("Exception_PersistedStateCantBeReadUnsupportedVersion", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to PersistenceDirectory is not set..
+        /// </summary>
+        internal static string Exception_PersistenceDirectoryIsNotSet {
+            get {
+                return ResourceManager.GetString("Exception_PersistenceDirectoryIsNotSet", resourceCulture);
             }
         }
         
@@ -1800,6 +1818,15 @@ namespace Xtate {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Suspend is not supported by the current state machine host..
+        /// </summary>
+        internal static string Exception_SuspendIsNotSupported {
+            get {
+                return ResourceManager.GetString("Exception_SuspendIsNotSupported", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Target is not defined..
         /// </summary>
         internal static string Exception_TargetIsNotDefined {
@@ -2022,6 +2049,15 @@ namespace Xtate {
         internal static string Exception_UnresolvableURI {
             get {
                 return ResourceManager.GetString("Exception_UnresolvableURI", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Unsupported version of the binary data format: {0}..
+        /// </summary>
+        internal static string Exception_UnsupportedBinaryFormatVersion {
+            get {
+                return ResourceManager.GetString("Exception_UnsupportedBinaryFormatVersion", resourceCulture);
             }
         }
         

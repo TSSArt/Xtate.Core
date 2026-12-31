@@ -15,9 +15,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-using System.Globalization;
 using Xtate.DataModel;
 using Xtate.DataTypes;
+using Xtate.Interpreter.Extensions;
 using Xtate.IoC.Tools;
 using Xtate.Logging;
 using Xtate.Logging.Provider;
@@ -35,9 +35,7 @@ public class OutgoingEventVerboseEntityParser() : EntityParserBase<IOutgoingEven
 		{
 			yield return new LoggingParameter(name: @"Data", outgoingEvent.Data.ToObject());
 
-			yield return new LoggingParameter(name: @"DataText", ConvertToText(outgoingEvent.Data));
+			yield return new LoggingParameter(name: @"DataText", DataModelHandler().ToLogText(outgoingEvent.Data));
 		}
 	}
-
-	private string ConvertToText(DataModelValue value) => DataModelHandler() is { } dataModelHandler ? dataModelHandler.ConvertToText(value) : value.ToString(CultureInfo.InvariantCulture);
 }

@@ -829,4 +829,16 @@
   <data name="ErrorMessage_Location" xml:space="preserve">
     <value>(Ln: {0}, Col: {1})</value>
   </data>
+  <data name="Exception_NestingExceedsLimit" xml:space="preserve">
+    <value>Nesting is deeper than {0} levels.</value>
+  </data>
+  <data name="Exception_UnsupportedBinaryFormatVersion" xml:space="preserve">
+    <value>Unsupported version of the binary data format: {0}.</value>
+  </data>
+  <data name="Exception_SuspendIsNotSupported" xml:space="preserve">
+    <value>Suspend is not supported by the current state machine host.</value>
+  </data>
+  <data name="Exception_PersistenceDirectoryIsNotSet" xml:space="preserve">
+    <value>PersistenceDirectory is not set.</value>
+  </data>
 </root>

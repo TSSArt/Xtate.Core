@@ -21,6 +21,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Xtate.DataModel.XPath.Internal;
 using Xtate.DataTypes;
+using Xtate.DataTypes.Internal;
 using Xtate.ResourceLoaders;
 using Xtate.ResourceLoaders.Extensions;
 
@@ -162,6 +163,22 @@ public static class DataModelConverter
 
 		return XmlConverter.FromXmlStreamAsync(stream.InjectCancellationToken(token));
 	}
+
+	/// <summary>
+	///     Writes the value in a compact binary format. Unlike JSON and XML it keeps the type and precision of every value,
+	///     undefined values, metadata, entries without a key, and lists that are used several times or contain themselves.
+	///     It does not keep the access: <see cref="FromBinary" /> returns writable lists. A half of a surrogate pair in a
+	///     string is replaced by U+FFFD.
+	/// </summary>
+	/// <exception cref="InvalidOperationException">The lists are nested deeper than 64 levels.</exception>
+	public static byte[] ToBinary(DataModelValue value) => DataModelBinaryConverter.ToBytes(value);
+
+	/// <summary>
+	///     Reads a value written by <see cref="ToBinary" />. Any bytes give a value or the exception below, but the value may
+	///     contain itself: before it is used, bytes from an untrusted source need the same care as any cyclic list.
+	/// </summary>
+	/// <exception cref="InvalidDataException">The bytes are not a value, or were written by another version of the format.</exception>
+	public static DataModelValue FromBinary(ReadOnlySpan<byte> bytes) => DataModelBinaryConverter.FromBytes(bytes);
 
 	private class JsonValueConverter(JsonOptions converterOptions) : JsonConverter<DataModelValue>
 	{

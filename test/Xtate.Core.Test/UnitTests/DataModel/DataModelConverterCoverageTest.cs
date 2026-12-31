@@ -42,6 +42,45 @@ public class DataModelConverterCoverageTest
 	}
 
 	[TestMethod]
+	[DataRow(true, DisplayName = "Directly, as the first item")]
+	[DataRow(false, DisplayName = "Through another list, after an item")]
+	public async Task ListThatContainsItselfIsNoXml(bool directly)
+	{
+		var list = new DataModelList();
+
+		if (directly)
+		{
+			list.Add(key: "self", list);
+		}
+		else
+		{
+			list.Add(key: "a", value: 1);
+			list.Add(key: "child", new DataModelList { { "b", 2 }, { "parent", list } });
+		}
+
+		Assert.ThrowsExactly<InvalidOperationException>(() => DataModelConverter.ToXml(list));
+		Assert.ThrowsExactly<InvalidOperationException>(() => DataModelConverter.ToXmlUtf8Bytes(list));
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await DataModelConverter.ToXmlAsync(new MemoryStream(), list));
+	}
+
+	[TestMethod]
+	public void ListUsedTwiceIsWrittenAsXmlBothTimes()
+	{
+		var shared = new DataModelList { { "a", "1" } };
+
+		Assert.AreEqual(expected: "<x><a>1</a></x><y><a>1</a></y>", DataModelConverter.ToXml(new DataModelList { { "x", shared }, { "y", shared } }));
+	}
+
+	[TestMethod]
+	public void ListThatContainsItselfIsNoJson()
+	{
+		var array = new DataModelList { 1 };
+		array.Add(array);
+
+		Assert.ThrowsExactly<JsonException>(() => DataModelConverter.ToJson(array));
+	}
+
+	[TestMethod]
 	[DataRow(null)]
 	[DataRow("unrecognized-extension-type")]
 	public void UnrecognizedMetadataTypeFallsBackToTheActualListShape(string? type)

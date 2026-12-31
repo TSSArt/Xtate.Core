@@ -84,7 +84,7 @@ public class IoProcessorAndHostCoverageTest
 
 		try
 		{
-			await controller.SendEvent(host: null, name: null, target, new IncomingEvent { Name = (EventName)"received", Data = "payload" }, timeout.Token);
+			await controller.SendEvent(host: null, name: null, target, new IncomingEvent { Type = EventType.External, Name = (EventName)"received", Data = "payload" }, timeout.Token);
 			dispatcher.Verify(
 				value => value.Dispatch(
 					target,
@@ -513,7 +513,7 @@ public class IoProcessorAndHostCoverageTest
 		var log = new RecordingLog();
 		var controller = CreateNamedPipeController("machine" + Guid.NewGuid().ToString("N"), logger: log.CreateLogger<NamedPipeController>());
 		var targetId = SessionId.FromString("target");
-		var incomingEvent = new IncomingEvent { Name = (EventName)"event", Data = new DataModelValue("payload") };
+		var incomingEvent = new IncomingEvent { Type = EventType.External, Name = (EventName)"event", Data = new DataModelValue("payload") };
 		NamedPipeEventMessage? received = null;
 		var server = Serve(message =>
 						   {
@@ -558,7 +558,7 @@ public class IoProcessorAndHostCoverageTest
 		var servers = Task.WhenAll(ServeRedirect(first, $"net.pipe://localhost/{secondName}/"), ServeRedirect(second, $"net.pipe://localhost/{firstName}/"));
 
 		await Assert.ThrowsExactlyAsync<ProcessorException>([ExcludeFromCodeCoverage] async () =>
-																await first.SendEvent(host: null, name: null, SessionId.FromString("target"), new IncomingEvent(), CancellationToken.None));
+																await first.SendEvent(host: null, name: null, SessionId.FromString("target"), new IncomingEvent { Type = EventType.External }, CancellationToken.None));
 		await servers;
 
 		// No failure of the hosts: each one told the sender where to go.
@@ -573,7 +573,7 @@ public class IoProcessorAndHostCoverageTest
 		var server = ServeRedirect(controller, hostUri: "net.pipe://localhost/");
 
 		await Assert.ThrowsExactlyAsync<ProcessorException>([ExcludeFromCodeCoverage] async () =>
-																await controller.SendEvent(host: null, name: null, SessionId.FromString("target"), new IncomingEvent(), CancellationToken.None));
+																await controller.SendEvent(host: null, name: null, SessionId.FromString("target"), new IncomingEvent { Type = EventType.External }, CancellationToken.None));
 		await server;
 	}
 
@@ -586,7 +586,7 @@ public class IoProcessorAndHostCoverageTest
 		var server = ServeRedirect(controller, hostUri: "http://other.example/");
 
 		await Assert.ThrowsExactlyAsync<ProcessorException>([ExcludeFromCodeCoverage] async () =>
-																await controller.SendEvent(host: null, name: null, SessionId.FromString("target"), new IncomingEvent(), CancellationToken.None));
+																await controller.SendEvent(host: null, name: null, SessionId.FromString("target"), new IncomingEvent { Type = EventType.External }, CancellationToken.None));
 		await server;
 
 		Assert.AreEqual(expected: "StateMachineInAnotherHostException", log.Single(13302).ExceptionType);

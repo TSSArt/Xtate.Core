@@ -51,9 +51,15 @@ public class DataModelXPathNavigator : XPathNavigator
 	private DataModelXPathNavigator(DataModelXPathNavigator source)
 	{
 		NameTable = source.NameTable;
+		RefusesCycles = source.RefusesCycles;
 
 		ClonePosition(source, this);
 	}
+
+	/// <summary>
+	///     Going into a list from inside of itself is a failure. A walk over the whole value has no end without it.
+	/// </summary>
+	public bool RefusesCycles { get; init; }
 
 	private ref Node Parent => ref PathItem(_pathLength - 1);
 
@@ -135,6 +141,11 @@ public class DataModelXPathNavigator : XPathNavigator
 
 	public override bool MoveToFirstChild()
 	{
+		if (RefusesCycles && IsInsideOfItself())
+		{
+			throw new InvalidOperationException(Resources.Exception_CycleReferenceDetected);
+		}
+
 		if (Current.GetFirstChild(out var childNode))
 		{
 			PushNode(childNode);
@@ -356,6 +367,24 @@ public class DataModelXPathNavigator : XPathNavigator
 		}
 
 		PathItem(_pathLength) = node;
+	}
+
+	private bool IsInsideOfItself()
+	{
+		if (Current.DataModelValue.AsListOrDefault() is not { } list)
+		{
+			return false;
+		}
+
+		for (var i = 0; i < _pathLength; i++)
+		{
+			if (ReferenceEquals(PathItem(i).DataModelValue.AsListOrDefault(), list))
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	private void PopNode() => PathItem(_pathLength--) = default;

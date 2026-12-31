@@ -18,7 +18,6 @@
 using Xtate.DataModel;
 using Xtate.DataTypes;
 using Xtate.Interpreter;
-using Xtate.IoProcessors.NamedPipe;
 using Xtate.Persistence;
 using Xtate.Persistence.Extensions;
 using Xtate.Persistence.Internal;
@@ -51,72 +50,6 @@ public class PersistedEventCoverageTest
 		bucket.Add(Key.Type, new FullUri("urn:service"));
 		if (incorrect) bucket.Add(Key.TypeInfo, TypeInfo.ScheduledEvent);
 		Assert.ThrowsExactly<ArgumentException>(() => new PersistedInvokeData(bucket));
-	}
-
-	[TestMethod]
-	public void NamedPipeResponseMessageRoundTripsSuccessResponse()
-	{
-		var timestamp = new DateTime(year: 2026, month: 7, day: 12, hour: 10, minute: 20, second: 30, DateTimeKind.Utc);
-		var bucket = CreateBucket();
-
-		new NamedPipeResponseMessage(timestamp).Store(bucket);
-		var restored = new NamedPipeResponseMessage(bucket);
-
-		Assert.AreEqual(timestamp, restored.Timestamp);
-		Assert.AreEqual(NamedPipeErrorType.None, restored.ErrorType);
-		Assert.IsNull(restored.ExceptionMessage);
-		Assert.IsNull(restored.ExceptionText);
-	}
-
-	[TestMethod]
-	public void NamedPipeResponseMessageRoundTripsExceptionResponse()
-	{
-		var timestamp = new DateTime(year: 2026, month: 7, day: 12, hour: 10, minute: 20, second: 30, DateTimeKind.Utc);
-		var bucket = CreateBucket();
-
-		new NamedPipeResponseMessage(timestamp, new InvalidOperationException("failure detail")).Store(bucket);
-		var restored = new NamedPipeResponseMessage(bucket);
-
-		Assert.AreEqual(timestamp, restored.Timestamp);
-		Assert.AreEqual(NamedPipeErrorType.Exception, restored.ErrorType);
-		Assert.AreEqual(expected: "failure detail", restored.ExceptionMessage);
-#if DEBUG
-		StringAssert.Contains(restored.ExceptionText, substring: "InvalidOperationException");
-#else
-		Assert.IsNull(restored.ExceptionText);
-#endif
-	}
-
-	[TestMethod]
-	public void NamedPipeResponseMessageRejectsInvalidTypeInformation()
-	{
-		var bucket = CreateBucket();
-
-		Assert.ThrowsExactly<ArgumentException>([ExcludeFromCodeCoverage]() => _ = new NamedPipeResponseMessage(bucket));
-	}
-
-	[TestMethod]
-	public void NamedPipeEventMessageRoundTripsEventFields()
-	{
-		var timestamp = new DateTime(year: 2026, month: 7, day: 12, hour: 10, minute: 20, second: 30, DateTimeKind.Utc);
-		var source = CreateIncomingEvent();
-		var message = new NamedPipeEventMessage(timestamp, SessionId.FromString("target-session"), source);
-		var bucket = CreateBucket();
-
-		((IStoreSupport)message).Store(bucket);
-		var restored = new NamedPipeEventMessage(bucket);
-
-		Assert.AreEqual(timestamp, restored.Timestamp);
-		Assert.AreEqual(expected: "target-session", restored.TargetServiceId.ToString());
-		AssertIncomingEvent(source, restored);
-	}
-
-	[TestMethod]
-	public void NamedPipeEventMessageRejectsMissingMessageMetadata()
-	{
-		var bucket = CreateBucket();
-
-		Assert.ThrowsExactly<ArgumentException>([ExcludeFromCodeCoverage]() => _ = new NamedPipeEventMessage(bucket));
 	}
 
 	[TestMethod]
@@ -165,15 +98,11 @@ public class PersistedEventCoverageTest
 	[TestMethod]
 	public void PersistedEventsRoundTripInvokeId()
 	{
-		// Regression coverage is intentionally retained: all three persisted event readers currently lose InvokeId during a store/read round-trip.
+		// Regression coverage is intentionally retained: the persisted event readers once lost InvokeId during a store/read round-trip.
 		var source = CreateIncomingEvent(InvokeId.FromString("invoke-id"));
 		var incomingBucket = CreateBucket();
 		((IStoreSupport)CreatePersistedIncomingEvent(source)).Store(incomingBucket);
 		Assert.AreEqual(source.InvokeId, new PersistedIncomingEvent(incomingBucket).InvokeId);
-
-		var messageBucket = CreateBucket();
-		((IStoreSupport)new NamedPipeEventMessage(DateTime.UtcNow, SessionId.FromString("target"), source)).Store(messageBucket);
-		Assert.AreEqual(source.InvokeId, new NamedPipeEventMessage(messageBucket).InvokeId);
 	}
 
 	private static Bucket CreateBucket() => new(new InMemoryStorage(writeOnly: false));

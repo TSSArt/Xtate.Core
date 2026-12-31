@@ -59,8 +59,8 @@ public class IoProcessorHostRequestFailureTest
 		{
 			var target = SessionId.FromString("receiver");
 
-			await Assert.ThrowsAsync<ProcessorException>(async () => await controller.SendEvent(host: null, name: null, target, new IncomingEvent { Name = (EventName)"first" }, timeout.Token));
-			await controller.SendEvent(host: null, name: null, target, new IncomingEvent { Name = (EventName)"second" }, timeout.Token);
+			await Assert.ThrowsAsync<ProcessorException>(async () => await controller.SendEvent(host: null, name: null, target, new IncomingEvent { Type = EventType.External, Name = (EventName)"first" }, timeout.Token));
+			await controller.SendEvent(host: null, name: null, target, new IncomingEvent { Type = EventType.External, Name = (EventName)"second" }, timeout.Token);
 
 			logger.Verify(
 				static value => value.Write(Level.Error, 13001, It.IsAny<string>(), It.IsAny<Exception>()), Times.Never, failMessage: "The loop of the host was left and retried after one message.");
