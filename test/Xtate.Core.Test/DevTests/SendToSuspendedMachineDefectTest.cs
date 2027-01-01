@@ -22,6 +22,7 @@ using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
+using Xtate.Persistence.Services;
 using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
@@ -87,6 +88,13 @@ public class SendToSuspendedMachineDefectTest
 
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
 		var dispatcher = await container.GetRequiredService<IStateMachineDispatcher>();
+
+		if (invoked)
+		{
+			// The machine that invokes B is in memory.
+			await (await container.GetRequiredService<StateMachineTreeCollection>()).Enter(rootOfB);
+		}
+
 		StateMachineClass machineB = invoked
 			? new ScxmlStringInvokedStateMachine(MachineB)
 			  {

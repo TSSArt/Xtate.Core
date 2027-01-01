@@ -70,6 +70,9 @@ public class PersistedExternalServiceScopeManagerCoverageTest
 																												 PersistenceLevel.StableState));
 																									 });
 
+		// The machine that invokes is in memory.
+		await (await container.GetRequiredService<StateMachineTreeCollection>()).Enter(sessionId.SessionId);
+
 		var dispatcher = await container.GetRequiredService<IExternalServiceCollection>();
 		var scopeManager = await container.GetRequiredService<IExternalServiceScopeManager>();
 		var controller = await container.GetRequiredService<IExternalServiceController>();

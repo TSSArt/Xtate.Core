@@ -107,7 +107,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		var original = CreateInvokedStateMachine("completed-invoked");
 		var snapshots = new InvocationSnapshotCollection();
 
-		var firstManager = await CreateInvokedManager(storage, new CapturingTaskMonitor(), snapshots, ControllerBehavior.Completed);
+		var firstManager = await CreateInvokedManager(storage, new CapturingTaskMonitor(), snapshots, ControllerBehavior.Completed, original.ParentSessionId);
 		await firstManager.InitializeAsync();
 
 		var result = await firstManager.Start(original, SecurityContext.FullAccess);
@@ -128,7 +128,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		var original = CreateInvokedStateMachine("suspended-invoked");
 		var snapshots = new InvocationSnapshotCollection();
 
-		var firstManager = await CreateInvokedManager(storage, new CapturingTaskMonitor(), snapshots, ControllerBehavior.Suspended);
+		var firstManager = await CreateInvokedManager(storage, new CapturingTaskMonitor(), snapshots, ControllerBehavior.Suspended, original.ParentSessionId);
 		await firstManager.InitializeAsync();
 
 		var result = await firstManager.Start(original, SecurityContext.FullAccess);
@@ -144,6 +144,25 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		Assert.IsEmpty(secondMonitor.ForgottenResultTasks);
 	}
 
+	/// <summary>Its tree was suspended just before it could start: the resumed root goes on with it.</summary>
+	[TestMethod]
+	public async Task InvokedStateMachineWhoseTreeIsGoneDoesNotStartAndStaysKept()
+	{
+		await using var storage = new TestTransactionalStorage();
+		var machines = new StateMachinePersistenceTest.TestStorage();
+		StorageProviders.Add(storage, machines);
+		var invoked = CreateInvokedStateMachine("late-invoked");
+		var snapshots = new InvocationSnapshotCollection();
+		await using var kept = await machines.GetTransactionalStorage("sm-late-invoked-root", "late-invoked-session", key: "ctx");
+		var manager = await CreateInvokedManager(storage, new CapturingTaskMonitor(), snapshots, ControllerBehavior.Suspended);
+		await manager.InitializeAsync();
+
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await manager.Start(invoked, SecurityContext.FullAccess));
+
+		Assert.IsEmpty(snapshots.Items);
+		CollectionAssert.AreEqual(new[] { "late-invoked-session" }, machines.Sections("sm-late-invoked-root"));
+	}
+
 	[TestMethod]
 	public async Task SuspendedParentAndInvokedChildResumeOnlyParent()
 	{
@@ -152,7 +171,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		var child = CreateInvokedStateMachine("mixed-child");
 		var snapshots = new SnapshotCollection();
 		var behavior = ControllerBehavior.Suspended;
-		var firstManager = await CreateManager(storage, new CapturingTaskMonitor(), snapshots, behavior);
+		var firstManager = await CreateManager(storage, new CapturingTaskMonitor(), snapshots, behavior, inMemory: child.ParentSessionId);
 		await firstManager.InitializeAsync();
 
 		var parentResult = await firstManager.Start(new TestStateMachineClass { SessionId = parentSessionId }, SecurityContext.Standard);
@@ -315,7 +334,8 @@ public class PersistedStateMachineScopeManagerCoverageTest
 																					ITaskMonitor taskMonitor,
 																					SnapshotCollection snapshots,
 																					ControllerBehavior? behavior = null,
-																					ILogger<PersistedStateMachineScopeManager>? logger = null)
+																					ILogger<PersistedStateMachineScopeManager>? logger = null,
+																					SessionId? inMemory = null)
 	{
 		var services = new ServiceCollection();
 		services.AddModule<PersistenceModule>();
@@ -323,13 +343,14 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		services.AddConstant(behavior ?? ControllerBehavior.Suspended);
 		services.AddImplementation<CapturingController>().For<IStateMachineController>();
 
-		return await CreateManager(storage, taskMonitor, services, logger);
+		return await CreateManager(storage, taskMonitor, services, logger, inMemory);
 	}
 
 	private static async ValueTask<PersistedStateMachineScopeManager> CreateInvokedManager(ITransactionalStorage storage,
 																						   ITaskMonitor taskMonitor,
 																						   InvocationSnapshotCollection snapshots,
-																						   ControllerBehavior behavior)
+																						   ControllerBehavior behavior,
+																						   SessionId? inMemory = null)
 	{
 		var services = new ServiceCollection();
 		services.AddModule<PersistenceModule>();
@@ -337,15 +358,26 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		services.AddConstant(behavior);
 		services.AddImplementation<CapturingInvokedController>().For<IStateMachineController>();
 
-		return await CreateManager(storage, taskMonitor, services);
+		return await CreateManager(storage, taskMonitor, services, inMemory: inMemory);
 	}
 
+	/// <param name="inMemory">A root that is in memory already: only such a machine invokes another one.</param>
 	private static async ValueTask<PersistedStateMachineScopeManager> CreateManager(ITransactionalStorage storage,
 																					ITaskMonitor taskMonitor,
 																					ServiceCollection services,
-																					ILogger<PersistedStateMachineScopeManager>? logger = null)
+																					ILogger<PersistedStateMachineScopeManager>? logger = null,
+																					SessionId? inMemory = null)
 	{
+		services.AddConstant(TimeProvider.System);
+
 		var serviceProvider = services.BuildProvider();
+		var trees = await serviceProvider.GetRequiredService<StateMachineTreeCollection>();
+
+		if (inMemory is not null)
+		{
+			await trees.Enter(inMemory);
+		}
+
 		var hostOptions = new StateMachineOptions.StateMachineOptions();
 		var storageManager = new StorageManager
 							 {
@@ -363,6 +395,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 				   DisposeToken = new DisposeToken(),
 				   Storage = storage,
 				   StorageManager = storageManager,
+				   StateMachineTreeCollection = trees,
 				   KeptRoot = new KeptRoot { StorageManager = storageManager, HostOptions = Mock.Of<IOptions<StateMachineOptions.StateMachineOptions>>(options => options.Value == hostOptions) },
 				   Logger = logger ?? Mock.Of<ILogger<PersistedStateMachineScopeManager>>(),
 				   LoggerPersistence = Mock.Of<ILogger<PersistedStateMachineScopeManagerBase>>(),

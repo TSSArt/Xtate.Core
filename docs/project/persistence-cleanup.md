@@ -98,11 +98,9 @@ on a server of its own that asks it, `Xtate.StateMachinePersistence` (user, 2026
   of the tree left the memory.
 - A check point that cannot be written ends the state machine with `CheckPointFailedException`. A root keeps its
   registration and storage and is resumed by the next start of the host from the check point written before (warning
-  15409); until then it does not run. An invoked state machine is not kept: its parent gets `error.invoke`. In a host on
+  15409); until then it does not run. The machines it invoked are suspended with it and go on after the resume. An invoked state machine is not kept: its parent gets `error.invoke`. In a host on
   demand the whole tree is suspended, whichever of its machines failed, and is unfinished (warning 15613): an event resumes it,
   the next start of the host, or any host that shares the directory. All its machines go on after the resume.
-  **Open defect:** without the on-demand mode the machines the root invoked are destroyed, and the resumed root gets `error.invoke`. Repro:
-  `ContextCheckPointFailureDefectTest.CheckPointOfAParentFails_TheMachineItInvokedGoesOnAfterTheResume`, ignored.
 - A destroy wins over a failed check point: the machine runs its exit steps and is not kept (warning 15253).
 - A state machine with an action given as code has no definition the storage can keep. The host that resumes it registers
   the same `IStateMachine` in its container, and the resumed machine takes it instead of the stored definition; a host

@@ -44,6 +44,8 @@ public abstract class PersistedStateMachineScopeManagerBase : StateMachineScopeM
 
 	public required IHostSuspendControl HostSuspendControl { private get; [SetByIoC] init; }
 
+	public required StateMachineTreeCollection StateMachineTreeCollection { protected get; [SetByIoC] init; }
+
 	public required KeptRoot KeptRoot { protected get; [SetByIoC] init; }
 
 	public required ILogger<PersistedStateMachineScopeManagerBase> LoggerPersistence { private get; [SetByIoC] init; }
@@ -153,6 +155,15 @@ public abstract class PersistedStateMachineScopeManagerBase : StateMachineScopeM
 		await Forget(resumedRoot.SessionId).ConfigureAwait(false);
 
 		return null;
+	}
+
+	/// <summary>Waits until the tree the session belongs to ended. One whose machine is in memory is not waited for.</summary>
+	protected async ValueTask WaitForPreviousStay(SessionId sessionId)
+	{
+		while (!IsInMemory(sessionId) && StateMachineTreeCollection.Find(sessionId) is { } previousStay)
+		{
+			await previousStay.Ended.ConfigureAwait(false);
+		}
 	}
 
 	protected override string GetOutcome(Exception? exception) => exception is StateMachineSuspendedException ? @"suspended" : base.GetOutcome(exception);

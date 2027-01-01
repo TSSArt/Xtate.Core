@@ -281,7 +281,6 @@ public class LocalStateMachineDirectoryTest
 	/// </summary>
 	[TestMethod]
 	[Timeout(5000)]
-	[Ignore("LocalStateMachineDirectory.WriteDown repeats a write each second also after a StorageLockedException, which no repetition cures: a suspend of the host does not end")]
 	public async Task StorageBelongsToAnotherHost_TheEndOfAMachineIsNotRepeatedForever()
 	{
 		var root = SessionId.FromString("root");

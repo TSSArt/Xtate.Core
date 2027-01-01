@@ -273,7 +273,8 @@ public class FailedResumeKeepsStorageDefectTest
 																		 });
 
 	/// <summary>
-	///     Fails the first read of the persisted definition of a machine in a failing partition or section once it is armed, like a
+	///     Fails the first read of the persisted definition of a machine in a failing partition or section once it is armed,
+	///     like a
 	///     transient I/O error.
 	/// </summary>
 	private sealed class FailOnceStorage(IStorageProvider inner, Func<string?, string?, bool> isFailing, bool armed = true) : IStorageProvider

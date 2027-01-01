@@ -40,10 +40,6 @@ public class StateMachineTreeCollection
 	/// <param name="sessionId">The session of the machine.</param>
 	/// <param name="parentSessionId">The session of the machine that invokes it, for an invoked one.</param>
 	/// <exception cref="InvalidOperationException">The machine that invokes this one is in no tree.</exception>
-	/// <exception cref="EventRefusedException">
-	///     The host is being suspended, and the machine would be the root of a new tree: it is in no tree. A machine that
-	///     is invoked meanwhile enters the tree of the machine that invokes it, and is suspended with it.
-	/// </exception>
 	internal async ValueTask<StateMachineTree> Enter(SessionId sessionId, SessionId? parentSessionId = null)
 	{
 		// The machine nobody invoked is the root of a new tree: it is in that tree already.
@@ -60,15 +56,6 @@ public class StateMachineTreeCollection
 
 			// The previous stay is over, or another one is just about to begin: the session is free, or taken, in a moment.
 			spinWait.SpinOnce();
-		}
-
-		// A new tree is told to suspend only by the host, since nothing of it is built yet: a host that is suspended takes
-		// no new tree. The tree ends as it began, and the session is free.
-		if (newTree is { IsSuspendRequested: true })
-		{
-			await LeaveEnded(sessionId, static _ => default).ConfigureAwait(false);
-
-			throw new EventRefusedException(Resources.Exception_HostIsBeingSuspended);
 		}
 
 		return tree;
@@ -123,19 +110,19 @@ public class StateMachineTreeCollection
 	///     The machine left the memory and stays suspended: its session belongs to its tree until the tree ended. When it
 	///     was the last machine, <paramref name="treeEnded" /> tells the end of the tree where it has to be known.
 	/// </summary>
-	internal ValueTask LeaveSuspended(SessionId sessionId, Func<StateMachineTree, ValueTask> treeEnded) => Leave(sessionId, suspended: true, treeEnded);
+	internal ValueTask LeaveSuspended(SessionId sessionId, Func<StateMachineTree, ValueTask>? treeEnded = null) => Leave(sessionId, suspended: true, treeEnded);
 
 	/// <summary>
 	///     The machine ended and left the memory: its session is released at once. When it was the last machine,
 	///     <paramref name="treeEnded" /> tells the end of the tree where it has to be known.
 	/// </summary>
-	internal ValueTask LeaveEnded(SessionId sessionId, Func<StateMachineTree, ValueTask> treeEnded) => Leave(sessionId, suspended: false, treeEnded);
+	internal ValueTask LeaveEnded(SessionId sessionId, Func<StateMachineTree, ValueTask>? treeEnded = null) => Leave(sessionId, suspended: false, treeEnded);
 
 	/// <summary>
 	///     Only after <paramref name="treeEnded" />, whether it succeeded or not, the sessions of the suspended machines of
 	///     the tree are released for a new stay: that stay is told after the end of this one.
 	/// </summary>
-	private async ValueTask Leave(SessionId sessionId, bool suspended, Func<StateMachineTree, ValueTask> treeEnded)
+	private async ValueTask Leave(SessionId sessionId, bool suspended, Func<StateMachineTree, ValueTask>? treeEnded)
 	{
 		if (LeaveTree(sessionId, suspended) is not { } endedTree)
 		{
@@ -144,7 +131,10 @@ public class StateMachineTreeCollection
 
 		try
 		{
-			await treeEnded(endedTree).ConfigureAwait(false);
+			if (treeEnded is not null)
+			{
+				await treeEnded(endedTree).ConfigureAwait(false);
+			}
 		}
 		finally
 		{

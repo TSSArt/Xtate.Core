@@ -107,8 +107,6 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 	public required StorageManager StorageManager { private get; [SetByIoC] init; }
 
-	public required StateMachineTreeCollection StateMachineTreeCollection { private get; [SetByIoC] init; }
-
 	public required IStateMachineDirectory StateMachineDirectory { private get; [SetByIoC] init; }
 
 	public required ISuspendedEventScheduler SuspendedEventScheduler { private get; [SetByIoC] init; }
@@ -481,15 +479,6 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 			: await base.Run(stateMachineClass, securityContext).ConfigureAwait(false);
 	}
 
-	/// <summary>Waits until the tree the session belongs to ended. One whose machine is in memory is not waited for.</summary>
-	private async ValueTask WaitForPreviousStay(SessionId sessionId)
-	{
-		while (!IsInMemory(sessionId) && StateMachineTreeCollection.Find(sessionId) is { } previousStay)
-		{
-			await previousStay.Ended.ConfigureAwait(false);
-		}
-	}
-
 	/// <summary>
 	///     The tree is claimed before anything the root keeps is read: another host that wants it meanwhile learns where it
 	///     is, and does not meet a storage that is open here. The claim is given back when the start fails before the root
@@ -569,6 +558,13 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 
 		try
 		{
+			// A new tree is told to suspend only by the host, since nothing of it is built yet: a host that is suspended takes
+			// no new tree. A machine that is invoked meanwhile is suspended with the tree it is in.
+			if (IsRoot(stateMachineClass) && tree.IsSuspendRequested)
+			{
+				throw new EventRefusedException(Resources.Exception_HostIsBeingSuspended);
+			}
+
 			// A resumed root was claimed before it was read (RunResumedRoot); from now on its tree has the claim.
 			if (IsRoot(stateMachineClass) && _claimed.TryRemove(sessionId, out var claim))
 			{
@@ -589,7 +585,7 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 			// The session is kept already, or its tree may be in memory of another host: here it never was, and nothing
 			// of it is touched. An invoked machine is in a tree this host has: it failed to start as any other, and ends
 			// (Cleanup).
-			await StateMachineTreeCollection.LeaveEnded(sessionId, static _ => default).ConfigureAwait(false);
+			await StateMachineTreeCollection.LeaveEnded(sessionId).ConfigureAwait(false);
 
 			throw;
 		}

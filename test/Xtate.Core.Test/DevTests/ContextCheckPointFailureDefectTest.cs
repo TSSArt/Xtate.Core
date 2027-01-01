@@ -25,6 +25,7 @@ using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.Logging;
 using Xtate.Persistence;
+using Xtate.Persistence.Services;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 
@@ -49,6 +50,29 @@ public class ContextCheckPointFailureDefectTest
 								     <final id="fin" />
 								   </scxml>
 								   """;
+
+	/// <summary>The parent tells its child each <c>go</c>; the child tells whether it is still where it was.</summary>
+	internal const string ParentWithChild = """
+											<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="a">
+											  <state id="a">
+											    <invoke id="c" type="scxml">
+											      <content>
+											        <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="first">
+											          <state id="first">
+											            <transition event="ping" target="second"><log label="child-first" /></transition>
+											          </state>
+											          <state id="second">
+											            <transition event="ping"><log label="child-second" /></transition>
+											          </state>
+											        </scxml>
+											      </content>
+											    </invoke>
+											    <transition event="go"><send event="ping" target="#_c" /></transition>
+											    <transition event="touch"><log label="touch" /></transition>
+											    <transition event="error"><log label="error" /></transition>
+											  </state>
+											</scxml>
+											""";
 
 	[TestMethod]
 	[DoNotParallelize]
@@ -218,7 +242,10 @@ public class ContextCheckPointFailureDefectTest
 		Assert.AreEqual(expected: "probe-in-t", host.Labels.ToString());
 	}
 
-	/// <summary>A destroy is an order to end the machine: a failure that comes after it does not leave the machine to a resume.</summary>
+	/// <summary>
+	///     A destroy is an order to end the machine: a failure that comes after it does not leave the machine to a
+	///     resume.
+	/// </summary>
 	[TestMethod]
 	[DoNotParallelize]
 	[Timeout(60000)]
@@ -255,31 +282,7 @@ public class ContextCheckPointFailureDefectTest
 		Assert.AreEqual(expected: "busy, s-exit", host.Labels.ToString());
 	}
 
-	/// <summary>The parent tells its child each <c>go</c>; the child tells whether it is still where it was.</summary>
-	internal const string ParentWithChild = """
-											<scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="a">
-											  <state id="a">
-											    <invoke id="c" type="scxml">
-											      <content>
-											        <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="first">
-											          <state id="first">
-											            <transition event="ping" target="second"><log label="child-first" /></transition>
-											          </state>
-											          <state id="second">
-											            <transition event="ping"><log label="child-second" /></transition>
-											          </state>
-											        </scxml>
-											      </content>
-											    </invoke>
-											    <transition event="go"><send event="ping" target="#_c" /></transition>
-											    <transition event="touch"><log label="touch" /></transition>
-											    <transition event="error"><log label="error" /></transition>
-											  </state>
-											</scxml>
-											""";
-
 	[TestMethod]
-	[Ignore("PersistedStateMachineScopeManager.Cleanup keeps the root whose check point failed, but the machines it invoked are destroyed with their storage: the resumed root gets error.invoke")]
 	[DoNotParallelize]
 	[Timeout(60000)]
 	public async Task CheckPointOfAParentFails_TheMachineItInvokedGoesOnAfterTheResume()
@@ -310,6 +313,95 @@ public class ContextCheckPointFailureDefectTest
 		await resumed.Labels.WaitForAny("child-first", "child-second", "error");
 
 		Assert.AreEqual(expected: "touch, child-second", resumed.Labels.ToString());
+	}
+
+	/// <summary>The storage fails for longer: the invoked machine cannot write what it did meanwhile either.</summary>
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(60000)]
+	public async Task CheckPointsOfAParentAndOfTheMachineItInvokedFail_BothGoOnAfterTheResume()
+	{
+		var sessionId = SessionId.FromString("context-checkpoint-failure-both");
+		var storage = new FailingMachineStorage(new CrashStorage());
+		CrashStorage kept;
+
+		await using (var host = new PersistedTestHost(storage))
+		{
+			var result = await host.Start(ParentWithChild, sessionId);
+			await host.States.WaitForWaiting(2);
+
+			// The child is in the middle of a macrostep when its parent ends.
+			host.Labels.Hold("child-first");
+			await host.Send(sessionId, name: "go");
+			await host.Labels.WaitFor(label: "child-first", count: 1);
+			await host.States.WaitForWaiting(1);
+			storage.FailNextContextCheckPoint();
+			await host.Send(sessionId, name: "touch");
+			await Assert.ThrowsExactlyAsync<CheckPointFailedException>(async () => await result.GetResult());
+
+			storage.FailNextContextCheckPoint();
+			var suspend = (await host.GetService<IPersistedStateMachineScopeManager>()).SuspendAll().AsTask();
+			host.Labels.Release();
+			await Assert.ThrowsAsync<Exception>(() => suspend);
+
+			kept = await storage.Copy();
+		}
+
+		await using var resumed = new PersistedTestHost(kept);
+		await resumed.Resume();
+		await resumed.Labels.WaitForAny("child-first", "error");
+		await resumed.Labels.WaitFor(label: "touch", count: 1);
+		await resumed.Send(sessionId, name: "go");
+		await resumed.Labels.WaitForAny("child-second", "error");
+
+		Assert.AreEqual(expected: 0, resumed.Labels.Count("error"));
+	}
+
+	/// <summary>The start waits for the invoked machine, which must not wait for the start.</summary>
+	[TestMethod]
+	[DoNotParallelize]
+	[Timeout(30000)]
+	public async Task KeptRootIsStartedAgainWhileTheMachineItInvokedSendsToIt_TheStartEnds()
+	{
+		const string parent = """
+							  <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="a">
+							    <state id="a">
+							      <invoke id="c" type="scxml">
+							        <content>
+							          <scxml xmlns="http://www.w3.org/2005/07/scxml" version="1.0" datamodel="null" initial="w">
+							            <state id="w">
+							              <transition event="ping"><log label="busy" /><send event="pong" target="#_parent" /></transition>
+							              <transition event="error"><log label="refused" /></transition>
+							            </state>
+							          </scxml>
+							        </content>
+							      </invoke>
+							      <transition event="go"><send event="ping" target="#_c" /></transition>
+							      <transition event="touch"><log label="touch" /></transition>
+							    </state>
+							  </scxml>
+							  """;
+
+		var sessionId = SessionId.FromString("context-checkpoint-failure-started-again");
+		var storage = new FailingMachineStorage(new CrashStorage());
+		await using var host = new PersistedTestHost(storage);
+		var result = await host.Start(parent, sessionId);
+		await host.States.WaitForWaiting(2);
+
+		host.Labels.Hold("busy");
+		await host.Send(sessionId, name: "go");
+		await host.Labels.WaitFor(label: "busy", count: 1);
+		await host.States.WaitForWaiting(1);
+		storage.FailNextContextCheckPoint();
+		await host.Send(sessionId, name: "touch");
+		await Assert.ThrowsExactlyAsync<CheckPointFailedException>(async () => await result.GetResult());
+
+		var started = host.Start(new ResumedStateMachine(sessionId));
+		host.Labels.Release();
+		await started;
+
+		await host.Labels.WaitFor(label: "touch", count: 2);
+		await (await host.GetService<IPersistedStateMachineScopeManager>()).SuspendAll();
 	}
 
 	/// <summary>Works until it is cancelled, and tells in the labels of the host when it is restored and when it runs.</summary>

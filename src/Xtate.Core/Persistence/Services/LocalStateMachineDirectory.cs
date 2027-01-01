@@ -38,6 +38,7 @@ namespace Xtate.Persistence.Services;
 ///         it is written again after a second, until it is kept or the directory is disposed. The calls after it do not
 ///         wait for that: whichever is written first takes with it all that is not written yet, so the records stay in
 ///         the order of the calls. A failing storage refuses a <see cref="Claim" />, and only for as long as it fails.
+///         A storage that another host has taken is not written again: each call fails.
 ///     </para>
 /// </summary>
 [InstantiatedByIoC]
@@ -306,6 +307,7 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 	///     Takes note of what has happened already, in memory and in the log, and returns when the storage keeps it. When the
 	///     storage fails, it is written again after <see cref="RetryDelay" />, until it is kept or the directory is disposed.
 	/// </summary>
+	/// <exception cref="StorageLockedException">Another host has the storage: no repetition would keep it.</exception>
 	/// <exception cref="OperationCanceledException">The directory was disposed before the storage kept it.</exception>
 	private async ValueTask WriteDown(string operation, SessionId sessionId, Action note)
 	{
@@ -340,7 +342,7 @@ public class LocalStateMachineDirectory : IStateMachineDirectory, IAsyncInitiali
 
 				return;
 			}
-			catch (Exception ex) when (!_disposed.IsCancellationRequested)
+			catch (Exception ex) when (!_disposed.IsCancellationRequested && !StorageLockedException.IsCauseOf(ex))
 			{
 				attempts++;
 

@@ -121,6 +121,8 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 		{
 			var resumedRoot = new ResumedStateMachine(sessionId);
 
+			await WaitForPreviousStay(sessionId).ConfigureAwait(false);
+
 			if (await Restore(resumedRoot).ConfigureAwait(false) is not { } securityContext)
 			{
 				return false;
@@ -178,6 +180,10 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 	/// <exception cref="InvalidOperationException">A new root has the session of a root that is kept.</exception>
 	protected override async ValueTask<StateMachineResult> Run(StateMachineClass stateMachineClass, SecurityContext securityContext)
 	{
+		// A kept root may be started again while a machine it invoked still ends its macrostep. It is waited for before the
+		// session is registered: an event that machine sends to the root is refused, and does not wait for this start.
+		await WaitForPreviousStay(stateMachineClass.SessionId).ConfigureAwait(false);
+
 		if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass) && await IsKept(stateMachineClass.SessionId).ConfigureAwait(false))
 		{
 			if (Logger.IsEnabled(Level.Warning))
@@ -229,6 +235,9 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 	protected override async ValueTask<IStateMachineController> Start(IServiceProvider serviceProvider, StateMachineClass stateMachineClass)
 	{
+		// The machine is in its tree before it is built: what it is made of gets the suspend signal of the tree.
+		await StateMachineTreeCollection.Enter(stateMachineClass.SessionId, (stateMachineClass as IInvokedStateMachine)?.ParentSessionId).ConfigureAwait(false);
+
 		if (IsRoot(stateMachineClass) && !IsResumed(stateMachineClass) && await TryKeep(serviceProvider, stateMachineClass.SessionId).ConfigureAwait(false))
 		{
 			await Register(stateMachineClass.SessionId).ConfigureAwait(false);
@@ -254,80 +263,111 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 	///     storage, and the next resume tries again. An invoked machine is resumed only by the invoke of its parent, which
 	///     fails with it: nothing of it is kept. A root whose check point could not be written is kept too: the storage holds
 	///     the check point before, and the next start of the host resumes it from there; an invoked machine ends with the
-	///     error in its parent and is not kept. A root that ended is unregistered before its storage is removed: if the
-	///     removal fails, the next start of the host removes it (<see cref="Init" />). The storage of an invoked machine
-	///     whose removal fails is removed with that of its root.
+	///     error in its parent and is not kept. The machines a kept root invoked are suspended with it: the resumed root goes
+	///     on with them, also with one whose own check point could not be written then: the root did not learn of it. A
+	///     machine that is in no tree did not start, and nothing of it is touched: its tree, or the machine that invokes it,
+	///     left the memory.
 	/// </summary>
 	protected override async ValueTask Cleanup(StateMachineClass stateMachineClass, Exception? exception, bool isStarted)
 	{
-		var resumeFailed = !isStarted && IsRoot(stateMachineClass) && IsResumed(stateMachineClass);
-		var isNotWritten = IsRoot(stateMachineClass) && exception is CheckPointFailedException;
-		var hasEnded = !resumeFailed && !isNotWritten && exception is not StateMachineSuspendedException;
-
-		if (hasEnded && IsRoot(stateMachineClass))
+		if (StateMachineTreeCollection.Find(stateMachineClass.SessionId) is not { } tree)
 		{
-			await EndRestOfTree(stateMachineClass.SessionId, exception).ConfigureAwait(false);
-		}
-
-		await base.Cleanup(stateMachineClass, exception, isStarted).ConfigureAwait(false);
-
-		if (isNotWritten)
-		{
-			await Logger.Write(
-							Level.Warning, KeptAfterCheckPointFailureEventId,
-							$@"State machine is stopped and kept: its check point is not written, the next start of the host resumes it. SessionId: [{stateMachineClass.SessionId:@sessionId}].")
-						.ConfigureAwait(false);
+			await base.Cleanup(stateMachineClass, exception, isStarted).ConfigureAwait(false);
 
 			return;
 		}
 
-		if (hasEnded)
-		{
-			var step = @"unregister";
+		var resumeFailed = !isStarted && IsRoot(stateMachineClass) && IsResumed(stateMachineClass);
+		var isNotWritten = exception is CheckPointFailedException && (IsRoot(stateMachineClass) || tree.IsSuspendRequested);
+		var hasEnded = !resumeFailed && !isNotWritten && exception is not StateMachineSuspendedException;
 
-			// Only of a root it is asked whether it is kept.
+		if (!hasEnded)
+		{
+			// Before the scope is gone: it destroys the machines it invoked, unless they are being suspended.
+			tree.RequestSuspend();
+		}
+
+		try
+		{
+			if (hasEnded && IsRoot(stateMachineClass))
+			{
+				await EndRestOfTree(stateMachineClass.SessionId, exception).ConfigureAwait(false);
+			}
+
+			await base.Cleanup(stateMachineClass, exception, isStarted).ConfigureAwait(false);
+
+			if (hasEnded)
+			{
+				await RemoveData(stateMachineClass).ConfigureAwait(false);
+			}
+
+			if (isNotWritten)
+			{
+				await Logger.Write(
+								Level.Warning, KeptAfterCheckPointFailureEventId,
+								$@"State machine is stopped and kept: its check point is not written, the next start of the host resumes it. SessionId: [{stateMachineClass.SessionId:@sessionId}].")
+							.ConfigureAwait(false);
+			}
+		}
+		finally
+		{
+			await (hasEnded
+				? StateMachineTreeCollection.LeaveEnded(stateMachineClass.SessionId)
+				: StateMachineTreeCollection.LeaveSuspended(stateMachineClass.SessionId)).ConfigureAwait(false);
+		}
+	}
+
+	/// <summary>
+	///     Removes what is kept of a machine that ended. A root is unregistered before its storage is removed: if the removal
+	///     fails, the next start of the host removes it (<see cref="Init" />). The storage of an invoked machine whose removal
+	///     fails is removed with that of its root.
+	/// </summary>
+	private async ValueTask RemoveData(StateMachineClass stateMachineClass)
+	{
+		var step = @"unregister";
+
+		// Only of a root it is asked whether it is kept.
+		if (IsRoot(stateMachineClass))
+		{
+			await _removalLock.WaitAsync().ConfigureAwait(false);
+		}
+
+		try
+		{
+			// One that is not kept was never registered.
+			if (IsRoot(stateMachineClass) && await KeptRoot.IsKept(stateMachineClass.SessionId).ConfigureAwait(false))
+			{
+				await Unregister(stateMachineClass.SessionId).ConfigureAwait(false);
+			}
+
+			step = @"remove storage";
+
+			await StorageManager.RemoveStorage(stateMachineClass).ConfigureAwait(false);
+		}
+		catch (Exception ex)
+		{
+			// The exception goes into the result of the machine, which often nobody awaits: the data stays.
+			if (Logger.IsEnabled(Level.Error))
+			{
+				await Logger.Write(
+								Level.Error, CleanupFailedEventId, $@"Error on removing data of ended state machine. SessionId: [{stateMachineClass.SessionId:@sessionId}], Step: [{step:@step}].",
+								ex)
+							.ConfigureAwait(false);
+			}
+
+			throw;
+		}
+		finally
+		{
 			if (IsRoot(stateMachineClass))
 			{
-				await _removalLock.WaitAsync().ConfigureAwait(false);
+				_removalLock.Release();
 			}
+		}
 
-			try
-			{
-				// One that is not kept was never registered.
-				if (IsRoot(stateMachineClass) && await KeptRoot.IsKept(stateMachineClass.SessionId).ConfigureAwait(false))
-				{
-					await Unregister(stateMachineClass.SessionId).ConfigureAwait(false);
-				}
-
-				step = @"remove storage";
-
-				await StorageManager.RemoveStorage(stateMachineClass).ConfigureAwait(false);
-			}
-			catch (Exception ex)
-			{
-				// The exception goes into the result of the machine, which often nobody awaits: the data stays.
-				if (Logger.IsEnabled(Level.Error))
-				{
-					await Logger.Write(
-									Level.Error, CleanupFailedEventId, $@"Error on removing data of ended state machine. SessionId: [{stateMachineClass.SessionId:@sessionId}], Step: [{step:@step}].",
-									ex)
-								.ConfigureAwait(false);
-				}
-
-				throw;
-			}
-			finally
-			{
-				if (IsRoot(stateMachineClass))
-				{
-					_removalLock.Release();
-				}
-			}
-
-			if (Logger.IsEnabled(Level.Debug))
-			{
-				await Logger.Write(Level.Debug, CleanupDoneEventId, $@"State machine ended and its storage is removed. SessionId: [{stateMachineClass.SessionId:@sessionId}].").ConfigureAwait(false);
-			}
+		if (Logger.IsEnabled(Level.Debug))
+		{
+			await Logger.Write(Level.Debug, CleanupDoneEventId, $@"State machine ended and its storage is removed. SessionId: [{stateMachineClass.SessionId:@sessionId}].").ConfigureAwait(false);
 		}
 	}
 

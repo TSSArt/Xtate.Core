@@ -49,6 +49,9 @@ public class ExternalCommunication : IExternalCommunication
 
 	private async ValueTask<SendStatus> ScheduleOrSend(IEventRouter eventRouter, IOutgoingEvent outgoingEvent)
 	{
+		// The sender has ended, and its state machine may be gone too: nobody below looks at the token when the receiver is not found.
+		DisposeToken.ThrowIfCancellationRequested();
+
 		var routerEvent = await eventRouter.GetRouterEvent(outgoingEvent, DisposeToken).ConfigureAwait(false);
 
 		if (outgoingEvent.DelayMs > 0)

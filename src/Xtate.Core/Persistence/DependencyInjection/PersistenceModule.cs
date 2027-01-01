@@ -41,7 +41,12 @@ public class PersistenceModule : Module<StateMachineInterpreterModule, Persisten
 		Services.AddImplementation<StreamStorageNoRollback, Stream>().For<ITransactionalStorage>();
 		Services.AddImplementation<StreamStorageWithRollback, Stream, int>().For<ITransactionalStorage>();
 
-		Services.AddSharedImplementation<SuspendSignal>(SharedWithin.Container).For<IHostSuspendControl>().For<IHostSuspendSignal>().For<ISuspendSignal>();
+		Services.AddSharedImplementation<SuspendSignal>(SharedWithin.Container).For<IHostSuspendControl>().For<IHostSuspendSignal>();
+		Services.AddSharedType<StateMachineTreeCollection>(SharedWithin.Container);
+		Services.AddType<StateMachineTree, SessionId>();
+
+		// Every machine and every invoke gets its tree and the suspend signal of that tree.
+		Services.AddFactory<StateMachineTreeGetter>().For<StateMachineTree>().For<ISuspendSignal>();
 
 		Services.AddType<InterpreterModelBuilder, IStateMachine, IDataModelHandler>();
 		Services.AddType<ResumeExternalServiceClass, InvokeData>();

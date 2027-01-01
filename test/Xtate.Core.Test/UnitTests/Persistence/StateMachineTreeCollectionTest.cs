@@ -239,7 +239,7 @@ public class StateMachineTreeCollectionTest
 	}
 
 	[TestMethod]
-	public async Task HostSuspended_EveryTreeIsToldAndNoNewTreeIsTaken()
+	public async Task HostSuspended_EveryTreeIsToldAndANewOneToo()
 	{
 		var rootTree = await _trees.Enter(Root, parentSessionId: null);
 		var calls = 0;
@@ -250,10 +250,8 @@ public class StateMachineTreeCollectionTest
 		Assert.AreEqual(expected: 1, calls);
 		Assert.IsTrue(rootTree.SuspendSignal.IsSuspendRequested);
 
-		// A root that starts later is refused, and its session is free: the host has nothing it does not suspend.
-		await Assert.ThrowsExactlyAsync<EventRefusedException>(() => _trees.Enter(Other, parentSessionId: null).AsTask());
-
-		Assert.IsNull(_trees.Find(Other));
+		// A root that starts later is told at once: the host has nothing it does not suspend.
+		Assert.IsTrue((await _trees.Enter(Other, parentSessionId: null)).IsSuspendRequested);
 
 		// A machine that a tree in memory invokes joins it, and is suspended with it.
 		Assert.AreSame(rootTree, await _trees.Enter(Child, Root));
