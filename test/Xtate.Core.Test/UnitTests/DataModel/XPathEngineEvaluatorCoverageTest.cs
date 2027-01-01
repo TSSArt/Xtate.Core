@@ -306,14 +306,13 @@ public class XPathEngineEvaluatorCoverageTest
 		var iterator = result.AsIterator();
 
 		// The data has one element "a"; the limit only keeps the walk without an end from using all the memory.
-		Assert.ThrowsExactly<InvalidOperationException>(
-			() =>
-			{
-				while (iterator.MoveNext())
-				{
-					Assert.IsLessThan(upperBound: 100, iterator.CurrentPosition, message: "The walk has no end.");
-				}
-			});
+		Assert.ThrowsExactly<InvalidOperationException>(() =>
+														{
+															while (iterator.MoveNext())
+															{
+																Assert.IsLessThan(upperBound: 100, iterator.CurrentPosition, message: "The walk has no end.");
+															}
+														});
 	}
 
 	[TestMethod]

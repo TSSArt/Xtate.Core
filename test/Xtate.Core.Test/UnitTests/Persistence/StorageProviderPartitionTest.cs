@@ -109,7 +109,7 @@ public class StorageProviderPartitionTest
 		await Write(provider, partition: "sm-two", key: "ctx", value: "two-ctx");
 		await Write(provider, partition: "host", key: "ctx", value: "host-ctx");
 
-		await provider.RemoveAllTransactionalStorage("sm-one", section: null);
+		await provider.RemoveAllTransactionalStorage(partition: "sm-one", section: null);
 
 		Assert.IsNull(await Read(provider, partition: "sm-one", key: "ctx"));
 		Assert.IsNull(await Read(provider, partition: "sm-one", key: "evt"));
@@ -127,7 +127,7 @@ public class StorageProviderPartitionTest
 
 		await Write(provider, partition: "sm-two", key: "ctx", value: "two-ctx");
 
-		await provider.RemoveAllTransactionalStorage("sm-one", section: null);
+		await provider.RemoveAllTransactionalStorage(partition: "sm-one", section: null);
 
 		Assert.AreEqual(expected: "two-ctx", await Read(provider, partition: "sm-two", key: "ctx"));
 	}
@@ -140,7 +140,7 @@ public class StorageProviderPartitionTest
 		var provider = NewProvider(kind);
 
 		await Write(provider, partition: "sm-one", key: "ctx", value: "old");
-		await provider.RemoveAllTransactionalStorage("sm-one", section: null);
+		await provider.RemoveAllTransactionalStorage(partition: "sm-one", section: null);
 		await Write(provider, partition: "sm-one", key: "evt", value: "new");
 
 		Assert.IsNull(await Read(provider, partition: "sm-one", key: "ctx"));
@@ -177,7 +177,7 @@ public class StorageProviderPartitionTest
 
 		Assert.AreEqual(expected: "none-ctx", await Read(provider, partition: null, key: "ctx"));
 
-		await provider.RemoveAllTransactionalStorage(null, section: null);
+		await provider.RemoveAllTransactionalStorage(partition: null, section: null);
 
 		Assert.IsNull(await Read(provider, partition: null, key: "ctx"));
 		Assert.AreEqual(expected: "one-ctx", await Read(provider, partition: "sm-one", key: "ctx"));
@@ -254,7 +254,10 @@ public class StorageProviderPartitionTest
 		await storage.CheckPoint(0);
 	}
 
-	private static async Task<string?> Read(IStorageProvider provider, string? partition, string key, string? section = null)
+	private static async Task<string?> Read(IStorageProvider provider,
+											string? partition,
+											string key,
+											string? section = null)
 	{
 		await using var storage = await provider.GetTransactionalStorage(partition, section, key);
 

@@ -32,8 +32,7 @@ public class NamedPipeMessageTest
 
 	private static DataModelList Transfer(DataModelList message) => DataModelConverter.FromBinary(DataModelConverter.ToBinary(message)).AsList();
 
-	private static NamedPipeEventMessage Transfer(ServiceId target, IncomingEvent incomingEvent) =>
-		new(Transfer(new NamedPipeEventMessage(Timestamp, target, incomingEvent).ToDataModel()));
+	private static NamedPipeEventMessage Transfer(ServiceId target, IncomingEvent incomingEvent) => new(Transfer(new NamedPipeEventMessage(Timestamp, target, incomingEvent).ToDataModel()));
 
 	private static NamedPipeResponseMessage Transfer(NamedPipeResponseMessage message) => new(Transfer(message.ToDataModel()));
 

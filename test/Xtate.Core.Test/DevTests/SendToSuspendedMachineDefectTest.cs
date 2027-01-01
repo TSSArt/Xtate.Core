@@ -63,7 +63,10 @@ public class SendToSuspendedMachineDefectTest
 									</scxml>
 									""";
 
-	/// <param name="invoked">Whether B was invoked by a machine of another tree than that of A: it is kept and refuses the event all the same.</param>
+	/// <param name="invoked">
+	///     Whether B was invoked by a machine of another tree than that of A: it is kept and refuses the event all the
+	///     same.
+	/// </param>
 	[TestMethod]
 	[DataRow(false)]
 	[DataRow(true)]

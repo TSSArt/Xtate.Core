@@ -29,7 +29,8 @@ namespace Xtate;
 
 /// <summary>
 ///     Composes an application: a host of state machines, and what the program adds. The data models <c>null</c>,
-///     <c>runtime</c> and <c>xpath</c> are there; another one, such as ECMAScript, is added with the module of its package.
+///     <c>runtime</c> and <c>xpath</c> are there; another one, such as ECMAScript, is added with the module of its
+///     package.
 /// </summary>
 public class XtateApplicationBuilder
 {

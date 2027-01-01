@@ -88,7 +88,8 @@ public class IoProcessorHostBusyTargetDefectTest
 					   DisposeTokenBase = new DisposeToken(), TaskMonitorBase = monitor, LoggerBase = Mock.Of<ILogger<ResilientIoProcessorHostBase>>()
 				   };
 
-		await AssertFreeIsNotHeldUp(host, monitor, (target, token) => controller.SendEvent(host: null, name: null, target, new IncomingEvent { Type = EventType.External, Name = (EventName)"event" }, token).AsTask());
+		await AssertFreeIsNotHeldUp(
+			host, monitor, (target, token) => controller.SendEvent(host: null, name: null, target, new IncomingEvent { Type = EventType.External, Name = (EventName)"event" }, token).AsTask());
 	}
 
 	private async Task AssertFreeIsNotHeldUp(IIoProcessorHost host, RecordingTaskMonitor monitor, Func<SessionId, CancellationToken, Task> send)

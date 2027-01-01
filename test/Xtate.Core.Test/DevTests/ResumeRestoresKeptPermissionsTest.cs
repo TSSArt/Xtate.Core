@@ -204,7 +204,7 @@ public class ResumeRestoresKeptPermissionsTest
 		}
 
 		// The root stays registered, and what it kept is gone.
-		await storageProvider.RemoveAllTransactionalStorage("sm-kept-permissions-nothing-keeps-all", section: null);
+		await storageProvider.RemoveAllTransactionalStorage(partition: "sm-kept-permissions-nothing-keeps-all", section: null);
 
 		var refused = new LogRecorder<PersistedStateMachineScopeManager>();
 
@@ -250,7 +250,7 @@ public class ResumeRestoresKeptPermissionsTest
 
 		Assert.AreEqual(expected: 0, shared.MachineEndedCount(sessionId));
 
-		await storageProvider.RemoveAllTransactionalStorage("sm-kept-permissions-nothing-on-demand", section: null);
+		await storageProvider.RemoveAllTransactionalStorage(partition: "sm-kept-permissions-nothing-on-demand", section: null);
 
 		await Assert.ThrowsExactlyAsync<PersistenceException>(() => scopeManager.Start(new ResumedStateMachine(sessionId), SecurityContext.FullAccess).AsTask());
 

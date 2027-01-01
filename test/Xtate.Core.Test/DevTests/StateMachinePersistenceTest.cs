@@ -34,10 +34,6 @@ public class StateMachinePersistenceTest
 
 		public ICollection<string> Partitions => _storage.Keys;
 
-		/// <summary>The invoked state machines that have storages in the partition of their tree.</summary>
-		public string[] Sections(string partition) =>
-			_storage.TryGetValue(partition, out var partitionStorage) ? [..partitionStorage.Keys.Select(static id => id.Section).OfType<string>().Distinct()] : [];
-
 	#region Interface IStorageProvider
 
 		public async ValueTask<ITransactionalStorage> GetTransactionalStorage(string? partition, string? section, string key)
@@ -94,6 +90,10 @@ public class StateMachinePersistenceTest
 		}
 
 	#endregion
+
+		/// <summary>The invoked state machines that have storages in the partition of their tree.</summary>
+		public string[] Sections(string partition) =>
+			_storage.TryGetValue(partition, out var partitionStorage) ? [.. partitionStorage.Keys.Select(static id => id.Section).OfType<string>().Distinct()] : [];
 
 		public bool ContainsPartition(string? partition) => _storage.ContainsKey(partition ?? "");
 

@@ -69,7 +69,8 @@ public class StorageManagerCoverageTest
 			Assert.ThrowsExactly<InvalidOperationException>(() => manager.Factory(storageType), storageType.ToString());
 		}
 
-		provider.Verify(static item => item.GetTransactionalStorage(It.Is<string?>(partition => partition != null && partition.StartsWith("sm-")), It.IsAny<string?>(), It.IsAny<string>()), Times.Never);
+		provider.Verify(
+			static item => item.GetTransactionalStorage(It.Is<string?>(partition => partition != null && partition.StartsWith("sm-")), It.IsAny<string?>(), It.IsAny<string>()), Times.Never);
 
 		Assert.AreSame(storage, await manager.Factory(StorageType.HostContext));
 		Assert.AreSame(storage, await manager.Factory(StorageType.HostDirectory));

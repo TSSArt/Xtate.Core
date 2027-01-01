@@ -49,7 +49,8 @@ public class StorageManagerPartitionTest
 		var sessionId = SessionId.FromString("machine-1");
 		var manager = new StorageManager
 					  {
-						  StorageProvider = provider.Object, StateMachineSessionId = Mock.Of<IStateMachineSessionId>(item => item.SessionId == sessionId && item.RootSessionId == sessionId), PersistenceOptions = null,
+						  StorageProvider = provider.Object, StateMachineSessionId = Mock.Of<IStateMachineSessionId>(item => item.SessionId == sessionId && item.RootSessionId == sessionId),
+						  PersistenceOptions = null,
 						  StreamStorageFactory = _ => throw new NotSupportedException()
 					  };
 

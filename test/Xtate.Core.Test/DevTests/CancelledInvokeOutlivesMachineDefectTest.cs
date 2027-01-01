@@ -27,14 +27,13 @@ using Xtate.Security;
 using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.DependencyInjection;
-using Xtate.StateMachineHost.Services;
 
 namespace Xtate.Core.Test.DevTests;
 
 /// <summary>
 ///     The end of a machine cancels its invoke. Under load, the service of the invoke gets to its end only after the
-///     machine is gone (here its record waits for that). The cancelled invoke has nothing to tell to anybody: the log has no
-///     warning about an event that cannot be delivered.
+///     machine is gone (here its record waits for that). The cancelled invoke has nothing to tell to anybody: the log
+///     has no warning about an event that cannot be delivered.
 /// </summary>
 [TestClass]
 public class CancelledInvokeOutlivesMachineDefectTest
@@ -99,6 +98,9 @@ public class CancelledInvokeOutlivesMachineDefectTest
 	[InstantiatedByIoC]
 	private sealed class WaitingService : ExternalServiceBase
 	{
+		[InstantiatedByIoC]
+		public class Provider() : ExternalServiceProviderBase<WaitingService>(type: "urn:test:cancelled-invoke-outlives-machine");
+
 		public required Started Started { private get; [SetByIoC] init; }
 
 		protected override async ValueTask<DataModelValue> Execute()
@@ -109,8 +111,5 @@ public class CancelledInvokeOutlivesMachineDefectTest
 
 			return DataModelValue.Null;
 		}
-
-		[InstantiatedByIoC]
-		public class Provider() : ExternalServiceProviderBase<WaitingService>(type: "urn:test:cancelled-invoke-outlives-machine");
 	}
 }

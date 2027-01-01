@@ -51,12 +51,15 @@ public class NamedPipeFramingCoverageTest
 			if (unknownError)
 			{
 				await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
-																			   await controller.SendEvent(host: null, name: null, SessionId.FromString("target"), new IncomingEvent { Type = EventType.External }, timeout.Token));
+																			   await controller.SendEvent(
+																				   host: null, name: null, SessionId.FromString("target"), new IncomingEvent { Type = EventType.External },
+																				   timeout.Token));
 			}
 			else
 			{
 				await Assert.ThrowsExactlyAsync<ProcessorException>(async () =>
-																		await controller.SendEvent(host: null, name: null, SessionId.FromString("target"), new IncomingEvent { Type = EventType.External }, timeout.Token));
+																		await controller.SendEvent(
+																			host: null, name: null, SessionId.FromString("target"), new IncomingEvent { Type = EventType.External }, timeout.Token));
 			}
 		}
 		finally
@@ -92,7 +95,8 @@ public class NamedPipeFramingCoverageTest
 
 		await Assert.ThrowsExactlyAsync<ProcessorException>(async () =>
 																await controller.SendEvent(
-																	host: null, name: null, SessionId.FromString("target"), new IncomingEvent { Type = EventType.External, Data = data }, CancellationToken.None));
+																	host: null, name: null, SessionId.FromString("target"), new IncomingEvent { Type = EventType.External, Data = data },
+																	CancellationToken.None));
 	}
 
 	[TestMethod]

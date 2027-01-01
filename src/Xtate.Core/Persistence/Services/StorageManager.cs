@@ -70,7 +70,9 @@ public class StorageManager
 			throw new InvalidOperationException(Resources.Exception_MissedSessionId);
 		}
 
-		return PersistenceOptions is { PersistenceLevel: PersistenceLevel.None } ? StreamStorageFactory(new MemoryStream()) : StorageProvider.GetTransactionalStorage(GetPartition(stateMachine.RootSessionId), GetSection(stateMachine), key);
+		return PersistenceOptions is { PersistenceLevel: PersistenceLevel.None }
+			? StreamStorageFactory(new MemoryStream())
+			: StorageProvider.GetTransactionalStorage(GetPartition(stateMachine.RootSessionId), GetSection(stateMachine), key);
 	}
 
 	/// <summary>

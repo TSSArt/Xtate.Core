@@ -93,7 +93,7 @@ public class LeftoverStorageTest
 		await host.States.WaitFor(state: "Waiting", count: 1);
 
 		var leftover = await storage.Copy();
-		await leftover.RemoveAllTransactionalStorage("host", section: null);
+		await leftover.RemoveAllTransactionalStorage(partition: "host", section: null);
 
 		Assert.IsTrue(leftover.Size("sm-" + sessionId, key: "ctx") > 0, message: "The earlier state machine left no context: the test proves nothing.");
 

@@ -153,7 +153,7 @@ public class PersistedStateMachineScopeManagerCoverageTest
 		StorageProviders.Add(storage, machines);
 		var invoked = CreateInvokedStateMachine("late-invoked");
 		var snapshots = new InvocationSnapshotCollection();
-		await using var kept = await machines.GetTransactionalStorage("sm-late-invoked-root", "late-invoked-session", key: "ctx");
+		await using var kept = await machines.GetTransactionalStorage(partition: "sm-late-invoked-root", section: "late-invoked-session", key: "ctx");
 		var manager = await CreateInvokedManager(storage, new CapturingTaskMonitor(), snapshots, ControllerBehavior.Suspended);
 		await manager.InitializeAsync();
 

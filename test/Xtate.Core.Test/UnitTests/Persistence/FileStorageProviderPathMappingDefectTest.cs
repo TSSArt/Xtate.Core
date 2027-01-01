@@ -139,7 +139,7 @@ public class FileStorageProviderPathMappingDefectTest
 
 		try
 		{
-			await provider.RemoveAllTransactionalStorage("..", section: null);
+			await provider.RemoveAllTransactionalStorage(partition: "..", section: null);
 		}
 		catch (Exception ex) when (ex is ArgumentException or PersistenceException)
 		{
@@ -162,7 +162,7 @@ public class FileStorageProviderPathMappingDefectTest
 
 		try
 		{
-			await provider.RemoveAllTransactionalStorage(".", section: null);
+			await provider.RemoveAllTransactionalStorage(partition: ".", section: null);
 		}
 		catch (Exception ex) when (ex is ArgumentException or PersistenceException)
 		{
@@ -215,7 +215,7 @@ public class FileStorageProviderPathMappingDefectTest
 
 		try
 		{
-			await provider.RemoveAllTransactionalStorage("", section: null);
+			await provider.RemoveAllTransactionalStorage(partition: "", section: null);
 		}
 		catch (Exception ex) when (ex is ArgumentException or PersistenceException)
 		{

@@ -117,7 +117,8 @@ public class FileStorageProvider : IStorageProvider
 
 		if (Logger.IsEnabled(level))
 		{
-			await Logger.Write(level, StorageRemovedEventId, $@"Persisted data is removed. Partition: [{partition:@partition}], Section: [{section:@section}], Files: [{count:@files}].").ConfigureAwait(false);
+			await Logger.Write(level, StorageRemovedEventId, $@"Persisted data is removed. Partition: [{partition:@partition}], Section: [{section:@section}], Files: [{count:@files}].")
+						.ConfigureAwait(false);
 		}
 
 		return;
@@ -171,10 +172,10 @@ public class FileStorageProvider : IStorageProvider
 	}
 
 	/// <summary>
-	///     The file name of a partition, a section or a key. Lowercase ASCII letters, digits, <c>-</c> and <c>_</c> stay; every other
-	///     byte of the UTF-8 name, a capital letter and a dot too, is <c>%XX</c>. Two names never give file names that
-	///     differ by case only, and no file name is <c>.</c>, <c>..</c> or ends with a dot. The empty name is refused: it
-	///     would be the directory itself.
+	///     The file name of a partition, a section or a key. Lowercase ASCII letters, digits, <c>-</c> and <c>_</c> stay;
+	///     every other byte of the UTF-8 name, a capital letter and a dot too, is <c>%XX</c>. Two names never give file
+	///     names that differ by case only, and no file name is <c>.</c>, <c>..</c> or ends with a dot. The empty name is
+	///     refused: it would be the directory itself.
 	/// </summary>
 	/// <exception cref="ArgumentException">The name is empty.</exception>
 	private static string Escape(string name)

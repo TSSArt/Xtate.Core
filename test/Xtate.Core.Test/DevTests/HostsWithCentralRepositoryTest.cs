@@ -18,8 +18,8 @@
 using System.IO;
 using System.Threading;
 using Xtate.Class;
-using Xtate.DataModel;
 using Xtate.Core.Test.UnitTests;
+using Xtate.DataModel;
 using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.IoC.Options.DependencyInjection;
@@ -386,7 +386,10 @@ public class HostsWithCentralRepositoryTest
 		Assert.IsFalse(first.Log.Entries.Any(static entry => entry.Level == Level.Error));
 	}
 
-	/// <summary>An invoked machine of the old copy writes first. Its parent must not take the refusal for an error of the machine.</summary>
+	/// <summary>
+	///     An invoked machine of the old copy writes first. Its parent must not take the refusal for an error of the
+	///     machine.
+	/// </summary>
 	[TestMethod]
 	[DoNotParallelize]
 	[Timeout(30000)]
@@ -466,7 +469,10 @@ public class HostsWithCentralRepositoryTest
 		await _storage.WaitForRemoval("sm-" + sessionId);
 	}
 
-	/// <summary>The delayed event and the invoke are not started. That is no error of the machine, which would go another way by it.</summary>
+	/// <summary>
+	///     The delayed event and the invoke are not started. That is no error of the machine, which would go another way
+	///     by it.
+	/// </summary>
 	[TestMethod]
 	[DoNotParallelize]
 	[Timeout(30000)]
@@ -526,7 +532,10 @@ public class HostsWithCentralRepositoryTest
 		await second.Labels.WaitFor(label: @"ping", count: 1);
 	}
 
-	/// <summary>The other host left the tree before the first one was back: nobody has it, and the first one still has its old copy.</summary>
+	/// <summary>
+	///     The other host left the tree before the first one was back: nobody has it, and the first one still has its old
+	///     copy.
+	/// </summary>
 	[TestMethod]
 	[DoNotParallelize]
 	[Timeout(30000)]
@@ -617,7 +626,10 @@ public class HostsWithCentralRepositoryTest
 		Assert.AreEqual(expected: "entered, ping", first.Labels.ToString());
 	}
 
-	/// <summary>The machine could not be kept while the repository was not reached: it left the memory, and is still registered here.</summary>
+	/// <summary>
+	///     The machine could not be kept while the repository was not reached: it left the memory, and is still
+	///     registered here.
+	/// </summary>
 	[TestMethod]
 	[DoNotParallelize]
 	[Timeout(30000)]
@@ -647,7 +659,10 @@ public class HostsWithCentralRepositoryTest
 		Assert.AreEqual(expected: "", second.Labels.ToString());
 	}
 
-	/// <summary>No time passes: the host that starts asks for the machines at its address, and does not wait until the old one is lost.</summary>
+	/// <summary>
+	///     No time passes: the host that starts asks for the machines at its address, and does not wait until the old one
+	///     is lost.
+	/// </summary>
 	[TestMethod]
 	[DoNotParallelize]
 	[Timeout(30000)]
@@ -807,14 +822,13 @@ public class HostsWithCentralRepositoryTest
 						  return default;
 					  };
 
-		await using var container = Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(
-			services =>
-			{
-				services.AddConstant<IStorageProvider>(_storage);
-				services.AddConstant(directory.Object);
-				services.AddConstant<ILogProvider>(log);
-				services.AddConstant<TimeProvider>(_clock);
-			});
+		await using var container = Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
+																											 {
+																												 services.AddConstant<IStorageProvider>(_storage);
+																												 services.AddConstant(directory.Object);
+																												 services.AddConstant<ILogProvider>(log);
+																												 services.AddConstant<TimeProvider>(_clock);
+																											 });
 
 		var host = await container.GetRequiredService<IPersistedStateMachineHost>();
 		await host.Start();
@@ -841,12 +855,11 @@ public class HostsWithCentralRepositoryTest
 
 		directory.Setup(static value => value.ReadUnfinishedTrees()).Returns(ReadUntilStopped(reading, stopped));
 
-		await using (var container = Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(
-						 services =>
-						 {
-							 services.AddConstant<IStorageProvider>(_storage);
-							 services.AddConstant(directory.Object);
-						 }))
+		await using (var container = Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
+																											  {
+																												  services.AddConstant<IStorageProvider>(_storage);
+																												  services.AddConstant(directory.Object);
+																											  }))
 		{
 			await (await container.GetRequiredService<IPersistedStateMachineHost>()).Start();
 			await reading.Task;
@@ -864,12 +877,11 @@ public class HostsWithCentralRepositoryTest
 		var directory = new Mock<IStateMachineDirectory>();
 		directory.Setup(static value => value.ReadLostTrees()).Returns(AsyncSequence.Of<SessionId>());
 
-		await using var container = Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(
-			services =>
-			{
-				services.AddConstant<IStorageProvider>(_storage);
-				services.AddConstant(directory.Object);
-			});
+		await using var container = Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
+																											 {
+																												 services.AddConstant<IStorageProvider>(_storage);
+																												 services.AddConstant(directory.Object);
+																											 });
 
 		var scopeManager = await container.GetRequiredService<IPersistedStateMachineScopeManager>();
 

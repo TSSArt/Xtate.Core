@@ -104,7 +104,8 @@ public class PersistedChannelCrashDefectTest
 		Assert.IsTrue(await waiting);
 
 		// The process stops here: the dispatch has returned, the event is not read.
-		await using var reopened = new PersistedEventQueue(await (await storageProvider.Copy()).GetTransactionalStorage(Partition, section: null, StorageKey)) { Logger = Mock.Of<ILogger<PersistedEventQueue>>() };
+		await using var reopened = new PersistedEventQueue(await (await storageProvider.Copy()).GetTransactionalStorage(Partition, section: null, StorageKey))
+								   { Logger = Mock.Of<ILogger<PersistedEventQueue>>() };
 		await reopened.Dispatch(Event("later"), CancellationToken.None);
 
 		Assert.IsTrue(await reopened.WaitToEvent());
@@ -123,7 +124,8 @@ public class PersistedChannelCrashDefectTest
 		Assert.IsTrue(await queue.WaitToEvent());
 
 		// The process stops here: the reader knows that an event is there and has not read it.
-		await using var reopened = new PersistedEventQueue(await (await storageProvider.Copy()).GetTransactionalStorage(Partition, section: null, StorageKey)) { Logger = Mock.Of<ILogger<PersistedEventQueue>>() };
+		await using var reopened = new PersistedEventQueue(await (await storageProvider.Copy()).GetTransactionalStorage(Partition, section: null, StorageKey))
+								   { Logger = Mock.Of<ILogger<PersistedEventQueue>>() };
 		await reopened.Dispatch(Event("later"), CancellationToken.None);
 
 		Assert.IsTrue(await reopened.WaitToEvent());

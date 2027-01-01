@@ -131,8 +131,7 @@ public class HttpControllerReceiveCoverageTest
 		dispatcher.Setup(value => value.Dispatch(It.IsAny<ServiceId>(), It.IsAny<IIncomingEvent>(), It.IsAny<CancellationToken>())).Throws(exception);
 		var controller = CreateController(new HttpIoProcessorOptions { PublicBaseUrl = publicBaseUrl }, dispatcher.Object);
 
-		var response = await controller.ReceiveEvent(
-			CreateTextRequest(target + "?_scxmleventname=order.paid", contentType: "text/plain", [0x61]), CancellationToken.None);
+		var response = await controller.ReceiveEvent(CreateTextRequest(target + "?_scxmleventname=order.paid", contentType: "text/plain", [0x61]), CancellationToken.None);
 
 		Assert.AreEqual(HttpStatusCode.ServiceUnavailable, response.StatusCode);
 		Assert.IsNull(response.Location);

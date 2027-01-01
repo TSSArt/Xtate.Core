@@ -258,13 +258,14 @@ public class OnDemandStateMachineScopeManager : PersistedStateMachineScopeManage
 			await places.WaitAsync(stopToken).ConfigureAwait(false);
 
 			await ReadTrees(
-				StateMachineDirectory.ReadUnfinishedTrees, async rootSessionId =>
-														   {
-															   taken++;
-															   ResumeUnfinishedTree(rootSessionId, places, stopToken).Forget(TaskMonitor);
+					StateMachineDirectory.ReadUnfinishedTrees, async rootSessionId =>
+															   {
+																   taken++;
+																   ResumeUnfinishedTree(rootSessionId, places, stopToken).Forget(TaskMonitor);
 
-															   await places.WaitAsync(stopToken).ConfigureAwait(false);
-														   }, stopToken).ConfigureAwait(false);
+																   await places.WaitAsync(stopToken).ConfigureAwait(false);
+															   }, stopToken)
+				.ConfigureAwait(false);
 		}
 		catch (OperationCanceledException) when (stopToken.IsCancellationRequested)
 		{

@@ -96,7 +96,7 @@ public class FileStorageProviderRecordsTest
 		await (await provider.GetTransactionalStorage(partition: "sm-removed", section: null, key: "ctx")).DisposeAsync();
 		_streams[0].Dispose();
 
-		await provider.RemoveAllTransactionalStorage("sm-removed", section: null);
+		await provider.RemoveAllTransactionalStorage(partition: "sm-removed", section: null);
 
 		var record = recorder.Records.Single();
 		Assert.AreEqual(Level.Debug, record.Level);

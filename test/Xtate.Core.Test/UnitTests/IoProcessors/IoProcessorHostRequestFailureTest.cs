@@ -59,7 +59,8 @@ public class IoProcessorHostRequestFailureTest
 		{
 			var target = SessionId.FromString("receiver");
 
-			await Assert.ThrowsAsync<ProcessorException>(async () => await controller.SendEvent(host: null, name: null, target, new IncomingEvent { Type = EventType.External, Name = (EventName)"first" }, timeout.Token));
+			await Assert.ThrowsAsync<ProcessorException>(async () => await controller.SendEvent(
+															 host: null, name: null, target, new IncomingEvent { Type = EventType.External, Name = (EventName)"first" }, timeout.Token));
 			await controller.SendEvent(host: null, name: null, target, new IncomingEvent { Type = EventType.External, Name = (EventName)"second" }, timeout.Token);
 
 			logger.Verify(

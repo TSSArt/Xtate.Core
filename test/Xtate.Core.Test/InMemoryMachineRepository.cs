@@ -38,14 +38,17 @@ internal sealed class InMemoryMachineRepository(TimeProvider timeProvider)
 	/// <summary>A host that is silent for so long is lost: its trees go to the other hosts.</summary>
 	public static readonly TimeSpan HostTimeout = TimeSpan.FromSeconds(30);
 
-	/// <summary>A host that could not resume a tree gets its due events again only after this time: another host may do better.</summary>
+	/// <summary>
+	///     A host that could not resume a tree gets its due events again only after this time: another host may do
+	///     better.
+	/// </summary>
 	private static readonly TimeSpan FailedHostDelay = TimeSpan.FromMinutes(1);
-
-	/// <summary>The delayed events that were taken over and are not completed.</summary>
-	private readonly List<KeptEvent> _events = [];
 
 	/// <summary>All that ever connected.</summary>
 	private readonly List<Connection> _connections = [];
+
+	/// <summary>The delayed events that were taken over and are not completed.</summary>
+	private readonly List<KeptEvent> _events = [];
 
 	/// <summary>The hosts that are silent, by their address, and when they are lost.</summary>
 	private readonly Dictionary<Uri, ITimer> _silent = [];
@@ -54,6 +57,8 @@ internal sealed class InMemoryMachineRepository(TimeProvider timeProvider)
 	private readonly Dictionary<SessionId, Tree> _trees = [];
 
 	private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+	private TimeProvider TimeProvider => timeProvider;
 
 	/// <summary>
 	///     A host that starts. The trees registered at its address are of an earlier host there: they are given to this one
@@ -292,7 +297,10 @@ internal sealed class InMemoryMachineRepository(TimeProvider timeProvider)
 	/// <summary>One host, from its start to its end.</summary>
 	public sealed class Connection(InMemoryMachineRepository repository, Uri[] hostUris) : IStateMachineDirectory, ISuspendedEventScheduler
 	{
-		/// <summary>What the host itself knows: the trees it claimed and did not give up, whether the repository heard of that or not.</summary>
+		/// <summary>
+		///     What the host itself knows: the trees it claimed and did not give up, whether the repository heard of that or
+		///     not.
+		/// </summary>
 		private readonly HashSet<SessionId> _claimed = [];
 
 		/// <summary>The trees the host was told it lost. It has them until it tells that they left.</summary>
@@ -306,6 +314,8 @@ internal sealed class InMemoryMachineRepository(TimeProvider timeProvider)
 
 		/// <summary>The repository and the host reach each other.</summary>
 		public bool IsAlive { get; private set; } = true;
+
+		private Uri[] HostUris => hostUris;
 
 	#region Interface IStateMachineDirectory
 
@@ -365,29 +375,6 @@ internal sealed class InMemoryMachineRepository(TimeProvider timeProvider)
 			}
 		}
 
-		ValueTask IStateMachineDirectory.MachineEnded(SessionId sessionId)
-		{
-			lock (repository._trees)
-			{
-				_claimed.Remove(sessionId);
-				_told.Remove(sessionId);
-
-				if (IsHeard(sessionId) && repository._trees.TryGetValue(sessionId, out var tree))
-				{
-					SessionId[] ended = tree.Root == sessionId ? [.. from pair in repository._trees where pair.Value == tree select pair.Key] : [sessionId];
-
-					foreach (var endedSessionId in ended)
-					{
-						repository._trees.Remove(endedSessionId);
-					}
-
-					repository.Changed();
-				}
-			}
-
-			return default;
-		}
-
 		/// <summary>
 		///     Also when the host found nothing kept, another one may find the tree. A due event of the tree that was given to
 		///     this host is free again.
@@ -437,6 +424,29 @@ internal sealed class InMemoryMachineRepository(TimeProvider timeProvider)
 				}
 
 				repository.Changed();
+			}
+
+			return default;
+		}
+
+		ValueTask IStateMachineDirectory.MachineEnded(SessionId sessionId)
+		{
+			lock (repository._trees)
+			{
+				_claimed.Remove(sessionId);
+				_told.Remove(sessionId);
+
+				if (IsHeard(sessionId) && repository._trees.TryGetValue(sessionId, out var tree))
+				{
+					SessionId[] ended = tree.Root == sessionId ? [.. from pair in repository._trees where pair.Value == tree select pair.Key] : [sessionId];
+
+					foreach (var endedSessionId in ended)
+					{
+						repository._trees.Remove(endedSessionId);
+					}
+
+					repository.Changed();
+				}
 			}
 
 			return default;
@@ -544,7 +554,8 @@ internal sealed class InMemoryMachineRepository(TimeProvider timeProvider)
 		/// <returns>The root of a tree that the host has in memory and that is not registered at its address, once.</returns>
 		public SessionId? TakeLostTree()
 		{
-			if (!IsAlive || !TellsOfLostTrees || _claimed.FirstOrDefault(root => !_told.Contains(root) && (!repository._trees.TryGetValue(root, out var tree) || tree.Owner != Address)) is not { } lost)
+			if (!IsAlive || !TellsOfLostTrees ||
+				_claimed.FirstOrDefault(root => !_told.Contains(root) && (!repository._trees.TryGetValue(root, out var tree) || tree.Owner != Address)) is not { } lost)
 			{
 				return null;
 			}
@@ -558,7 +569,7 @@ internal sealed class InMemoryMachineRepository(TimeProvider timeProvider)
 		/// <exception cref="StorageLockedException">The state machine is not registered at the address of this host.</exception>
 		public void ThrowIfLocked(string? partition)
 		{
-			if (partition is null || !partition.StartsWith("sm-", StringComparison.Ordinal))
+			if (partition is null || !partition.StartsWith(value: "sm-", StringComparison.Ordinal))
 			{
 				return;
 			}
@@ -592,15 +603,11 @@ internal sealed class InMemoryMachineRepository(TimeProvider timeProvider)
 
 		private Uri[] UrisOf(Uri? address) => repository._connections.FindLast(connection => connection.Address == address)?.HostUris ?? [];
 
-		private Uri[] HostUris => hostUris;
-
 		/// <summary>What the host tells about the state machine counts: it is registered here, or not at all.</summary>
 		private bool IsHeard(SessionId sessionId) => IsAlive && (!repository._trees.TryGetValue(sessionId, out var tree) || tree.Owner == Address);
 
 		private Tree? OwnTree(SessionId rootSessionId) => IsAlive && repository._trees.TryGetValue(rootSessionId, out var tree) && tree.Owner == Address ? tree : null;
 	}
-
-	private TimeProvider TimeProvider => timeProvider;
 
 	public sealed class Tree(SessionId root)
 	{
@@ -643,9 +650,9 @@ internal sealed class InMemoryMachineRepository(TimeProvider timeProvider)
 	{
 		private readonly ITimer _due;
 
-		private CancellationTokenSource? _given;
-
 		private DueEvent? _dueEvent;
+
+		private CancellationTokenSource? _given;
 
 		public KeptEvent(InMemoryMachineRepository repository, SessionId sessionId, PersistedScheduledEvent scheduledEvent)
 		{
@@ -657,8 +664,7 @@ internal sealed class InMemoryMachineRepository(TimeProvider timeProvider)
 			Event = new PersistedScheduledEvent(bucket);
 
 			var delay = Event.FireOn - repository.TimeProvider.GetUtcNow().UtcDateTime;
-			_due = repository.TimeProvider.CreateTimer(
-				_ => repository.Wake(), state: null, delay > TimeSpan.Zero ? delay : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+			_due = repository.TimeProvider.CreateTimer(_ => repository.Wake(), state: null, delay > TimeSpan.Zero ? delay : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
 		}
 
 		public SessionId SessionId { get; }

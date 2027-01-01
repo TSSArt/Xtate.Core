@@ -61,12 +61,6 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 
 	private readonly SemaphoreSlim _lock = new(initialCount: 1, maxCount: 1);
 
-	/// <summary>
-	///     Whether a session is kept is not asked while a root that ended is removed: the question opens the storage of
-	///     the session, and a file that is open is not removed. The session would stay kept for ever.
-	/// </summary>
-	private readonly SemaphoreSlim _removalLock = new(initialCount: 1, maxCount: 1);
-
 	/// <summary>Made with <see cref="Storage" />, which is always set.</summary>
 	private readonly RecordLog _log = null!;
 
@@ -75,6 +69,12 @@ public class PersistedStateMachineScopeManager : PersistedStateMachineScopeManag
 	///     start of the host tries it again.
 	/// </summary>
 	private readonly ConcurrentDictionary<SessionId, bool> _notResumed = new();
+
+	/// <summary>
+	///     Whether a session is kept is not asked while a root that ended is removed: the question opens the storage of
+	///     the session, and a file that is open is not removed. The session would stay kept for ever.
+	/// </summary>
+	private readonly SemaphoreSlim _removalLock = new(initialCount: 1, maxCount: 1);
 
 	public required ITransactionalStorage Storage
 	{

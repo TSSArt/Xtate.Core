@@ -20,7 +20,6 @@ using Xtate.Interpreter;
 using Xtate.Logging;
 using Xtate.Persistence.Services;
 using Xtate.StateMachine;
-using Xtate.StateMachineHost;
 
 namespace Xtate.Core.Test.UnitTests.Persistence;
 

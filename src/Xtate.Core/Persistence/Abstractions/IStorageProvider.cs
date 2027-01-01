@@ -26,7 +26,9 @@ namespace Xtate.Persistence;
 public interface IStorageProvider
 {
 	/// <summary>The storage with the key in the partition, or in a section of it.</summary>
-	/// <param name="partition">The partition of a tree of state machines; <see langword="null" /> for what the host itself keeps.</param>
+	/// <param name="partition">
+	///     The partition of a tree of state machines; <see langword="null" /> for what the host itself keeps.
+	/// </param>
 	/// <param name="section">
 	///     The part of the partition that belongs to one invoked state machine; <see langword="null" /> for the partition
 	///     itself, which has what the root keeps. Without a partition there are no sections.

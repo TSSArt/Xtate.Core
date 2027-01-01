@@ -17,13 +17,11 @@
 
 using System.IO;
 using System.Threading;
-using Moq;
 using Xtate.Class;
 using Xtate.Core.Test.UnitTests;
 using Xtate.DataModel;
 using Xtate.Interpreter;
 using Xtate.IoC;
-using Xtate.Logging;
 using Xtate.Logging.Provider;
 using Xtate.Persistence;
 using Xtate.Persistence.DependencyInjection;
@@ -128,21 +126,22 @@ public class StorageOfTreeTest
 
 		await RunTree(
 			storage, onDemand: false, static () => { }, PersistenceLevel.None, async start =>
-																			 {
-																				 try
-																				 {
-																					 await start();
-																				 }
-																				 catch (InvalidOperationException ex)
-																				 {
-																					 refusal = ex;
-																				 }
-																			 });
+																			   {
+																				   try
+																				   {
+																					   await start();
+																				   }
+																				   catch (InvalidOperationException ex)
+																				   {
+																					   refusal = ex;
+																				   }
+																			   });
 
 		Assert.IsNotNull(refusal);
 	}
 
-	private static string[] MachinePartitions(StateMachinePersistenceTest.TestStorage storage) => [.. storage.Partitions.Where(static partition => partition.StartsWith("sm-", StringComparison.Ordinal))];
+	private static string[] MachinePartitions(StateMachinePersistenceTest.TestStorage storage) =>
+		[.. storage.Partitions.Where(static partition => partition.StartsWith(value: "sm-", StringComparison.Ordinal))];
 
 	private static async Task RunTree(TreeStorage storage,
 									  bool onDemand,
@@ -204,9 +203,9 @@ public class StorageOfTreeTest
 
 		private volatile bool _partitionRemoved;
 
-		private int _sectionsInRemoval;
-
 		private int _sectionRemovals;
+
+		private int _sectionsInRemoval;
 
 		public bool FailsForSections { get; init; }
 
@@ -217,9 +216,6 @@ public class StorageOfTreeTest
 
 		/// <summary>The partition was removed while a section of it was still being removed.</summary>
 		public bool RootRemovedTooEarly { get; private set; }
-
-		/// <summary>The root ended, and its cleanup begins.</summary>
-		public void RootEnded() => _rootEnded.TrySetResult();
 
 	#region Interface IStorageProvider
 
@@ -268,5 +264,8 @@ public class StorageOfTreeTest
 		}
 
 	#endregion
+
+		/// <summary>The root ended, and its cleanup begins.</summary>
+		public void RootEnded() => _rootEnded.TrySetResult();
 	}
 }

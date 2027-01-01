@@ -30,7 +30,10 @@ using Xtate.StateMachineHost.DependencyInjection;
 
 namespace Xtate.Core.Test.DevTests;
 
-/// <summary>As <see cref="ContextCheckPointFailureDefectTest" />, for a host that keeps state machines in memory on demand.</summary>
+/// <summary>
+///     As <see cref="ContextCheckPointFailureDefectTest" />, for a host that keeps state machines in memory on
+///     demand.
+/// </summary>
 [TestClass]
 public class OnDemandCheckPointFailureDefectTest
 {
@@ -225,24 +228,24 @@ public class OnDemandCheckPointFailureDefectTest
 											 PersistedTestHost.InterpreterStates states,
 											 IStateMachineDirectory directory,
 											 ISuspendedEventScheduler scheduler) =>
-		Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(
-			services =>
-			{
-				services.AddConstant(storage);
-				services.AddConstant(Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
-				services.AddConstant<ILogController>(labels);
-				services.AddConstant(states);
-				services.AddImplementation<PersistedTestHost.StateWitness>().For<INotifyStateChanged>();
-				services.AddConstant(directory);
-				services.AddConstant(scheduler);
-			});
+		Container.Create<StateMachineProcessorModule, OnDemandPersistenceModule>(services =>
+																				 {
+																					 services.AddConstant(storage);
+																					 services.AddConstant(
+																						 Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
+																					 services.AddConstant<ILogController>(labels);
+																					 services.AddConstant(states);
+																					 services.AddImplementation<PersistedTestHost.StateWitness>().For<INotifyStateChanged>();
+																					 services.AddConstant(directory);
+																					 services.AddConstant(scheduler);
+																				 });
 
 	/// <summary>Answers that a tree is suspended only when the host was given the tree again and tried to resume it.</summary>
 	private sealed class LateAnswer(IStateMachineDirectory directory) : IStateMachineDirectory
 	{
-		private readonly TaskCompletionSource _tried = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
 		private readonly TaskCompletionSource _readStopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		private readonly TaskCompletionSource _tried = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 		private int _claims;
 

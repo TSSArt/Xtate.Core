@@ -403,53 +403,6 @@ public class ScopeManagerCompletionTest
 			Type = new FullUri("scxml")
 		};
 
-	/// <summary>Runs until it is destroyed.</summary>
-	private sealed class EndingController : IStateMachineController
-	{
-		private readonly TaskCompletionSource<DataModelValue> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-		public Func<Task>? OnDestroy { get; set; }
-
-		public Exception? Reason { get; private set; }
-
-	#region Interface IEventDispatcher
-
-		public ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token) => default;
-
-	#endregion
-
-	#region Interface IExternalService
-
-		public ValueTask<DataModelValue> GetResult() => new(_result.Task);
-
-		public async ValueTask Destroy(Exception? reason)
-		{
-			Reason = reason;
-
-			if (OnDestroy is { } onDestroy)
-			{
-				await onDestroy();
-			}
-
-			_result.TrySetResult(DataModelValue.Undefined);
-		}
-
-	#endregion
-
-		public IServiceScope CreateScope()
-		{
-			var services = new ServiceCollection();
-			services.AddConstant<IStateMachineController>(this);
-
-			return Mock.Of<IServiceScope>(scope => scope.ServiceProvider == services.BuildProvider());
-		}
-	}
-
-	private sealed class TreeScopeManager : StateMachineScopeManager
-	{
-		public Task EndRest(SessionId rootSessionId, Exception? reason = null) => EndRestOfTree(rootSessionId, reason).AsTask();
-	}
-
 	[TestMethod]
 	public async Task ExecuteCancelsWhenCleanupReportsCancellation()
 	{
@@ -496,6 +449,53 @@ public class ScopeManagerCompletionTest
 		{
 			return exception;
 		}
+	}
+
+	/// <summary>Runs until it is destroyed.</summary>
+	private sealed class EndingController : IStateMachineController
+	{
+		private readonly TaskCompletionSource<DataModelValue> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		public Func<Task>? OnDestroy { get; set; }
+
+		public Exception? Reason { get; private set; }
+
+	#region Interface IEventDispatcher
+
+		public ValueTask Dispatch(IIncomingEvent incomingEvent, CancellationToken token) => default;
+
+	#endregion
+
+	#region Interface IExternalService
+
+		public ValueTask<DataModelValue> GetResult() => new(_result.Task);
+
+		public async ValueTask Destroy(Exception? reason)
+		{
+			Reason = reason;
+
+			if (OnDestroy is { } onDestroy)
+			{
+				await onDestroy();
+			}
+
+			_result.TrySetResult(DataModelValue.Undefined);
+		}
+
+	#endregion
+
+		public IServiceScope CreateScope()
+		{
+			var services = new ServiceCollection();
+			services.AddConstant<IStateMachineController>(this);
+
+			return Mock.Of<IServiceScope>(scope => scope.ServiceProvider == services.BuildProvider());
+		}
+	}
+
+	private sealed class TreeScopeManager : StateMachineScopeManager
+	{
+		public Task EndRest(SessionId rootSessionId, Exception? reason = null) => EndRestOfTree(rootSessionId, reason).AsTask();
 	}
 
 	private sealed class CapturingTaskMonitor : ITaskMonitor

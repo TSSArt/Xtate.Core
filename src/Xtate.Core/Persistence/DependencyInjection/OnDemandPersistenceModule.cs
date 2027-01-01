@@ -19,7 +19,6 @@ using Xtate.Interpreter;
 using Xtate.IoC;
 using Xtate.IoC.TransformArgs.DependencyInjection;
 using Xtate.Persistence.Services;
-using Xtate.StateMachine;
 using Xtate.StateMachineHost;
 using Xtate.StateMachineHost.Services;
 

@@ -52,7 +52,8 @@ public class NewRootDuringCleanupTest
 																									 {
 																										 services.AddConstant<IStorageProvider>(storage);
 																										 services.AddConstant(
-																											 Mock.Of<IPersistenceOptions>(options => options.PersistenceLevel == PersistenceLevel.StableState));
+																											 Mock.Of<IPersistenceOptions>(options =>
+																												 options.PersistenceLevel == PersistenceLevel.StableState));
 																										 services.AddConstant<ILogController>(new Labels());
 																									 });
 		var scopeManager = await container.GetRequiredService<IStateMachineScopeManager>();
@@ -90,9 +91,9 @@ public class NewRootDuringCleanupTest
 	{
 		private readonly StateMachinePersistenceTest.TestStorage _storage = new();
 
-		private TaskCompletionSource? _removing;
-
 		private bool _isOpen;
+
+		private TaskCompletionSource? _removing;
 
 		/// <summary>Called once, when a partition is about to be removed.</summary>
 		public Action? OnRemove { get; set; }

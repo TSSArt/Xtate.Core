@@ -182,7 +182,7 @@ public class SharedMemoryStreamsCoverageTest
 		streams.OpenWrite(("partition", null, "one")).Dispose();
 		streams.OpenWrite(("partition", null, "two")).Dispose();
 		streams.OpenWrite(("other", null, "three")).Dispose();
-		await provider.RemoveAllTransactionalStorage("partition", section: null);
+		await provider.RemoveAllTransactionalStorage(partition: "partition", section: null);
 		Assert.IsFalse(streams.Delete(("partition", null, "one")));
 		Assert.IsFalse(streams.Delete(("partition", null, "two")));
 		Assert.IsTrue(streams.Delete(("other", null, "three")));

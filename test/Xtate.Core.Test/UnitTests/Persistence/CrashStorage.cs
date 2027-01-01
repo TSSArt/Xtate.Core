@@ -43,7 +43,8 @@ internal sealed class CrashStorage : IStorageProvider
 
 	public CrashStorage() => _streams = new ConcurrentDictionary<(string Partition, string? Section, string Key), MemoryStream>();
 
-	private CrashStorage(IEnumerable<KeyValuePair<(string Partition, string? Section, string Key), MemoryStream>> streams) => _streams = new ConcurrentDictionary<(string Partition, string? Section, string Key), MemoryStream>(streams);
+	private CrashStorage(IEnumerable<KeyValuePair<(string Partition, string? Section, string Key), MemoryStream>> streams) =>
+		_streams = new ConcurrentDictionary<(string Partition, string? Section, string Key), MemoryStream>(streams);
 
 	/// <summary>The copies taken after each counted check point, in the order of the check points.</summary>
 	private List<CrashStorage> Copies { get; } = [];
@@ -116,8 +117,8 @@ internal sealed class CrashStorage : IStorageProvider
 #endregion
 
 	/// <summary>
-	///     Takes a copy after every check point of one storage of the root (key "ctx": the context of a state machine), and notes what
-	///     the test had observed by then.
+	///     Takes a copy after every check point of one storage of the root (key "ctx": the context of a state machine),
+	///     and notes what the test had observed by then.
 	/// </summary>
 	public void CopyAfterEachCheckPointOf(string partition, string key, Func<string> observed)
 	{
