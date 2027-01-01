@@ -22,6 +22,10 @@
 		<PackageLicenseExpression>AGPL-3.0-or-later</PackageLicenseExpression>
 	</PropertyGroup>
 
+	<PropertyGroup Condition="'$(TargetFramework)'=='net11.0'">
+		<Features>$(Features);runtime-async=on</Features>
+	</PropertyGroup>
+
 	<Import Condition="Exists('Global.Packages.props')" Project="Global.Packages.props" />
 
 	<Import
