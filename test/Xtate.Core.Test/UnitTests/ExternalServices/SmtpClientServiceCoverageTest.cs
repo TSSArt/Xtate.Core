@@ -1,4 +1,4 @@
-// Copyright © 2019-2026 Sergii Artemenko
+// Copyright © 2019-2027 Sergii Artemenko
 // 
 // This file is part of the Xtate project. <https://xtate.net/>
 // 
